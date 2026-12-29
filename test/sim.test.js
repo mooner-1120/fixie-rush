@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, dailyOrder, nextGrade, ORDERS, CROSSINGS, step, gearStats, GEARS, multiplier } from '../src/sim.js';
+import { createGame, dailyOrder, nextGrade, ORDERS, step, gearStats, GEARS, multiplier } from '../src/sim.js';
 import { readPad, padNames } from '../src/pad.js';
 import { load, record, orderOpen } from '../src/garage.js';
 import { human, line, play } from './bot.js';
@@ -8,7 +8,7 @@ import { human, line, play } from './bot.js';
 const DT = 1 / 60;
 const idle = { steer: 0, pedal: false, resist: false, skid: false, sprint: false };
 const started = (opt) => Object.assign(createGame(opt), { state: 'run' });
-const empty = (opt) => Object.assign(started(opt), { cars: [], parked: [], statics: [], jay: [], lights: [] });
+const empty = (opt) => Object.assign(started(opt), { cars: [], parked: [], statics: [], jay: [], crowds: [], lights: [] });
 const run = (g, input, sec) => { for (let i = 0; i < sec / DT; i++) step(g, { ...idle, ...input }, DT); return g; };
 
 test('빈 도로에서 스키드가 버티기보다, 버티기가 관성보다 빨리 멈춘다', () => {
@@ -137,8 +137,8 @@ test('주문마다 위험의 자리가 다르고, 교차로와 공사장에는 �
   for (let order = 0; order < ORDERS.length; order++) {
     const sets = [1, 2, 3].map((seed) => createGame({ order, seed }));
     assert.notDeepEqual(sets[0].jay, sets[1].jay);
-    for (const g of sets) for (const s of [...g.jay, ...g.parked.filter((c) => c.pull === 0).map((c) => c.s)]) {
-      assert.ok(CROSSINGS.every((c) => Math.abs(c.s - s) > 24) && g.job.zones.every(([a, b]) => s < a - 24 || s > b + 24), `${g.job.id} ${s}`);
+    for (const g of sets) for (const s of [...g.jay, ...g.crowds, ...g.parked.filter((c) => c.pull === 0).map((c) => c.s)]) {
+      assert.ok(g.job.crossings.every((c) => Math.abs(c.s - s) > 24) && g.job.zones.every(([a, b]) => s < a - 24 || s > b + 24), `${g.job.id} ${s}`);
     }
   }
 });

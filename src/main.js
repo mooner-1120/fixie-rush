@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.js';
-import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, GOALS, LEN, ORDERS, STUN, CROSSINGS, GEARS } from './sim.js';
+import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, GOALS, LEN, ORDERS, STUN, GEARS } from './sim.js';
 import { loadModels, loadBike, loadPeople, flatMaterial } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS } from './world.js';
 import { buildMountain, MOUNTAIN_MODELS } from './mountain.js';
@@ -66,7 +66,7 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+const fmt = (v) => { const t = Math.round(v * 10) / 10; return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; };
 
 function show(name) {
   screen = name;
@@ -82,15 +82,16 @@ function mountBike() {
   scene.add(bike.root);
 }
 
-// 배달과 자유 주행은 같은 도심을, 다운힐은 산길을 쓴다
+// 배달은 주문마다 정해진 거리를, 자유 주행은 차고에 들어올 때마다 다음 거리를, 다운힐은 산길을 쓴다
+let stroll = Math.floor(Math.random() * 3);
+const town = () => (store.mode === 'cruise' ? stroll : ORDERS[store.order].town);
 function useStage(seed) {
-  const downhill = store.mode === 'downhill';
-  const key = downhill ? 'mountain' : 'city';
-  if (stages[key]?.seed !== (downhill ? seed : undefined) || !stages[key]) {
-    const old = stages.mountain;
-    if (downhill && old) { scene.remove(old.root); old.dispose(); }
-    if (downhill) stages.mountain = buildMountain(scene, models, seed);
-    else { const cityPath = makePath(); stages.city = Object.assign(buildWorld(scene, models, cityPath), { path: cityPath }); }
+  const key = store.mode === 'downhill' ? 'mountain' : 'city';
+  const want = key === 'mountain' ? seed : town();
+  if (stages[key]?.seed !== want) {
+    const old = stages[key];
+    if (old) { scene.remove(old.root); old.dispose(); }
+    stages[key] = key === 'mountain' ? buildMountain(scene, models, seed) : buildWorld(scene, models, makePath(want), want);
   }
   world = stages[key];
   for (const k in stages) stages[k].root.visible = stages[k] === world;
@@ -105,7 +106,7 @@ function newGame(keepRoad) {
   const seed = seedOverride ?? (store.mode === 'delivery' && ORDERS[store.order].seed || (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : Math.floor(Math.random() * 1e9)));
   useStage(seed);
   endT = freeze = noticeT = 0;
-  game = createGame({ mode: store.mode, order: store.order, seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample });
+  game = createGame({ mode: store.mode, order: store.mode === 'delivery' ? store.order : town(), seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample });
   document.body.dataset.free = game.free ? store.mode : '';
   camX = game.bike.x;
   vis = { lean: 0, yaw: 0, steer: 0 };
@@ -209,7 +210,7 @@ function showCourse() {
   const job = ORDERS[store.order];
   const rec = store.orders[job.id];
   $('slipItem').textContent = job.item;
-  $('slipNote').textContent = job.note;
+  $('slipNote').textContent = job.day && store.streak.n > 1 ? `${job.note}. ${store.streak.n}일 연속 배달 중` : job.note;
   $('slipLimit').textContent = `1.8km, ${fmt(job.time).replace('.0', '')} 안에`;
   $('slipBest').textContent = rec ? `${fmt(rec.time)}, ${rec.score.toLocaleString()}점${rec.grade ? `, ${rec.grade}등급` : ''}` : '아직 없음';
   $('slipStamps').replaceChildren(...GOALS.map((k) => Object.assign(document.createElement('span'), { textContent: k.name, className: store.stamps[`${job.id}-${k.id}`] ? 'got' : '' })));
@@ -252,6 +253,7 @@ function gearNote() {
   $('gearNote').textContent = store.mode === 'downhill' ? '내리막에서는 어떤 기어든 평지보다 빨라집니다' : `최고 ${Math.round(s.vmax * 3.6)}km/h${s.ratio === base.ratio ? '' : `, 48×17 대비 가속 ${pct(s.accel / base.accel)}%, 제동 ${pct(s.skid / base.skid)}%`}`;
 }
 function toGarage() {
+  stroll = (stroll + 1) % 3;
   newGame();
   renderGarage();
   show('title');
@@ -328,7 +330,7 @@ addEventListener('keydown', (e) => {
   } else if (e.code === 'Enter' && (screen === 'title' || screen === 'result') && !(e.target instanceof HTMLButtonElement)) {
     e.preventDefault();
     startNext();
-  }
+  } else if (e.code === 'KeyR' && screen === 'result') start();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { if (bot) return; keys.clear(); pause(); });
@@ -594,7 +596,7 @@ function tick(dt) {
       endT -= dt;
       if (endT <= 0) finishScreen();
     }
-    const l = !game.free && CROSSINGS.find((c) => c.s - b.s > 40 && c.s - b.s < 110);
+    const l = !game.free && game.job.crossings.find((c) => c.s - b.s > 40 && c.s - b.s < 110);
     if (l && l !== warned) { warned = l; notice(l.cars ? '교차로, 가로지르는 차 조심' : '횡단보도, 보행자 조심', 2.2, 3); }
     if (!l) warned = null;
     moveGhost(dt);

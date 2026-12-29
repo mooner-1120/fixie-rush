@@ -1,8 +1,8 @@
 // 난이도 검증용 가상 운전자. 반응 지연, 0/1 조향, 부정확한 눈대중으로 사람을 흉내 낸다.
-import { rng, step, createGame, doorBox } from '../src/sim.js';
+import { rng, step, createGame, doorBox, ORDERS } from '../src/sim.js';
 import { makePath } from '../src/world.js';
 
-const path = makePath();
+const paths = [0, 1, 2].map(makePath);
 const NONE = { steer: 0, pedal: false, resist: false, skid: false, sprint: false };
 
 export function human(o = {}) {
@@ -65,7 +65,7 @@ export const line = (x0, sprint = false) => (g) => {
 };
 
 export function play(drive, opt = {}) {
-  const g = Object.assign(createGame({ env: (s) => path.sample(s), ...opt }), { state: 'run', log: [] });
+  const g = Object.assign(createGame({ env: (s) => paths[ORDERS[opt.order || 0].town].sample(s), ...opt }), { state: 'run', log: [] });
   while (g.state === 'run') {
     step(g, drive(g), 1 / 60);
     for (const e of g.events.splice(0)) if (['crash', 'scrape'].includes(e.type)) g.log.push((e.type === 'scrape' ? '~' : '') + e.kind);

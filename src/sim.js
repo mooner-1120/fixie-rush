@@ -12,26 +12,31 @@ export const MODES = {
   downhill: { free: true, lanes: [1.85], curb: 4.3, same: 1, oncoming: 3, reach: 480, skid: 0.62, vmax: 1.12, pull: 1, rush: 0.034 },
 };
 // 배달 주문. 앞 주문을 끝내면 다음 주문이 열린다. busy는 차 간격, grip은 접지력 배율이다.
+// town은 달리는 거리(world.js의 TOWNS), crossings 교차로, crowds 양쪽 단체 횡단, seams 차선 보수.
 // zones 공사 구간, jay 무단횡단, pulls 트럭 출차, stops 정류장에 선 버스, puddles 물웅덩이. 구간 말고는 판마다 자리가 조금씩 바뀐다.
 export const ORDERS = [
   { id: 'noon', name: '점심', item: '을지 냉면 2, 만두 1', note: '출차 트럭이 많습니다', time: 150, busy: 1.12, grip: 1, dusk: 0, grades: { S: [18000, 0.86, 1], A: [13000, 1, 3], B: [8000, 1, 6] },
+    town: 0, crossings: [{ s: 330, cars: 0, peds: 5 }, { s: 700, cars: 2.6, peds: 4 }, { s: 1110, cars: 2.2, peds: 6 }, { s: 1520, cars: 1.9, peds: 6 }], crowds: [860], seams: [250, 1230],
     zones: [[1290, 1350]], jay: [500, 780, 1210, 1590], pulls: [420, 580, 930, 1030, 1430, 1680], stops: [], puddles: [] },
   { id: 'evening', name: '퇴근길', item: '김치찜 3, 공깃밥 4', note: '버스 앞에서 사람이 뛰어나옵니다', time: 155, busy: 0.95, grip: 1, dusk: 0.9, grades: { S: [18000, 0.88, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
-    zones: [[840, 890]], jay: [590, 1410], pulls: [1230, 1690], stops: [440, 770, 990, 1340, 1610], puddles: [] },
-  { id: 'rain', name: '빗길', item: '파전 2, 막걸리잔 4', note: '물웅덩이를 밟으면 방향이 안 먹습니다', time: 155, busy: 0.95, grip: 0.72, dusk: 0.3, rain: true, grades: { S: [17000, 0.9, 3], A: [12000, 1, 5], B: [7000, 1, 8] },
-    zones: [[480, 540], [1290, 1350]], jay: [780, 1000, 1600], pulls: [620, 1210, 1440], stops: [890], puddles: [260, 400, 590, 750, 830, 960, 1050, 1180, 1250, 1400, 1470, 1580, 1660, 1720] },
+    town: 1, crossings: [{ s: 290, cars: 0, peds: 5 }, { s: 620, cars: 2.4, peds: 5 }, { s: 1060, cars: 0, peds: 6 }, { s: 1500, cars: 1.9, peds: 6 }], crowds: [700, 1420], seams: [380, 1160],
+    zones: [[840, 890]], jay: [540, 1410], pulls: [1230, 1690], stops: [440, 770, 990, 1340, 1610], puddles: [] },
+  { id: 'rain', name: '빗길', item: '파전 2, 막걸리잔 4', note: '물웅덩이를 밟으면 방향이 안 먹습니다', time: 155, busy: 0.95, grip: 0.72, dusk: 0.3, rain: true, grades: { S: [14000, 0.9, 3], A: [10000, 1, 5], B: [6000, 1, 8] },
+    town: 2, crossings: [{ s: 360, cars: 0, peds: 5 }, { s: 820, cars: 2.4, peds: 4 }, { s: 1120, cars: 0, peds: 6 }, { s: 1560, cars: 2.2, peds: 5 }], crowds: [700, 1460], seams: [230, 960],
+    zones: [[480, 540], [1290, 1350]], jay: [750, 1000, 1650], pulls: [620, 1210, 1440], stops: [890], puddles: [260, 400, 590, 750, 830, 960, 1050, 1180, 1250, 1400, 1470, 1580, 1660, 1720] },
 ];
 // 오늘의 배달: 날짜로 정해지고 그날은 몇 번을 달려도 똑같은 길이다. day는 20261229 같은 수.
 export function dailyOrder(day) {
   const r = rng(day);
   const some = (list, p) => list.filter(() => r() < p);
   const rain = r() < 0.35;
+  const { town, crossings, zones } = ORDERS[Math.floor(r() * 3)];
   return {
-    id: 'daily', name: '오늘의 배달', day, seed: day,
+    id: 'daily', name: '오늘의 배달', day, seed: day, town, crossings, zones,
     item: ['떡볶이 2, 튀김 1', '비빔밥 3', '칼국수 2, 겉절이', '제육 4, 계란말이', '설렁탕 2, 깍두기'][Math.floor(r() * 5)],
-    note: '오늘만 나오는 길입니다', time: 150, busy: 0.95 + r() * 0.12, grip: rain ? 0.72 : 1, dusk: rain ? 0.3 : r() < 0.5 ? 0.9 : 0, rain,
+    note: '오늘만 나오는 길입니다', time: 155, busy: 0.95 + r() * 0.12, grip: rain ? 0.72 : 1, dusk: rain ? 0.3 : r() < 0.5 ? 0.9 : 0, rain,
     grades: { S: [18000, 0.88, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
-    zones: [[[480, 540]], [[840, 890]], [[1290, 1350]]][Math.floor(r() * 3)],
+    crowds: some([560, 860, 1230, 1440], 0.5), seams: [250, 1180],
     jay: some([470, 780, 1230, 1620], 0.6), pulls: some([420, 580, 930, 1030, 1430, 1680], 0.6), stops: some([440, 770, 990, 1340, 1610], 0.5),
     puddles: rain ? some([260, 400, 590, 750, 960, 1050, 1180, 1400, 1580, 1660], 0.8) : [],
   };
@@ -40,7 +45,7 @@ export function dailyOrder(day) {
 export const GOALS = [
   { id: 'clean', name: '충돌 1번 이하', ok: (g) => g.crashes <= 1 },
   { id: 'combo', name: '콤보 14', ok: (g) => g.maxCombo >= 14 },
-  { id: 'slide', name: '스키드 회피 3번', ok: (g) => g.slides >= 3 },
+  { id: 'slide', name: '스키드 회피 2번', ok: (g) => g.slides >= 2 },
 ];
 export const SPRINT_FLOOR = 8;
 
@@ -64,12 +69,6 @@ export const CARS = {
   bus: { len: 10.8, w: 2.5 },
 };
 
-export const CROSSINGS = [
-  { s: 330, cars: 0, peds: 5 },
-  { s: 700, cars: 2.6, peds: 4 },
-  { s: 1110, cars: 2.2, peds: 6 },
-  { s: 1520, cars: 1.9, peds: 6 },
-];
 export function rng(seed) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -121,7 +120,7 @@ function buildCourse(rand, job) {
   const parked = [];
   const statics = [];
   const used = [];
-  const nearCross = (s, m) => CROSSINGS.some((c) => Math.abs(c.s - s) < m);
+  const nearCross = (s, m) => job.crossings.some((c) => Math.abs(c.s - s) < m);
   const nearZone = (s, m) => job.zones.some(([s0, s1]) => s > s0 - m && s < s1 + m);
   // 정해 둔 자리에서 앞뒤로 흔들되 교차로, 공사장, 다른 위험과는 떨어뜨린다
   const jitter = (list, apart) => list.map((s) => {
@@ -133,6 +132,7 @@ function buildCourse(rand, job) {
     }
     return null;
   }).filter(Boolean).sort((a, b) => a - b);
+  const crowds = jitter(job.crowds, 45);
   const pulls = jitter(job.pulls, 45);
   const stops = jitter(job.stops, 45);
   const jay = jitter(job.jay, 45);
@@ -152,6 +152,8 @@ function buildCourse(rand, job) {
     jay.push(s + 7.4); // 버스 앞머리에 가려 있다가 나온다
   }
   jay.sort((a, b) => a - b);
+  // 차선을 따라 놓인 고깔: 두 차로 사이만 타고 가는 길을 막는다
+  for (const s of jitter(job.seams, 30)) for (let i = 0; i < 4; i++) statics.push({ kind: 'cone', s: s + i * 3, x: 3.4 + (rand() - 0.5) * 0.2, len: 0.5, w: 0.5 });
   for (const s of jitter(job.puddles, 14)) statics.push({ kind: 'puddle', s, x: [1.7, 5.1, 3.4, 5.1, -1.7][Math.floor(rand() * 5)] + (rand() - 0.5), len: 5, w: 2.6 });
   for (const [s0, s1] of job.zones) {
     for (let i = 0; i < 7; i++) statics.push({ kind: 'cone', s: s0 - 24 + i * 4, x: 8.6 - i * 0.8, len: 0.5, w: 0.5 });
@@ -160,7 +162,7 @@ function buildCourse(rand, job) {
     statics.push({ kind: 'digger', s: (s0 + s1) / 2 + 4, x: 6.6, len: 6, w: 3 });
     statics.push({ kind: 'barrier', s: s1, x: 6.3, len: 0.7, w: 4.6 });
   }
-  return { parked, statics, jay };
+  return { parked, statics, jay, crowds };
 }
 
 function buildTraffic(rand, busy) {
@@ -205,15 +207,15 @@ function recycleTraffic(g) {
   }
 }
 
-function cruiseParked(rand) {
-  return buildCourse(rand, ORDERS[0]).parked.filter((c) => c.pull === undefined).map((c) => ({ ...c, opens: 0 }));
+function cruiseParked(rand, job) {
+  return buildCourse(rand, job).parked.filter((c) => c.pull === undefined).map((c) => ({ ...c, opens: 0 }));
 }
 
 export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), mode = 'delivery', order = 0 } = {}) {
-  const job = mode === 'delivery' ? ORDERS[order] : ORDERS[0];
+  const job = mode === 'delivery' ? ORDERS[order] : { ...ORDERS[order], grip: 1 };
   const rand = rng(seed);
   const rules = MODES[mode];
-  const course = rules.free ? { parked: mode === 'cruise' ? cruiseParked(rand) : [], statics: [], jay: [] } : buildCourse(rand, job);
+  const course = rules.free ? { parked: mode === 'cruise' ? cruiseParked(rand, job) : [], statics: [], jay: [], crowds: [] } : buildCourse(rand, job);
   const { parked, statics } = course;
   const stats = gearStats(gear);
   stats.grip = job.grip;
@@ -223,8 +225,8 @@ export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), 
     rand, env, stats, mode: rules, job, free: !!rules.free,
     bike: { s: 0, x: mode === 'downhill' ? 1.85 : 3.4, v: 0, vx: 0, hp: 100, crank: 0, stun: 0, ghost: 0, boost: 0, skidTime: 0, skidding: false, sprinting: false, acc: 0 },
     cars: rules.free ? [] : buildTraffic(rand, job.busy), parked, statics, peds: [], cross: [],
-    lights: CROSSINGS.map((c) => ({ ...c, state: 'green', t: 0, next: [0, 1] })),
-    jay: course.jay,
+    lights: job.crossings.map((c) => ({ ...c, state: 'green', t: 0, next: [0, 1] })),
+    jay: course.jay, crowds: course.crowds,
     time: job.time, elapsed: 0, state: 'ready', reason: '',
     score: 0, stale: 0, nearX: 99, combo: 0, comboT: 0, maxCombo: 0, near: 0, hits: 0, crashes: 0, slides: 0, skidBest: 0, topSpeed: 0,
     events: [],
@@ -248,8 +250,6 @@ function addCombo(g) {
 function breakCombo(g) {
   if (g.combo > 1) emit(g, 'comboLost', { combo: g.combo });
   g.combo = 0;
-  g.stale = 0;
-  g.nearX = 99;
   g.comboT = 0;
 }
 
@@ -331,7 +331,7 @@ function stepTraffic(g, dt) {
     c.s += c.dir * c.v * dt;
   }
 }
-const nearClosed = (g, s) => !g.free && (g.job.zones.some(([s0, s1]) => s > s0 - 110 && s < s1 + 10) || CROSSINGS.some((c) => Math.abs(c.s - s) < 30));
+const nearClosed = (g, s) => !g.free && (g.job.zones.some(([s0, s1]) => s > s0 - 110 && s < s1 + 10) || g.job.crossings.some((c) => Math.abs(c.s - s) < 30));
 
 function tryMerge(g, c, lane, list = [], wait = 0) {
   const b = g.bike;
@@ -387,11 +387,17 @@ function stepPeds(g, dt) {
     g.peds.push(ped(g, s, 10.2, -2.7, true));
     emit(g, 'warn', { text: g.parked.some((c) => c.type === 'bus' && Math.abs(c.s + 7.4 - s) < 1) ? '버스 앞에서 무단횡단' : '오른쪽에서 무단횡단' });
   }
+  // 양쪽에서 네 명씩 마주 걸어온다. 가운데 틈이 닫히기 전에 지나거나, 스키드로 세우고 기다린다.
+  while (g.crowds.length && g.crowds[0] - b.s < Math.max(34, b.v * 3)) {
+    const s = g.crowds.shift();
+    for (const d of [-1, 1]) for (let i = 0; i < 4; i++) g.peds.push(ped(g, s + (g.rand() - 0.5) * 1.6 + d * 0.8, d * (9.9 + i * 1.35), -d * 2.5, i === 0));
+    emit(g, 'warn', { text: '양쪽에서 단체 횡단' });
+  }
   for (const p of g.peds) {
     if (p.down > 0) p.down -= dt;
     else p.x += p.vx * dt;
   }
-  g.peds = g.peds.filter((p) => Math.abs(p.x) < 16 && p.s > b.s - 40);
+  g.peds = g.peds.filter((p) => Math.abs(p.x) < 17 && p.s > b.s - 40);
   let left = false;
   for (const c of g.parked) {
     const d = c.s - b.s;
@@ -452,14 +458,15 @@ function hit(g, o, edge) {
   b.hurt = 1.5; // 부딪힌 뒤 1.5초는 체력이 차지 않는다
   breakCombo(g);
   if (edge < 0.28 && o.kind !== 'ped') {
-    b.hp -= 4 + Math.max(0, g.hits - 9) * 1.5; // 막 긁고 다니는 주행은 버티지 못한다
+    b.hp -= 4 + Math.max(0, g.hits - 9) * 2.6; // 막 긁고 다니는 주행은 버티지 못한다
     b.v *= 0.8;
     b.vx = side * 3;
     b.ghost = 0.5;
     o.grace = g.elapsed + 1.6; // 같은 차에 연달아 긁히지 않게 한다
     emit(g, 'scrape', { kind: o.kind });
   } else {
-    const dmg = o.kind === 'ped' ? 12 : o.kind === 'door' ? 15 : clamp(8 + rel * 0.6, 10, 24);
+    let dmg = o.kind === 'ped' ? 12 : o.kind === 'door' ? 15 : clamp(8 + rel * 0.6, 10, 24);
+    dmg *= 1 - Math.min(0.4, g.crashes * 0.06); // 거듭 넘어진 초보가 체력으로 끝나지 않게 한다
     b.hp -= dmg;
     b.stun = STUN;
     g.crashes++;
@@ -495,9 +502,9 @@ function collide(g) {
       // 한 줄만 타고 가면 세 번째부터 콤보도 점수도 없다. 좌우로 파고들어야 한다.
       if (Math.abs(b.x - g.nearX) > 0.9) { g.stale = 0; g.nearX = b.x; } else g.stale++;
       const fresh = g.stale < 2;
-      // 위험 앞에서 0.3초 넘게 미끄러지며 피하면 스키드 한 번에 한 차례, 콤보가 하나 더 붙고 점수도 1.5배다
+      // 위험 앞에서 0.3초 넘게, 옆으로 0.8m 넘게 미끄러지며 피하면 3초에 한 번까지 콤보가 하나 더 붙고 점수도 1.5배다
       const slide = fresh && g.elapsed < (g.slideTill || 0);
-      if (slide) { g.slideTill = 0; b.slideUsed = true; g.slides++; addCombo(g); }
+      if (slide) { g.slideTill = 0; g.slideNext = g.elapsed + 3; b.slideUsed = true; g.slides++; addCombo(g); }
       if (fresh) addCombo(g); else g.comboT = Math.max(g.comboT, 2.5);
       if (fresh) g.near++;
       if (tight && fresh) b.hp = Math.min(100, b.hp + 1);
@@ -579,14 +586,14 @@ export function step(g, input, dt) {
   if (Math.abs(b.x) > g.mode.curb - 0.45) {
     b.x = Math.sign(b.x) * (g.mode.curb - 0.45);
     b.vx = 0;
-    if (g.mode.rush && b.v > 6) { b.vx = -Math.sign(b.x) * 2.4; b.v *= 0.88; } // 가드레일에 튕긴다
+    if (g.mode.rush && b.v > 6) { b.vx = -Math.sign(b.x) * 2.4; if (g.elapsed > (g.railNext || 0)) { g.railNext = g.elapsed + 0.6; b.v *= 0.72; } } // 가드레일에 튕기며 크게 느려진다
     if (b.v > 6) { b.v -= 7 * dt; emit(g, 'curb'); }
   }
 
   if (b.skidTime > 0) {
-    if (b.skidTime < 0.05) { b.skidPays = b.slideUsed = false; b.skidFrom = b.v; }
+    if (b.skidTime < 0.05) { b.skidPays = b.slideUsed = false; b.skidFrom = b.v; b.skidX = b.x; }
     b.skidPays ||= hazardAhead(g);
-    if (b.skidPays && b.skidTime >= 0.3 && !b.slideUsed) g.slideTill = g.elapsed + 0.9;
+    if (b.skidPays && b.skidTime >= 0.3 && !b.slideUsed && Math.abs(b.x - b.skidX) > 0.8 && g.elapsed > (g.slideNext || 0)) g.slideTill = g.elapsed + 0.9;
     // 되풀이해서 버는 요령을 막으려고 6초에 한 번만 준다
     if (b.skidPays && wasSkid < 0.7 && b.skidTime >= 0.7 && g.elapsed > (g.skidPaid || 0)) {
       g.skidPaid = g.elapsed + 6;
@@ -603,9 +610,9 @@ export function step(g, input, dt) {
 
   b.slip = Math.max(0, (b.slip || 0) - dt);
   b.hurt = Math.max(0, (b.hurt || 0) - dt);
-  b.hp = b.sprinting ? Math.max(SPRINT_FLOOR, b.hp - 8 * dt) : b.hurt > 0 ? b.hp : Math.min(100, b.hp + (input.resist && b.v > 5 && !b.stun ? 6 : 1.5) * dt);
+  b.hp = b.sprinting ? Math.max(SPRINT_FLOOR, b.hp - 8 * dt) : b.hurt > 0 ? b.hp : Math.min(100, b.hp + (b.v > 5 && !b.stun ? 1.5 + 4.5 * Number(input.resist) : 1.5) * dt);
   // 버티기는 숨을 고르는 동작: 체력이 빨리 차고 콤보가 천천히 줄어든다
-  if (g.comboT > 0 && (g.comboT -= input.resist ? dt * 0.4 : dt) <= 0) breakCombo(g);
+  if (g.comboT > 0 && (g.comboT -= dt * (1 - 0.6 * Number(input.resist))) <= 0) breakCombo(g);
 
   stepLights(g, dt);
   stepPeds(g, dt);

@@ -1,16 +1,29 @@
 // 도로 경로와 도심 풍경
 import * as THREE from '../vendor/three.js';
 import { shadowBlob, Builder, flatMaterial, mat, canvasTexture } from './geo.js';
-import { LEN, CURB, CROSSINGS, ORDERS, rng } from './sim.js';
+import { LEN, CURB, ORDERS, rng } from './sim.js';
 
 const STEP = 2;
 const BACK = 120;
 const AHEAD = 420;
-const BENDS = [
-  { s: 170, len: 90, ang: 0.32 }, { s: 420, len: 110, ang: -0.5 }, { s: 580, len: 70, ang: 0.22 },
-  { s: 900, len: 130, ang: 0.55 }, { s: 1170, len: 80, ang: -0.3 }, { s: 1370, len: 110, ang: -0.42 }, { s: 1610, len: 100, ang: 0.4 },
+// 주문마다 다른 거리. tall은 고층 비율, leaf는 가로수 색이다.
+const TOWNS = [
+  { // 은행나무 길
+    seed: 21, tall: 0.16, leaf: ['#f7b719', '#f2a516', '#ffc933', '#e8871e'],
+    bends: [[170, 90, 0.32], [420, 110, -0.5], [580, 70, 0.22], [900, 130, 0.55], [1170, 80, -0.3], [1370, 110, -0.42], [1610, 100, 0.4]],
+    hills: [[370, 130, 7], [740, 90, 4], [900, 170, -15], [1190, 90, 5], [1560, 130, -6]],
+  },
+  { // 빌딩 대로: 길게 휘고 높은 건물이 늘어선다
+    seed: 58, tall: 0.55, leaf: ['#d9542b', '#e87a2a', '#c9402c', '#f09a2a'],
+    bends: [[110, 160, 0.4], [400, 180, -0.6], [690, 210, 0.7], [1110, 230, -0.65], [1540, 150, 0.4]],
+    hills: [[330, 200, 6], [680, 130, -7], [1110, 240, 9], [1560, 150, -8]],
+  },
+  { // 언덕 동네: 낮은 건물 사이로 좁게 굽으며 오르내린다
+    seed: 93, tall: 0.03, leaf: ['#9db04a', '#d8b23a', '#7f9c46', '#e0922f'],
+    bends: [[80, 110, -0.6], [220, 100, 0.7], [410, 110, -0.75], [570, 120, 0.8], [860, 110, -0.7], [990, 100, 0.65], [1180, 90, 0.6], [1370, 130, -0.9], [1620, 110, 0.7]],
+    hills: [[60, 150, 10], [410, 120, -9], [600, 160, 13], [880, 180, -17], [1180, 130, 10], [1390, 130, -12], [1620, 100, 6]],
+  },
 ];
-const HILLS = [{ s: 370, len: 130, h: 7 }, { s: 740, len: 90, h: 4 }, { s: 900, len: 170, h: -15 }, { s: 1190, len: 90, h: 5 }, { s: 1560, len: 130, h: -6 }];
 
 // (s, x, y) 도로 좌표를 월드 좌표로 바꾸는 도구들
 export function frames(sample) {
@@ -30,7 +43,8 @@ export function frames(sample) {
   return { point, place, matrix };
 }
 
-export function makePath() {
+export function makePath(town = 0) {
+  const { bends, hills } = TOWNS[town];
   const total = Math.ceil((BACK + LEN + AHEAD) / STEP);
   const pts = [];
   let x = 0;
@@ -39,13 +53,13 @@ export function makePath() {
   for (let i = 0; i <= total; i++) {
     const s = i * STEP - BACK;
     let curv = 0;
-    for (const b of BENDS) if (s > b.s && s < b.s + b.len) curv += (b.ang / b.len) * (1 - Math.cos((2 * Math.PI * (s - b.s)) / b.len));
+    for (const [at, len, ang] of bends) if (s > at && s < at + len) curv += (ang / len) * (1 - Math.cos((2 * Math.PI * (s - at)) / len));
     let y = 0;
     let slope = 0;
-    for (const k of HILLS) {
-      const t = Math.min(1, Math.max(0, (s - k.s) / k.len));
-      y += k.h * t * t * (3 - 2 * t);
-      slope += (k.h * 6 * t * (1 - t)) / k.len;
+    for (const [at, len, rise] of hills) {
+      const t = Math.min(1, Math.max(0, (s - at) / len));
+      y += rise * t * t * (3 - 2 * t);
+      slope += (rise * 6 * t * (1 - t)) / len;
     }
     pts.push({ x, y, z, h, curv, slope });
     h += curv * STEP;
@@ -253,12 +267,16 @@ export function buildSky(scene, sun, city = true) {
   return sky;
 }
 
-export function buildWorld(scene, models, path) {
+let roadTex;
+let signTex;
+export function buildWorld(scene, models, path, town = 0) {
+  const look = TOWNS[town];
+  const { crossings } = ORDERS.find((o) => o.town === town);
   const root = new THREE.Group();
   scene.add(root);
   scene = root;
   const end = path.lap(1);
-  const rand = rng(21);
+  const rand = rng(look.seed);
   const pick = (a) => a[Math.floor(rand() * a.length)];
   const sun = new THREE.Vector3(0.42, 0.78, -0.4).normalize();
   const sky = buildSky(scene, sun);
@@ -267,21 +285,21 @@ export function buildWorld(scene, models, path) {
   const tile = new THREE.Group(); // 반복되는 0~LEN 구간
   const rest = new THREE.Group(); // 배달 모드에서만 보이는 앞뒤와 도착 지점
   scene.add(tile, rest);
-  const roadMat = new THREE.MeshLambertMaterial({ map: roadTexture() });
+  const roadMat = new THREE.MeshLambertMaterial({ map: roadTex ||= roadTexture() });
   for (const [s0, s1, parent] of [[-BACK, 0, scene], [0, LEN, tile], [LEN, LEN + AHEAD - 6, rest]]) {
     const road = new THREE.Mesh(ribbon(path, s0, s1, -CURB, CURB, 0, 0, 3, 12), roadMat);
     road.receiveShadow = true;
     parent.add(road);
   }
 
-  const signTex = signAtlas();
+  signTex ||= signAtlas();
   // 해가 지면 간판과 가게가 켜진다
   const signMat = new THREE.MeshLambertMaterial({ map: signTex, vertexColors: true, emissive: '#ffffff', emissiveMap: signTex, emissiveIntensity: 0.22 });
 
   // 건물, 벽 색 조합을 미리 만들어 둔다
   const walls = {};
   const tinted = (name) => { const k = Math.floor(rand() * WALLS.length); return (walls[name + k] ||= tintWalls(models[name], WALLS[k])); };
-  const leaf = ['#f7b719', '#f2a516', '#ffc933', '#e8871e'].map((hex) => TREES.map((t) => {
+  const leaf = look.leaf.map((hex) => TREES.map((t) => {
     const g = models[t].clone();
     const a = g.attributes.color;
     const c = new THREE.Color();
@@ -307,7 +325,7 @@ export function buildWorld(scene, models, path) {
     return chunks.get(k);
   };
   const S1 = LEN + AHEAD - 40;
-  const crossAt = (s, m) => CROSSINGS.some((c) => Math.abs(c.s - s) < m);
+  const crossAt = (s, m) => crossings.some((c) => Math.abs(c.s - s) < m);
 
   // 보도와 연석
   for (let s = -BACK; s < S1; s += 6) {
@@ -330,7 +348,7 @@ export function buildWorld(scene, models, path) {
   }
 
   // 교차로
-  for (const c of CROSSINGS) {
+  for (const c of crossings) {
     const { b } = chunk(c.s);
     b.at(new THREE.Matrix4());
     const flat = (s0, s1, x0, x1, y, color) => b.quad(path.point(s0, x0, y), path.point(s0, x1, y), path.point(s1, x1, y), path.point(s1, x0, y), color);
@@ -353,7 +371,7 @@ export function buildWorld(scene, models, path) {
   for (const side of [1, -1]) {
     let s = -90;
     while (s < S1 - 20) {
-      const tall = rand() < 0.16;
+      const tall = rand() < look.tall;
       const name = pick(tall ? HIGH : LOW);
       const scale = tall ? 10.5 : 9.6;
       const bb = models[name].boundingBox;
@@ -361,7 +379,7 @@ export function buildWorld(scene, models, path) {
       const depth = (bb.max.z - bb.min.z) * scale;
       const h = (bb.max.y - bb.min.y) * scale;
       const mid = s + w / 2;
-      const c = CROSSINGS.find((k) => mid + w / 2 > k.s - 11.5 && mid - w / 2 < k.s + 11.5);
+      const c = crossings.find((k) => mid + w / 2 > k.s - 11.5 && mid - w / 2 < k.s + 11.5);
       if (c) { s = c.s + 11.6; continue; }
       // 반복 구간의 이음매에 걸치는 건물은 두지 않는다
       const seam = [0, LEN].find((k) => s < k - 0.01 && s + w > k);
@@ -479,7 +497,7 @@ export function buildWorld(scene, models, path) {
 
   // 신호등
   const lampGeo = new THREE.CircleGeometry(0.2, 16);
-  const lights = CROSSINGS.map((c) => {
+  const lights = crossings.map((c) => {
     const g = new THREE.Group();
     const b = new Builder();
     b.box(9.9, 0, 0, 0.26, 6.6, 0.26, '#6f747e').box(6, 6.2, 0, 8, 0.18, 0.18, '#6f747e').box(3.4, 5.85, 0, 2.5, 0.75, 0.35, '#23263a').box(-9.9, 0, 0, 0.26, 4, 0.26, '#6f747e');
@@ -545,5 +563,11 @@ export function buildWorld(scene, models, path) {
     cull(rest, 0);
     cull(next, (back ? k - 1 : k + 1) * LEN);
   }
-  return { root, fog, sky, sun, lights, update };
+  // 길과 간판 그림은 다음 거리가 다시 쓴다
+  const dispose = () => {
+    root.traverse((o) => o.geometry?.dispose());
+    banner.material.forEach((m) => m.map?.dispose());
+    sky.children.forEach((o) => o.material.dispose());
+  };
+  return { seed: town, root, fog, sky, sun, lights, path, update, dispose };
 }

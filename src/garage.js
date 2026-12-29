@@ -3,11 +3,13 @@ import { GEARS, GOALS, LEN, MODES, ORDERS, dailyOrder } from './sim.js';
 import { PARTS } from './bike.js';
 
 const now = new Date();
-ORDERS.push(dailyOrder(now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate()));
+const dayOf = (d) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+ORDERS.push(dailyOrder(dayOf(now)));
+const yesterday = dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
 
 const KEY = 'fixie-rush';
 const RANK = { S: 4, A: 3, B: 2, C: 1 };
-const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, order: 0, mode: 'delivery', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'male_e', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
+const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'male_e', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
 
 export function load() {
   const s = fresh();
@@ -20,6 +22,7 @@ export function load() {
   // 주문 기록은 시간과 점수가 모두 숫자일 때만 믿는다
   s.orders = Object.fromEntries(Object.entries(s.orders || {}).filter(([, r]) => r?.time > 0 && Number.isFinite(r.time) && Number.isFinite(r.score)));
   if (s.orders.daily?.day !== ORDERS.at(-1).day) delete s.orders.daily; // 어제의 기록은 오늘 길과 상관없다
+  if (!Number.isFinite(s.streak?.n) || !Number.isFinite(s.streak.day)) s.streak = { day: 0, n: 0 };
   if (!s.stamps || Array.isArray(s.stamps)) s.stamps = {};
   if (s.wins && s.best && !s.orders.noon) s.orders.noon = { time: s.best, score: s.bestScore }; // 주문이 하나뿐이던 때의 기록
   if (!s.close || Array.isArray(s.close)) s.close = {};
@@ -63,7 +66,10 @@ export function record(s, g) {
     out.newTime = !(old?.time <= g.elapsed);
     out.newScore = !(old?.score >= g.score);
     s.orders[g.job.id] = { time: out.newTime ? g.elapsed : old.time, score: out.newScore ? g.score : old.score, grade: (RANK[old?.grade] || 0) >= RANK[g.grade] ? old.grade : g.grade };
-    if (g.job.day) s.orders.daily.day = g.job.day;
+    if (g.job.day) {
+      s.orders.daily.day = g.job.day;
+      if (s.streak.day !== g.job.day) s.streak = { day: g.job.day, n: s.streak.day === yesterday ? s.streak.n + 1 : 1 };
+    }
     else out.stamps = GOALS.filter((k) => k.ok(g) && !s.stamps[`${g.job.id}-${k.id}`]);
     for (const k of out.stamps || []) s.stamps[`${g.job.id}-${k.id}`] = 1;
     if ((RANK[g.grade] || 0) > (RANK[s.grade] || 0)) s.grade = g.grade;
