@@ -374,7 +374,7 @@ function stepPeds(g, dt) {
   let left = false;
   for (const c of g.parked) {
     const d = c.s - b.s;
-    c.alert = c.opens && !c.opened && d > 0 && d < Math.max(20, b.v * (c.opens + 0.9));
+    c.alert = Math.abs(c.x - b.x) < 5 && c.opens && !c.opened && d > 0 && d < Math.max(20, b.v * (c.opens + 0.9));
     if (c.pull !== undefined && (c.pull > 0 || (d > -2 && d < Math.max(24, b.v * 2.1)))) {
       if (!c.pull) emit(g, 'warn', { text: '오른쪽에서 트럭 출차' });
       c.pull = Math.min(1, c.pull + dt / 1.5);
@@ -394,7 +394,7 @@ function stepPeds(g, dt) {
     if (!c.opens) continue;
     if (!c.opened && d > 0 && d < Math.max(12, b.v * c.opens)) {
       c.opened = true;
-      emit(g, 'door', { car: c });
+      if (Math.abs(c.x - b.x) < 5) emit(g, 'door', { car: c }); // 건너편 차 문은 알리지 않는다
     }
     if (c.opened) c.door = Math.min(1, c.door + dt * 2.6);
   }

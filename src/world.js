@@ -515,7 +515,7 @@ export function buildWorld(scene, models, path) {
     smear(s, d * (6.4 + rand()), 1.1 + rand(), 3.4 + rand() * 2, pick(['#ff9a5a', '#ffd9a0', '#ff5a4a', '#6fa8ff', '#ffc84a', '#7fe0b0']));
     if (rand() < 0.4) smear(s + rand() * 5, (rand() - 0.5) * 14, 1 + rand() * 2.2, 0.6 + rand() * 0.9, '#8fa3c0');
   }
-  const wet = new THREE.Mesh(wetB.build(), new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: shadowBlob.alphaMap, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const wet = new THREE.Mesh(wetB.build(), new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: shadowBlob.alphaMap, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending }));
   tile.add(wet);
 
   // 지오메트리를 공유하는 복사본 둘을 자전거 위치에 맞춰 옮겨 놓는다

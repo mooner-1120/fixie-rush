@@ -43,7 +43,7 @@ legend { color: #54678c; padding: 0; }
 .tabs span { display: block; padding: 4px; margin-bottom: -2px; font: 21px/1.3 "Do Hyeon"; color: #54678c; border-bottom: 4px solid transparent; }
 .tabs input:checked + span { color: var(--sign); border-color: var(--sign); }
 .tabs input:focus-visible + span { outline: 3px solid var(--ginkgo); }
-[data-for] { display: none; min-height: 396px; }
+[data-for] { display: none; min-height: 430px; }
 body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[data-tab=rider] [data-for=rider] { display: block; }
 .opts input:checked + span:not(.dot, .face) { border-color: var(--sign); background: var(--sign); color: #fff; }
 :is(.opts, .tabs) input:is(:focus-visible, [data-pad] :focus) + span { outline: 3px solid var(--ginkgo); outline-offset: 2px; }

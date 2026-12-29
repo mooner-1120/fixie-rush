@@ -165,7 +165,7 @@ function showCourse() {
     const label = document.createElement('label');
     const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'order', checked: store.order === i, disabled: !ok });
     input.onchange = () => { store.order = i; save(store); initAudio(); sfx.click(); newGame(); showCourse(); $('orders').children[i].firstChild.focus(); };
-    label.append(input, Object.assign(document.createElement('span'), { textContent: ok ? o.name : `${o.name}, ${ORDERS[i - 1].name} 완료` }));
+    label.append(input, Object.assign(document.createElement('span'), { textContent: ok ? o.name : `${o.name}, ${ORDERS[i - 1].name} 완료하면 열림` }));
     return label;
   }));
   const job = ORDERS[store.order];
@@ -590,9 +590,9 @@ function placeCamera(dt) {
   let wantFov = 50;
   if (screen === 'title' || screen === 'result') {
     // 자전거를 옆에서 보여 준다. 전표가 가리는 쪽 반대편에 놓는다.
-    const a = screen === 'title' ? (document.body.dataset.tab === 'rider' ? 2.35 : 0.95) + spin + Math.sin(clock * 0.22) * 0.28 : 2.5 + Math.sin(clock * 0.2) * 0.2;
+    const a = screen === 'title' ? ({ rider: 2.35, bike: 1.45 }[document.body.dataset.tab] || 2.05) + spin + Math.sin(clock * 0.22) * 0.28 : 2.5 + Math.sin(clock * 0.2) * 0.2;
     const tab = screen === 'title' ? document.body.dataset.tab : '';
-    const r = tab === 'rider' ? 2.7 : tab === 'bike' ? 3 : 3.5;
+    const r = tab === 'rider' ? 2.7 : tab === 'bike' ? 3.3 : 3.5;
     camera.position.set(...path.point(b.s - Math.cos(a) * r, b.x + Math.sin(a) * r, 1.25));
     look.set(...path.point(b.s, b.x, tab === 'rider' ? 1.2 : tab === 'bike' ? 0.72 : 0.9));
     camera.lookAt(look);
@@ -609,9 +609,10 @@ function placeCamera(dt) {
     if (game.state === 'won') { // 도착하면 옆으로 돌아 나온다
       const t = Math.min(1, (2.6 - endT) / 2.2);
       const e = t * t * (3 - 2 * t);
+      const aim = Math.min(1, e * 3);
       const a = e * 2.3;
       camera.position.lerp(look.set(...path.point(b.s - Math.cos(a) * 4, b.x + Math.sin(a) * 4, 1.5)), Math.min(1, e * 1.6));
-      look.set(...path.point(b.s + (1 - e) * 10, b.x, 0.95));
+      look.set(...path.point(b.s + (1 - aim) * 10, b.x, 0.95));
       camera.lookAt(look);
     }
     camera.rotateZ(-vis.lean * 0.13);

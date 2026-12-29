@@ -25,7 +25,13 @@ function busGeometry(color) {
   b.box(0, 2.5, -len / 2 + 0.06, 1.7, 0.36, 0.06, '#ffb52e');
   b.box(0, 2.5, len / 2 - 0.06, 1.1, 0.36, 0.06, '#ffb52e');
   for (const x of [-0.95, 0.95]) b.box(x, 0.65, -len / 2, 0.4, 0.22, 0.04, '#fff6d8');
-  b.box(0, 0.5, len / 2, 1, 0.3, 0.03, '#f2f4f7');
+  b.box(0, 0.42, len / 2, 0.8, 0.26, 0.04, '#f2f4f7'); // 번호판
+  // 뒷면: 범퍼, 엔진 덮개, 창틀, 등 받침
+  b.box(0, 0.22, len / 2 + 0.03, w - 0.1, 0.18, 0.14, '#2b2d38');
+  b.box(0, 0.78, len / 2, w * 0.42, 0.5, 0.05, '#2b2d38');
+  for (let i = 0; i < 3; i++) b.box(0, 0.86 + i * 0.14, len / 2 + 0.03, w * 0.36, 0.05, 0.03, '#565b6b');
+  b.box(0, 1.42, len / 2, w - 0.34, 0.07, 0.06, '#e9edf3');
+  for (const x of [-1, 1]) b.box(x * (w / 2 - 0.4), 0.7, len / 2 - 0.02, 0.5, 0.5, 0.04, '#7c2a26');
   return b.build();
 }
 
@@ -70,9 +76,9 @@ function makeCar(geo, type, color) {
   g.add(body);
   const y = type === 'bus' ? 0.95 : 0.78;
   const tail = new THREE.Mesh(pair(0.34, 0.16, 0.05, w / 2 - 0.4), lampMat.brake);
-  tail.position.set(0, y, surface(geo, w, y, 1) + 0.015);
+  tail.position.set(0, y, (type === 'bus' ? len / 2 : surface(geo, w, y, 1)) + 0.015);
   const beam = new THREE.Mesh(pair(0.42, 0.3, 0.08, w / 2 - 0.42), lampMat.head);
-  beam.position.set(0, y, surface(geo, w, y, -1) - 0.03);
+  beam.position.set(0, y, (type === 'bus' ? -len / 2 : surface(geo, w, y, -1)) - 0.03);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.35, len * 1.18).rotateX(-Math.PI / 2), shadowBlob);
   blob.position.y = 0.034;
   g.add(tail, beam, blob);
@@ -101,7 +107,7 @@ function makeCar(geo, type, color) {
 function makePed(who) {
   const g = new THREE.Group();
   const body = new THREE.Group();
-  body.scale.setScalar(2.35);
+  body.scale.setScalar(1.95);
   g.add(body);
   const part = (key) => {
     const m = new THREE.Mesh(who[key], flatMaterial);
@@ -111,9 +117,14 @@ function makePed(who) {
     return m;
   };
   part('torso');
-  part('head').scale.setScalar(0.86);
+  part('head').scale.setScalar(0.74);
   const legs = [part('leg_left'), part('leg_right')];
   const arms = [part('arm_left'), part('arm_right')];
+  // 원본은 다리가 아주 짧다. 라이더와 나란히 서도 어색하지 않게 다리를 늘리고 그만큼 몸을 올린다.
+  const LEG = 2.5;
+  legs.forEach((l) => { l.scale.y = LEG; });
+  body.position.y = legs[0].position.y * (LEG - 1) * 1.95;
+  arms.forEach((a) => a.scale.setScalar(0.82));
   arms.forEach((a) => { a.rotation.order = 'XYZ'; a.rotation.z = -Math.sign(a.position.x) * 1.15; });
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), shadowBlob);
   blob.position.y = 0.034;
@@ -140,7 +151,11 @@ export function makeActors(scene, models, people) {
   const puddleGeo = new THREE.CircleGeometry(1, 18);
   for (let i = 1, p = puddleGeo.attributes.position; i < p.count; i++) { const k = 1 + 0.13 * Math.sin(((i - 1) % 18) * 2.1) + 0.08 * Math.sin(((i - 1) % 18) * 0.9); p.setXY(i, p.getX(i) * 1.4 * k, p.getY(i) * 2.7 * k); }
   puddleGeo.rotateX(-Math.PI / 2).translate(0, 0.06, 0);
-  const puddleMat = new THREE.MeshBasicMaterial({ color: '#8fb0dc', transparent: true, opacity: 0.42, depthWrite: false });
+  const rim = new THREE.RingGeometry(0.93, 1.04, 18);
+  const ripple = new THREE.RingGeometry(0.3, 0.36, 18).translate(0.18, 0.1, 0);
+  for (const g of [rim, ripple]) { g.scale(1.4, 2.7, 1); g.rotateX(-Math.PI / 2).translate(0, 0.066, 0); }
+  const rimMat = new THREE.MeshBasicMaterial({ color: '#eaf4ff', transparent: true, opacity: 0.75, depthWrite: false });
+  const puddleMat = new THREE.MeshBasicMaterial({ color: '#8fb0dc', transparent: true, opacity: 0.5, depthWrite: false });
   const digger = fitCar(repaint(models['cars/tractor-shovel'], '#f7b719'), 3, 5.6);
 
   let bikeS = 0;
@@ -152,7 +167,7 @@ export function makeActors(scene, models, people) {
     if (o.kind === 'ped') return makePed(crowd[o.tint]);
     if (o.kind === 'cone') return single(cone);
     if (o.kind === 'barrier') return single(barrierGeo);
-    if (o.kind === 'puddle') { const p = single(puddleGeo, puddleMat); p.obj.castShadow = false; p.obj.renderOrder = 1; return p; }
+    if (o.kind === 'puddle') { const p = single(puddleGeo, puddleMat); p.obj.castShadow = false; p.obj.renderOrder = 1; p.obj.add(new THREE.Mesh(rim, rimMat), new THREE.Mesh(ripple, rimMat)); return p; }
     return single(digger);
   };
   const keyOf = (o) => (o.kind === 'car' ? `${o.type}${o.tint}` : o.kind === 'ped' ? `ped${o.tint}` : o.kind);

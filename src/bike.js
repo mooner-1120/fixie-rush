@@ -153,7 +153,7 @@ export function makeBike(look, kit, people) {
   lean.add(rider);
   const block = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
   const legs = [0, 1].map(() => ({ thigh: limb(0.09, 0.115, pants), shin: limb(0.076, 0.088, pants), foot: block(0.145, 0.11, 0.29, shoes), knee: new THREE.Mesh(new THREE.IcosahedronGeometry(0.092, 1), pants) }));
-  const arms = [0, 1].map(() => ({ upper: limb(0.066, 0.082, jacket), fore: limb(0.06, 0.066, jacket), hand: block(0.11, 0.1, 0.12, glove), elbow: new THREE.Mesh(new THREE.IcosahedronGeometry(0.068, 1), jacket), shoulder: new THREE.Mesh(new THREE.IcosahedronGeometry(0.098, 1), jacket) }));
+  const arms = [0, 1].map(() => ({ upper: limb(0.07, 0.085, jacket), fore: limb(0.062, 0.07, jacket), cuff: limb(0.072, 0.072, jacket), hand: block(0.1, 0.15, 0.115, glove), elbow: new THREE.Mesh(new THREE.IcosahedronGeometry(0.073, 1), jacket), shoulder: new THREE.Mesh(new THREE.IcosahedronGeometry(0.098, 1), jacket) }));
   for (const l of [...legs, ...arms]) for (const k in l) { l[k].castShadow = true; rider.add(l[k]); }
   const hips = block(0.35, 0.21, 0.28, pants);
   hips.castShadow = true;
@@ -243,9 +243,9 @@ export function makeBike(look, kit, people) {
     lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75;
     lean.position.y = Math.sin(buck * Math.PI) * 0.22;
 
-    pt.hip.set(-sway * 0.9, 1.13 - state.rest * 0.18 + state.stand * 0.13 + state.skid * 0.06 + fall * 0.3, 0.24 - state.stand * 0.16 - state.skid * 0.26 - fall * 0.2 + state.resist * 0.09);
+    pt.hip.set(-sway * 0.9, 1.16 - state.rest * 0.2 + state.stand * 0.13 + state.skid * 0.06 + fall * 0.3, 0.2 - state.stand * 0.14 - state.skid * 0.26 - fall * 0.2 + state.resist * 0.09);
     const tuck = Math.min(1, p.v / 18) * (1 - state.stand) * 0.09;
-    pt.sh.set(-sway * 0.5, 1.46 - tuck * (1 - state.resist) + state.resist * (0.1 + Math.sin(p.crank * 2) * 0.02) + state.stand * 0.06 + fall * 0.16 + won * 0.1 - slump * 0.16, -0.14 - tuck + state.resist * 0.16 - state.stand * 0.08 - state.skid * 0.06 - fall * 0.22 + won * 0.16 - slump * 0.08);
+    pt.sh.set(-sway * 0.5, 1.48 - tuck * (1 - state.resist) + state.resist * (0.1 + Math.sin(p.crank * 2) * 0.02) + state.stand * 0.06 + fall * 0.16 + won * 0.1 - slump * 0.16, -0.14 - tuck + state.resist * 0.16 - state.stand * 0.08 - state.skid * 0.06 - fall * 0.22 + won * 0.16 - slump * 0.08);
     hips.position.copy(pt.hip).y -= 0.03;
     torso.position.copy(pt.hip);
     torso.quaternion.setFromUnitVectors(UP, dir.subVectors(pt.sh, pt.hip).normalize());
@@ -254,8 +254,8 @@ export function makeBike(look, kit, people) {
     head.rotation.set(-0.05 + tuck * 2 - slump * 0.9 + won * 0.2 + fall * 0.5, -p.steer * 0.35, p.lean * 0.6);
     setLimb(neck, pt.a.copy(pt.sh).setY(pt.sh.y - 0.04), pt.b.copy(head.position).setY(head.position.y - 0.02));
     dir.subVectors(pt.sh, pt.hip).normalize();
-    bag.position.addVectors(pt.hip, pt.sh).multiplyScalar(0.5).add(pt.a.set(0, -dir.z * 0.32 + 0.03, dir.y * 0.32));
-    bag.rotation.x = Math.atan2(dir.z, dir.y) * 0.8;
+    bag.position.addVectors(pt.hip, pt.sh).multiplyScalar(0.5).add(pt.a.set(0, -dir.z * 0.28 + 0.05, dir.y * 0.28));
+    bag.rotation.x = Math.atan2(dir.z, dir.y);
 
     legs.forEach((l, i) => {
       const sd = i ? 1 : -1;
@@ -279,12 +279,17 @@ export function makeBike(look, kit, people) {
       pt.b.set(sd * GRIP.x * Math.cos(steer.rotation.y), GRIP.y + 0.02, GRIP.z - sd * GRIP.x * Math.sin(steer.rotation.y));
       pt.b.lerp(pt.e.set(sd * 0.62, pt.sh.y + 0.18 + Math.sin(p.t * 25 + i * 2) * 0.12, pt.sh.z - 0.2), Math.min(1, fall * 1.5));
       if (!i) pt.b.lerp(pt.e.set(-0.3, pt.sh.y + 0.5 + Math.sin(p.t * 7) * 0.05, pt.sh.z - 0.05), won);
+      l.shoulder.position.copy(pt.a);
       joint(pt.a, pt.b, 0.32, 0.32, pt.e.set(sd * 0.8, -0.6, 0.2), pt.knee);
       setLimb(l.upper, pt.a, pt.knee);
-      setLimb(l.fore, pt.knee, pt.b);
+      // 팔뚝은 손목에서 끝나고, 손은 팔뚝과 같은 방향으로 바를 쥔다
+      dir.subVectors(pt.b, pt.knee).normalize();
+      pt.e.copy(pt.b).addScaledVector(dir, -0.055);
+      setLimb(l.fore, pt.knee, pt.e);
+      setLimb(l.cuff, pt.e, pt.a.copy(pt.e).addScaledVector(dir, -0.045));
       l.elbow.position.copy(pt.knee);
-      l.shoulder.position.copy(pt.a);
       l.hand.position.copy(pt.b);
+      l.hand.quaternion.copy(l.fore.quaternion);
     });
   }
   return { root, pose };
