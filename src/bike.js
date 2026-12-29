@@ -5,7 +5,7 @@ import { canvasTexture, shadowBlob, flatMaterial } from './geo.js';
 const color = (name, hex) => ({ name, color: hex });
 // 차고에서 고르는 부품. color가 있으면 색 견본으로 보여 준다.
 export const PARTS = {
-  frame: { yellow: color('은행잎', '#ffc21a'), red: color('브레이크등', '#e63329'), blue: color('간선버스', '#1d6fd1'), mint: color('새벽 민트', '#41d6b5'), pink: color('벚꽃', '#ff8fb1'), green: color('마을버스', '#3aa655'), purple: color('노을', '#7d5ac7'), orange: color('감귤', '#ff7a1a'), white: color('두부', '#f4f5f7'), black: color('아스팔트', '#23263a') },
+  frame: { yellow: color('은행잎', '#ffc21a'), red: color('브레이크등', '#e63329'), blue: color('간선버스', '#1d6fd1'), mint: color('새벽 민트', '#41d6b5'), pink: color('벚꽃', '#ff8fb1'), green: color('마을버스', '#3aa655'), purple: color('노을', '#7d5ac7'), orange: color('감귤', '#ff7a1a'), white: color('두부', '#f4f5f7'), black: color('아스팔트', '#23263a'), chrome: { ...color('크롬', '#dfe8f2'), shine: 90 }, plated: { ...color('금도금', '#f0b62a'), shine: 70 }, neon: { ...color('네온', '#2bff9a'), glow: true } },
   wheel: { spoke: { name: '스포크' }, deep: { name: '딥림' }, tri: { name: '트라이스포크' }, disc: { name: '디스크' } },
   rim: { silver: color('은색', '#c8cdd2'), black: color('검정', '#262838'), gold: color('금색', '#d9a520'), white: color('흰색', '#f4f5f7'), red: color('빨강', '#e63329'), blue: color('파랑', '#1d6fd1'), mint: color('민트', '#41d6b5'), pink: color('분홍', '#ff8fb1') },
   tire: { black: color('검정', '#1c1d26'), gum: color('생고무', '#b98550'), white: color('흰색', '#e9ebef'), red: color('빨강', '#c92f28'), blue: color('파랑', '#235fb0') },
@@ -99,6 +99,9 @@ export function makeBike(look, kit, people) {
   const hex = (kind) => PARTS[kind][look[kind]].color;
   const skins = { paint: lam(hex('frame')), leather: lam(hex('seat')), tyre: lam(hex('tire')), rim: lam(hex('rim')), chrome: lam('#cfd4dc'), trim: lam('#262838') };
   skins.tape = skins.leather;
+  const { shine, glow } = PARTS.frame[look.frame];
+  if (shine) skins.paint = new THREE.MeshPhongMaterial({ color: hex('frame'), specular: '#ffffff', shininess: shine, emissive: hex('frame'), emissiveIntensity: 0.22 });
+  if (glow) Object.assign(skins.paint, { emissive: new THREE.Color(hex('frame')), emissiveIntensity: 0.75 });
   const group = (name, parent) => {
     const g = new THREE.Group();
     g.position.copy(kit[name].at).sub(parent === lean ? V(0, 0, 0) : parent.position);

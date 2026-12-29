@@ -14,12 +14,33 @@ export const MODES = {
 // 배달 주문. 앞 주문을 끝내면 다음 주문이 열린다. busy는 차 간격, grip은 접지력 배율이다.
 // zones 공사 구간, jay 무단횡단, pulls 트럭 출차, stops 정류장에 선 버스, puddles 물웅덩이. 구간 말고는 판마다 자리가 조금씩 바뀐다.
 export const ORDERS = [
-  { id: 'noon', name: '점심', item: '을지 냉면 2, 만두 1', note: '출차 트럭이 많습니다', time: 150, busy: 1.12, grip: 1, dusk: 0,
+  { id: 'noon', name: '점심', item: '을지 냉면 2, 만두 1', note: '출차 트럭이 많습니다', time: 150, busy: 1.12, grip: 1, dusk: 0, grades: { S: [18000, 0.86, 1], A: [13000, 1, 3], B: [8000, 1, 6] },
     zones: [[1290, 1350]], jay: [500, 780, 1210, 1590], pulls: [420, 580, 930, 1030, 1430, 1680], stops: [], puddles: [] },
-  { id: 'evening', name: '퇴근길', item: '김치찜 3, 공깃밥 4', note: '버스 앞에서 사람이 뛰어나옵니다', time: 148, busy: 0.95, grip: 1, dusk: 0.9,
+  { id: 'evening', name: '퇴근길', item: '김치찜 3, 공깃밥 4', note: '버스 앞에서 사람이 뛰어나옵니다', time: 155, busy: 0.95, grip: 1, dusk: 0.9, grades: { S: [18000, 0.88, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
     zones: [[840, 890]], jay: [590, 1410], pulls: [1230, 1690], stops: [440, 770, 990, 1340, 1610], puddles: [] },
-  { id: 'rain', name: '빗길', item: '파전 2, 막걸리잔 4', note: '물웅덩이를 밟으면 방향이 안 먹습니다', time: 150, busy: 0.95, grip: 0.72, dusk: 0.3, rain: true,
+  { id: 'rain', name: '빗길', item: '파전 2, 막걸리잔 4', note: '물웅덩이를 밟으면 방향이 안 먹습니다', time: 155, busy: 0.95, grip: 0.72, dusk: 0.3, rain: true, grades: { S: [17000, 0.9, 3], A: [12000, 1, 5], B: [7000, 1, 8] },
     zones: [[480, 540], [1290, 1350]], jay: [780, 1000, 1600], pulls: [620, 1210, 1440], stops: [890], puddles: [260, 400, 590, 750, 830, 960, 1050, 1180, 1250, 1400, 1470, 1580, 1660, 1720] },
+];
+// 오늘의 배달: 날짜로 정해지고 그날은 몇 번을 달려도 똑같은 길이다. day는 20261229 같은 수.
+export function dailyOrder(day) {
+  const r = rng(day);
+  const some = (list, p) => list.filter(() => r() < p);
+  const rain = r() < 0.35;
+  return {
+    id: 'daily', name: '오늘의 배달', day, seed: day,
+    item: ['떡볶이 2, 튀김 1', '비빔밥 3', '칼국수 2, 겉절이', '제육 4, 계란말이', '설렁탕 2, 깍두기'][Math.floor(r() * 5)],
+    note: '오늘만 나오는 길입니다', time: 150, busy: 0.95 + r() * 0.12, grip: rain ? 0.72 : 1, dusk: rain ? 0.3 : r() < 0.5 ? 0.9 : 0, rain,
+    grades: { S: [18000, 0.88, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
+    zones: [[[480, 540]], [[840, 890]], [[1290, 1350]]][Math.floor(r() * 3)],
+    jay: some([470, 780, 1230, 1620], 0.6), pulls: some([420, 580, 930, 1030, 1430, 1680], 0.6), stops: some([440, 770, 990, 1340, 1610], 0.5),
+    puddles: rain ? some([260, 400, 590, 750, 960, 1050, 1180, 1400, 1580, 1660], 0.8) : [],
+  };
+}
+// 주문마다 하나씩 받는 도장
+export const GOALS = [
+  { id: 'clean', name: '충돌 1번 이하', ok: (g) => g.crashes <= 1 },
+  { id: 'combo', name: '콤보 14', ok: (g) => g.maxCombo >= 14 },
+  { id: 'slide', name: '스키드 회피 3번', ok: (g) => g.slides >= 3 },
 ];
 export const SPRINT_FLOOR = 8;
 
@@ -32,7 +53,7 @@ export const GEARS = [
 
 export function gearStats(ratio) {
   const k = ratio / 2.82;
-  return { ratio, vmax: 16 * k ** 0.48, accel: 5.4 / k ** 1.3, resist: 4.2 / k, skid: 8.5 / k ** 0.6 };
+  return { ratio, vmax: 16 * k ** 0.48, accel: 5.4 / k ** 1.3, resist: 4.2 / k, skid: 8.5 / k ** 0.9 };
 }
 
 export const CARS = {
@@ -72,10 +93,10 @@ export function stepBike(b, input, dt, st, env = {}) {
   let a = 0;
   if (b.skidding) a = -st.skid;
   else if (stunned) a = -1;
-  else if (input.resist) a = -st.resist * (1 - 0.5 * clamp(b.v / 22, 0, 1)); // 빠를수록 다리로 못 버틴다
+  else if (input.resist) a = -st.resist * Number(input.resist) * (1 - 0.5 * clamp(b.v / 22, 0, 1)); // 빠를수록 다리로 못 버틴다
   else if (input.pedal) {
     a = st.accel * (b.sprinting ? 1.7 : 1) * (1 - b.v / vmax);
-    if (b.boost > 0 && b.v < st.vmax * 1.2) a = Math.max(a, 0) + (b.boostBy || 3.5);
+    if (b.boost > 0 && b.v < b.skidFrom) a = Math.max(a, 0) + b.boostBy; // 스키드로 잃은 만큼까지만 돌려받는다
     a = Math.max(a, -1.6);
   } else a = -0.35 - 0.0025 * b.v * b.v;
   a -= 9.8 * (env.pull || 0.45) * (env.slope || 0);
@@ -205,7 +226,7 @@ export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), 
     lights: CROSSINGS.map((c) => ({ ...c, state: 'green', t: 0, next: [0, 1] })),
     jay: course.jay,
     time: job.time, elapsed: 0, state: 'ready', reason: '',
-    score: 0, stale: 0, nearX: 99, combo: 0, comboT: 0, maxCombo: 0, near: 0, hits: 0, skidBest: 0, topSpeed: 0,
+    score: 0, stale: 0, nearX: 99, combo: 0, comboT: 0, maxCombo: 0, near: 0, hits: 0, crashes: 0, slides: 0, skidBest: 0, topSpeed: 0,
     events: [],
   };
 }
@@ -441,6 +462,7 @@ function hit(g, o, edge) {
     const dmg = o.kind === 'ped' ? 12 : o.kind === 'door' ? 15 : clamp(8 + rel * 0.6, 10, 24);
     b.hp -= dmg;
     b.stun = STUN;
+    g.crashes++;
     b.ghost = 1.9;
     b.v = Math.min(b.v * 0.25, 3.5);
     b.vx = 0;
@@ -473,9 +495,10 @@ function collide(g) {
       // 한 줄만 타고 가면 세 번째부터 콤보도 점수도 없다. 좌우로 파고들어야 한다.
       if (Math.abs(b.x - g.nearX) > 0.9) { g.stale = 0; g.nearX = b.x; } else g.stale++;
       const fresh = g.stale < 2;
-      // 스키드로 미끄러지며 피하면 콤보가 하나 더 붙고 점수도 1.5배다
-      const slide = b.skidding || g.elapsed - (g.slid ?? -9) < 0.9;
-      if (fresh) { addCombo(g); if (slide) addCombo(g); } else g.comboT = Math.max(g.comboT, 2.5);
+      // 위험 앞에서 0.3초 넘게 미끄러지며 피하면 스키드 한 번에 한 차례, 콤보가 하나 더 붙고 점수도 1.5배다
+      const slide = fresh && g.elapsed < (g.slideTill || 0);
+      if (slide) { g.slideTill = 0; b.slideUsed = true; g.slides++; addCombo(g); }
+      if (fresh) addCombo(g); else g.comboT = Math.max(g.comboT, 2.5);
       if (fresh) g.near++;
       if (tight && fresh) b.hp = Math.min(100, b.hp + 1);
       const head = o.kind === 'car' && o.dir < 0 && !o.crossing && b.x < -0.4;
@@ -501,20 +524,22 @@ function collide(g) {
   }
 }
 
-// 등급 기준: 점수는 이상, 시간과 충돌은 이하
-const GRADES = [['S', 24000, 0.86, 3], ['A', 16000, 1, 6], ['B', 9000, 1, 12]];
-const gradeOf = (g) => GRADES.find(([, pts, t, hits]) => g.score >= pts && g.elapsed <= g.job.time * t && g.hits <= hits)?.[0] || 'C';
+// 등급 기준: 점수는 이상, 제한시간 비율과 충돌은 이하. 긁힘은 세지 않는다.
+const grades = (g) => Object.entries(g.job.grades).map(([id, [pts, t, crashes]]) => ({ id, pts, sec: g.job.time * t, crashes }));
+const gradeOf = (g) => grades(g).find((k) => g.score >= k.pts && g.elapsed <= k.sec && g.crashes <= k.crashes)?.id || 'C';
+// 달리는 중에 아직 노려 볼 수 있는 가장 높은 등급
+export const targetGrade = (g) => grades(g).find((k) => g.elapsed <= k.sec && g.crashes <= k.crashes);
 // 한 등급 위까지 모자란 것
 export function nextGrade(g) {
-  const i = GRADES.findIndex(([id]) => id === g.grade);
-  const up = GRADES[i < 0 ? GRADES.length - 1 : i - 1];
+  const list = grades(g);
+  const i = list.findIndex((k) => k.id === g.grade);
+  const up = list[i < 0 ? list.length - 1 : i - 1];
   if (!up) return '';
-  const [id, pts, t, hits] = up;
   const lack = [];
-  if (g.score < pts) lack.push(`점수 ${(pts - g.score).toLocaleString()} 더`);
-  if (g.elapsed > g.job.time * t) lack.push(`${Math.ceil(g.elapsed - g.job.time * t)}초 빨리`);
-  if (g.hits > hits) lack.push(`충돌 ${g.hits - hits}번 줄이기`);
-  return `${id}등급까지: ${lack.join(', ')}`;
+  if (g.score < up.pts) lack.push(`점수 ${(up.pts - g.score).toLocaleString()} 더`);
+  if (g.elapsed > up.sec) lack.push(`${Math.ceil(g.elapsed - up.sec)}초 빨리`);
+  if (g.crashes > up.crashes) lack.push(`충돌 ${g.crashes - up.crashes}번 줄이기`);
+  return `${up.id}등급까지: ${lack.join(', ')}`;
 }
 
 function finish(g, win, reason) {
@@ -559,9 +584,9 @@ export function step(g, input, dt) {
   }
 
   if (b.skidTime > 0) {
-    if (b.skidTime < 0.05) { b.skidPays = false; b.skidFrom = b.v; }
-    g.slid = g.elapsed;
+    if (b.skidTime < 0.05) { b.skidPays = b.slideUsed = false; b.skidFrom = b.v; }
     b.skidPays ||= hazardAhead(g);
+    if (b.skidPays && b.skidTime >= 0.3 && !b.slideUsed) g.slideTill = g.elapsed + 0.9;
     // 되풀이해서 버는 요령을 막으려고 6초에 한 번만 준다
     if (b.skidPays && wasSkid < 0.7 && b.skidTime >= 0.7 && g.elapsed > (g.skidPaid || 0)) {
       g.skidPaid = g.elapsed + 6;
@@ -570,9 +595,9 @@ export function step(g, input, dt) {
     }
     g.skidBest = Math.max(g.skidBest, b.skidTime);
   } else if (wasSkid > 0.25) {
-    // 스키드를 풀면 잠깐 치고 나간다. 위험을 피한 스키드는 잃은 속도를 거의 돌려준다.
+    // 스키드를 풀면 잠깐 치고 나간다. 위험을 피한 스키드는 잃은 속도를 다 돌려주고, 괜한 스키드는 천천히 돌려준다.
     b.boost = 0.9;
-    b.boostBy = 3.5 + (b.skidPays && !g.free ? Math.max(0, b.skidFrom - b.v) * 0.8 : 0);
+    b.boostBy = (Math.max(0, b.skidFrom - b.v) / 0.9) * (g.free || b.skidPays ? 1.6 : 1.1);
     emit(g, 'boost');
   }
 

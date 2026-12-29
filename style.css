@@ -83,7 +83,7 @@ body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[d
 @keyframes fill { to { box-shadow: 0 0 0 5px #ffc21a80; } }
 /* 자유 주행과 다운힐: 거리와 속도만 */
 body[data-free]:not([data-free=""]) :is(.clock, .score, .hp, .track, #pops) { display: none; }
-#pops { position: absolute; right: 24px; top: 158px; gap: 4px; display: flex; flex-direction: column; align-items: flex-end; }
+#pops { position: absolute; right: 24px; top: 176px; gap: 4px; display: flex; flex-direction: column; align-items: flex-end; }
 #pops div { white-space: nowrap; color: #fff; font-size: 24px; background: #1b2a4ae0; padding: 2px 14px; border-radius: 7px; animation: pop .95s ease-out forwards; }
 #pops .big { font-size: 29px; color: var(--ginkgo); }
 #pops .bad { font-size: 29px; color: #fff; background: var(--stamp); }
@@ -133,3 +133,8 @@ body:is([data-tab=bike], [data-tab=rider]) #title h1 { font-size: min(11vh, 6.2v
 #count.end { place-items: end center; padding: 0 0 70px; font-size: 120px; }
 #nextGrade { margin-top: 10px; color: var(--stamp); font-size: 16px; }
 #nextGrade:empty { display: none; }
+#goal { display: block; font-size: 17px; margin-top: 4px; color: #dbe6f8; }
+#slipStamps { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-left: 18px; }
+#slipStamps span { font-size: 12px; padding: 1px 6px; border: 1.5px dashed var(--rule); border-radius: 4px; color: #62708c; }
+#slipStamps .got { border: 1.5px solid var(--stamp); color: var(--stamp); font-weight: 700; }
+.opts .dot.locked { opacity: .55; }

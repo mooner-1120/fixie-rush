@@ -1,10 +1,13 @@
 // 저장 데이터와 해금 조건
-import { GEARS, LEN, MODES, ORDERS } from './sim.js';
+import { GEARS, GOALS, LEN, MODES, ORDERS, dailyOrder } from './sim.js';
 import { PARTS } from './bike.js';
+
+const now = new Date();
+ORDERS.push(dailyOrder(now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate()));
 
 const KEY = 'fixie-rush';
 const RANK = { S: 4, A: 3, B: 2, C: 1 };
-const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, order: 0, mode: 'delivery', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'male_e', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
+const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, order: 0, mode: 'delivery', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'male_e', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
 
 export function load() {
   const s = fresh();
@@ -15,7 +18,9 @@ export function load() {
   } catch { /* 저장소를 못 쓰거나 값이 깨졌으면 새로 시작 */ }
   if (!(s.best > 0)) s.best = null;
   // 주문 기록은 시간과 점수가 모두 숫자일 때만 믿는다
-  s.orders = Object.fromEntries(Object.entries(s.orders || {}).filter(([, r]) => Number.isFinite(r?.time) && Number.isFinite(r.score)));
+  s.orders = Object.fromEntries(Object.entries(s.orders || {}).filter(([, r]) => r?.time > 0 && Number.isFinite(r.time) && Number.isFinite(r.score)));
+  if (s.orders.daily?.day !== ORDERS.at(-1).day) delete s.orders.daily; // 어제의 기록은 오늘 길과 상관없다
+  if (!s.stamps || Array.isArray(s.stamps)) s.stamps = {};
   if (s.wins && s.best && !s.orders.noon) s.orders.noon = { time: s.best, score: s.bestScore }; // 주문이 하나뿐이던 때의 기록
   if (!s.close || Array.isArray(s.close)) s.close = {};
   if (!ORDERS[s.order] || !orderOpen(s, s.order)) s.order = 0;
@@ -32,7 +37,9 @@ export const orderOpen = (s, i) => i === 0 || !!s.orders[ORDERS[i - 1].id] || s.
 const points = (n) => ({ need: `누적 ${n.toLocaleString()}점`, ok: (s) => s.points >= n });
 const grade = (g) => ({ need: `${g}등급 배달`, ok: (s) => (RANK[s.grade] || 0) >= RANK[g] });
 const wins = (n) => ({ need: n === 1 ? '첫 배달 완료' : `배달 ${n}번 완료`, ok: (s) => s.wins >= n });
+const stamps = (n) => ({ need: `도장 ${n}개`, ok: (s) => Object.keys(s.stamps).length >= n });
 const RULES = {
+  frame: { chrome: stamps(2), plated: stamps(5), neon: stamps(9) },
   wheel: { deep: points(8000), tri: points(40000), disc: grade('A') },
   gear: { g49: wins(1), g52: wins(3) },
 };
@@ -56,10 +63,26 @@ export function record(s, g) {
     out.newTime = !(old?.time <= g.elapsed);
     out.newScore = !(old?.score >= g.score);
     s.orders[g.job.id] = { time: out.newTime ? g.elapsed : old.time, score: out.newScore ? g.score : old.score, grade: (RANK[old?.grade] || 0) >= RANK[g.grade] ? old.grade : g.grade };
+    if (g.job.day) s.orders.daily.day = g.job.day;
+    else out.stamps = GOALS.filter((k) => k.ok(g) && !s.stamps[`${g.job.id}-${k.id}`]);
+    for (const k of out.stamps || []) s.stamps[`${g.job.id}-${k.id}`] = 1;
     if ((RANK[g.grade] || 0) > (RANK[s.grade] || 0)) s.grade = g.grade;
   }
   save(s);
   if (!wasOpen && orderOpen(s, next)) out.order = ORDERS[next];
   out.unlocks = locked.filter(([kind, id]) => unlocked(s, kind, id)).map(([kind, id]) => ({ kind, id, name: ITEMS[kind][id].name }));
   return out;
+}
+
+// 최고 기록의 발자취: 5m마다 지난 시각과 좌우 위치
+const GHOST = 'fixie-ghost';
+function ghosts() {
+  try { return JSON.parse(localStorage.getItem(GHOST)) || {}; } catch { return {}; }
+}
+export function loadGhost(job) {
+  const t = ghosts()[job.id];
+  return t && t.day === job.day && Array.isArray(t.at) && t.at.length > 10 && t.at.every((p) => Number.isFinite(p?.[0]) && Number.isFinite(p[1])) ? t.at : null;
+}
+export function saveGhost(job, at) {
+  try { localStorage.setItem(GHOST, JSON.stringify({ ...ghosts(), [job.id]: { day: job.day, at } })); } catch { /* 저장 불가 환경에서는 유령 없이 달린다 */ }
 }

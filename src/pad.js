@@ -14,7 +14,7 @@ export function readPad(p) {
   const [x, y] = [dead(p.axes[0]), dead(p.axes[1])];
   return {
     look: dead(p.axes[2]),
-    drive: { steer: on(14) ? -1 : on(15) ? 1 : x, pedal: on(7), resist: on(6), skid: on(0), sprint: on(5) },
+    drive: { steer: on(14) ? -1 : on(15) ? 1 : x, pedal: on(7), resist: on(6) && (p.buttons[6].value || 1), skid: on(0), sprint: on(5) },
     down: { ok: on(0), back: on(1), mute: on(3), tabL: on(4), tabR: on(5), menu: on(9), up: on(12) || y < -0.6, down: on(13) || y > 0.6, left: on(14) || x < -0.6, right: on(15) || x > 0.6 },
   };
 }

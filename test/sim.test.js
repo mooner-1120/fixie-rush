@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, nextGrade, ORDERS, CROSSINGS, step, gearStats, GEARS, multiplier } from '../src/sim.js';
+import { createGame, dailyOrder, nextGrade, ORDERS, CROSSINGS, step, gearStats, GEARS, multiplier } from '../src/sim.js';
 import { readPad, padNames } from '../src/pad.js';
 import { load, record, orderOpen } from '../src/garage.js';
 import { human, line, play } from './bot.js';
@@ -144,8 +144,8 @@ test('주문마다 위험의 자리가 다르고, 교차로와 공사장에는 �
 });
 
 test('결과표는 다음 등급까지 모자란 것을 알려 준다', () => {
-  assert.equal(nextGrade({ grade: 'B', score: 15000, elapsed: 100, hits: 8, job: ORDERS[0] }), 'A등급까지: 점수 1,000 더, 충돌 2번 줄이기');
-  assert.equal(nextGrade({ grade: 'S', score: 30000, elapsed: 100, hits: 0, job: ORDERS[0] }), '');
+  assert.equal(nextGrade({ grade: 'B', score: 12000, elapsed: 100, crashes: 5, job: ORDERS[0] }), 'A등급까지: 점수 1,000 더, 충돌 2번 줄이기');
+  assert.equal(nextGrade({ grade: 'S', score: 30000, elapsed: 100, crashes: 0, job: ORDERS[0] }), '');
 });
 
 test('70% 넘게 가서 두 번 실패하면 다음 주문이 열린다', () => {
@@ -155,4 +155,25 @@ test('70% 넘게 가서 두 번 실패하면 다음 주문이 열린다', () => 
   assert.ok(!orderOpen(s, 1));
   assert.equal(fail(1500).order, ORDERS[1]);
   assert.ok(!orderOpen(s, 2));
+});
+
+test('스키드를 톡톡 끊어 누르는 것은 페달만 밟는 것보다 느리고, 회피 보상도 없다', () => {
+  const go = (tap) => {
+    const g = run(empty(), { pedal: true }, 5);
+    const s = g.bike.s;
+    for (let i = 0; i < 60 * 20; i++) step(g, { ...idle, pedal: true, skid: tap && i % 78 < 17 }, DT);
+    return g.bike.s - s;
+  };
+  assert.ok(go(true) < go(false));
+  const g = run(empty(), { pedal: true }, 4);
+  g.statics.push({ kind: 'barrier', s: g.bike.s + 5, x: g.bike.x + 1.2, len: 1, w: 1 });
+  run(g, { skid: true }, 0.05);
+  run(g, { pedal: true }, 1);
+  assert.equal(g.slides, 0);
+  assert.equal(g.combo, 1);
+});
+
+test('오늘의 배달은 날짜마다 다르고 같은 날에는 같다', () => {
+  assert.deepEqual(dailyOrder(20270101), dailyOrder(20270101));
+  assert.notDeepEqual(dailyOrder(20270101), dailyOrder(20270102));
 });

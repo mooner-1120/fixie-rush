@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.js';
-import { createGame, step, multiplier, gearStats, nextGrade, LEN, ORDERS, STUN, CROSSINGS, GEARS } from './sim.js';
+import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, GOALS, LEN, ORDERS, STUN, CROSSINGS, GEARS } from './sim.js';
 import { loadModels, loadBike, loadPeople, flatMaterial } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS } from './world.js';
 import { buildMountain, MOUNTAIN_MODELS } from './mountain.js';
@@ -8,7 +8,7 @@ import { makeBike, PARTS } from './bike.js';
 import { makeFx } from './fx.js';
 import { initAudio, setMuted, updateAudio, sfx } from './audio.js';
 import { readPad, padNames } from './pad.js';
-import { load, save, record, ITEMS, rule, unlocked, orderOpen } from './garage.js';
+import { load, save, record, ITEMS, rule, unlocked, orderOpen, loadGhost, saveGhost } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
 const DT = 1 / 60;
@@ -102,7 +102,7 @@ function useStage(seed) {
 
 // 산길은 차고에서 본 그 길을 달리고, 처음부터 다시 해도 같은 길이다. 새 산길은 차고에 돌아올 때 만든다.
 function newGame(keepRoad) {
-  const seed = seedOverride ?? (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : Math.floor(Math.random() * 1e9));
+  const seed = seedOverride ?? (store.mode === 'delivery' && ORDERS[store.order].seed || (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : Math.floor(Math.random() * 1e9)));
   useStage(seed);
   endT = freeze = noticeT = 0;
   game = createGame({ mode: store.mode, order: store.order, seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample });
@@ -110,7 +110,42 @@ function newGame(keepRoad) {
   camX = game.bike.x;
   vis = { lean: 0, yaw: 0, steer: 0 };
   fx.reset();
+  trail = [];
+  ghostRun = game.free ? null : loadGhost(game.job);
 }
+
+// 최고 기록 유령: 내 자전거를 비치게 만들어 지난 기록대로 달리게 한다
+let ghost;
+let ghostRun = null;
+let trail = [];
+const ghostMat = new THREE.MeshBasicMaterial({ color: '#dff1ff', transparent: true, opacity: 0.34, depthWrite: false });
+function moveGhost(dt) {
+  const b = game.bike;
+  if (screen === 'play' && !game.free && game.state === 'run' && b.s >= trail.length * 5) trail.push([+game.elapsed.toFixed(2), +b.x.toFixed(2)]);
+  const i = ghostRun && screen === 'play' && game.state === 'run' ? ghostRun.findIndex(([t]) => t > game.elapsed) : -1;
+  let s = -99;
+  let x = 0;
+  let v = 0;
+  if (i > 0) {
+    const [t0, x0] = ghostRun[i - 1];
+    const [t1, x1] = ghostRun[i];
+    const k = (game.elapsed - t0) / Math.max(0.01, t1 - t0);
+    s = (i - 1 + k) * 5; x = x0 + (x1 - x0) * k; v = 5 / Math.max(0.1, t1 - t0);
+  }
+  const on = i > 0 && s > b.s - 3 && s < b.s + 70 && Math.hypot(s - b.s, x - b.x) > 1.2;
+  if (on && !ghost) {
+    ghost = makeBike(store, kit, people);
+    ghost.root.traverse((o) => { o.castShadow = false; if (o.isMesh) o.material = ghostMat; });
+    scene.add(ghost.root);
+  }
+  if (!ghost) return;
+  ghost.root.visible = on;
+  if (!on) return;
+  ghost.crank = (ghost.crank || 0) + (v / (0.34 * game.stats.ratio)) * dt;
+  ghost.pose({ v, crank: ghost.crank, steer: 0, lean: 0, stand: false, skid: false, crash: 0, side: 1, rest: null, t: clock }, dt);
+  path.place(ghost.root, s, x);
+}
+
 
 // ---------- 차고 ----------
 const COURSES = {
@@ -174,6 +209,8 @@ function showCourse() {
   $('slipNote').textContent = job.note;
   $('slipLimit').textContent = `1.8km, ${fmt(job.time).replace('.0', '')} 안에`;
   $('slipBest').textContent = rec ? `${fmt(rec.time)}, ${rec.score.toLocaleString()}점${rec.grade ? `, ${rec.grade}등급` : ''}` : '아직 없음';
+  $('slipStamps').replaceChildren(...GOALS.map((k) => Object.assign(document.createElement('span'), { textContent: k.name, className: store.stamps[`${job.id}-${k.id}`] ? 'got' : '' })));
+  $('stampRow').hidden = !!text || !!job.day;
   $('orderBox').hidden = $('slipRows').hidden = !!text;
   $('slipText').hidden = !text;
   $('slipText').textContent = text || '';
@@ -219,6 +256,8 @@ function toGarage() {
 
 // ---------- 진행 ----------
 function start() {
+  const missed = screen === 'play' && rec ? [rec.order, ...rec.unlocks].filter(Boolean).map((u) => u.name) : [];
+  rec = null;
   clearTimeout(countTimer);
   km = 0;
   if (Object.keys(tryOn).length) { tryOn = {}; $('tryNote').textContent = ''; mountBike(); }
@@ -232,9 +271,11 @@ function start() {
   lastCount = '';
   $('count').className = '';
   show('play');
+  if (missed.length) notice(`새로 열림: ${missed.join(', ')}`, 3);
 }
 // 새 주문이 막 열렸으면 결과 화면의 큰 단추는 그 주문으로 이어진다
 function startNext() {
+  if (screen === 'result' && clock - resultAt < 0.9) return; // 달리며 누르던 단추로 결과를 넘기지 않게 한다
   if (screen === 'result' && rec?.order) { store.order = ORDERS.indexOf(rec.order); save(store); }
   start();
 }
@@ -249,7 +290,7 @@ function finishScreen() {
   $('resReason').textContent = won ? '' : `${game.reason}. ${Math.max(1, Math.round(LEN - game.bike.s)).toLocaleString()}m 남았습니다.`;
   $('resTime').textContent = fmt(game.elapsed);
   $('resScore').textContent = game.score.toLocaleString();
-  const rows = [['근접 통과', `${game.near}번`], ['최대 콤보', `${game.maxCombo}`], ['가장 긴 스키드', `${game.skidBest.toFixed(1)}초`], ['최고 속도', `${Math.round(game.topSpeed * 3.6)}km/h`], ['충돌', `${game.hits}번`]];
+  const rows = [['근접 통과', `${game.near}번`], ['최대 콤보', `${game.maxCombo}`], ['스키드 회피', `${game.slides}번`], ['최고 속도', `${Math.round(game.topSpeed * 3.6)}km/h`], ['충돌', `${game.crashes}번${game.hits > game.crashes ? `, 긁힘 ${game.hits - game.crashes}번` : ''}`]];
   if (won) rows.push(['남은 시간 보너스', `+${game.bonus.time.toLocaleString()}`], ['남은 체력 보너스', `+${game.bonus.hp.toLocaleString()}`]);
   if (rec.newTime || rec.newScore) rows.push(['새 기록', [rec.newTime && '시간', rec.newScore && '점수'].filter(Boolean).join(', ')]);
   $('resList').replaceChildren(...rows.map(([a, b]) => {
@@ -257,10 +298,11 @@ function finishScreen() {
     d.append(Object.assign(document.createElement('dt'), { textContent: a }), Object.assign(document.createElement('dd'), { textContent: b }));
     return d;
   }));
-  $('resUnlock').textContent = [rec.order && `${rec.order.name} 주문이 열렸습니다.`, rec.unlocks.length && `차고에 새로 들어왔습니다: ${rec.unlocks.map((u) => u.name).join(', ')}`].filter(Boolean).join(' ');
+  $('resUnlock').textContent = [rec.stamps?.length && `도장을 받았습니다: ${rec.stamps.map((k) => k.name).join(', ')}.`, rec.order && `${rec.order.name} 주문이 열렸습니다.`, rec.unlocks.length && `차고에 새로 들어왔습니다: ${rec.unlocks.map((u) => u.name).join(', ')}`].filter(Boolean).join(' ');
   $('again').firstChild.textContent = rec.order ? `다음 주문: ${rec.order.name} ` : '다시 배달하기 ';
   $('nextGrade').textContent = won ? nextGrade(game) : '';
   $('stamp').textContent = won ? game.grade : '';
+  resultAt = clock;
   show('result');
   if (won) setTimeout(() => screen === 'result' && sfx.stamp(), 900);
 }
@@ -305,6 +347,7 @@ $('mute').onclick = () => { toggleMute(); $('mute').blur(); };
 
 // ---------- 게임패드 ----------
 let pad = null; // 이번 프레임의 패드 상태
+let padRaw = null;
 let padDown = {}; // 지난 프레임에 눌려 있던 단추
 let names = null; // 패드로 하는 중이면 화면 안내에 쓸 단추 이름
 const KEY_NAMES = { W: 'pedal', S: 'resist', Space: 'skid', Shift: 'sprint', Enter: 'ok', Esc: 'menu' };
@@ -341,6 +384,9 @@ function moveFocus(dy, dx) {
   }
   if (el.isConnected) el.focus(); // 주문을 고르면 목록이 새로 그려지고 초점은 거기서 옮긴다
 }
+function rumble(strong, weak, ms) {
+  if (names && !reduced) padRaw?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
+}
 function pollPad(dt) {
   let list = [];
   try { list = [...navigator.getGamepads()].filter(Boolean); } catch { /* 틀 안에서 패드가 막힌 페이지 */ }
@@ -348,6 +394,7 @@ function pollPad(dt) {
   const busy = reads.find(([, r]) => r.drive.steer || r.look || Object.values(r.drive).some(Boolean) || Object.values(r.down).some(Boolean));
   const [raw, now] = busy || reads[0] || [];
   pad = now || null;
+  padRaw = raw || null;
   const hit = {};
   for (const k in now?.down) hit[k] = now.down[k] && !padDown[k];
   padDown = now?.down || {};
@@ -428,6 +475,9 @@ function hud(input, dt) {
   $('time').textContent = fmt(Math.max(0, game.time));
   document.querySelector('.clock').classList.toggle('low', game.time < 20);
   $('score').textContent = game.score.toLocaleString();
+  const aim = game.free ? null : targetGrade(game);
+  const goal = game.free ? '' : aim ? `${aim.id} 목표 ${aim.pts.toLocaleString()}점, 충돌 ${game.crashes}/${aim.crashes}` : '완주만 하면 C';
+  if (goal !== goalText) $('goal').textContent = goalText = goal;
   $('kmh').textContent = Math.round(b.v * 3.6);
   $('hp').style.width = `${b.hp}%`;
   document.querySelector('.hp').classList.toggle('low', b.hp < 30);
@@ -455,24 +505,25 @@ function hud(input, dt) {
 }
 
 function handle(e) {
-  if (e.type === 'win' || e.type === 'lose') rec = record(store, game);
+  if (e.type === 'win' || e.type === 'lose') { rec = record(store, game); if (rec.newTime) saveGhost(game.job, trail); }
   const b = game.bike;
   const [x, y, z] = path.point(b.s, b.x, 0.5);
   const sparks = (n, hex) => { for (let i = 0; i < n; i++) fx.spawn([x, y, z], [(Math.random() - 0.5) * 7, Math.random() * 5, (Math.random() - 0.5) * 7], hex, { life: 0.5, size: 0.07, g: 12, alpha: 1 }); };
   switch (e.type) {
     case 'gain': pop(`${e.label} +${e.pts.toLocaleString()}`, e.big ? 'big' : ''); break;
-    case 'near': sfx.near(e.combo, e.tight, e.side); if (e.tight) shake = Math.max(shake, 0.12); break;
+    case 'near': sfx.near(e.combo, e.tight, e.side); if (e.tight) { shake = Math.max(shake, 0.12); rumble(0, 0.35, 70); } break;
     case 'crash':
-      sfx.crash(); shake = 0.9; freeze = 0.09; sparks(40, '#ffe08a'); sparks(14, '#ffffff');
+      sfx.crash(); rumble(1, 0.6, 320); shake = 0.9; freeze = 0.09; sparks(40, '#ffe08a'); sparks(14, '#ffffff');
       b.fallSide = Math.sign(b.pushX - b.x) || 1;
       for (let i = 0; i < 9; i++) fx.spawn([x, y - 0.3, z], [(Math.random() - 0.5) * 4, Math.random() * 1.6, (Math.random() - 0.5) * 4], '#d9cfc4', { life: 0.8, size: 0.4, grow: 1.6, alpha: 0.5 });
       if (e.kind !== 'ped') pop({ car: '차량 충돌', door: '차 문 충돌', barrier: '공사장 충돌', digger: '공사장 충돌' }[e.kind], 'bad');
       if (!reduced) $('flash').animate([{ opacity: game.free ? 0.3 : 0.85 }, { opacity: 0 }], 600);
       break;
-    case 'scrape': sfx.scrape(); shake = Math.max(shake, 0.3); sparks(12, '#ffd27a'); pop('긁힘', 'bad'); break;
+    case 'scrape': sfx.scrape(); rumble(0.5, 0.3, 140); shake = Math.max(shake, 0.3); sparks(12, '#ffd27a'); pop('긁힘', 'bad'); break;
     case 'curb':
       if (clock < curbT) break;
       curbT = clock + 0.22;
+      rumble(0.35, 0.35, 120);
       sfx.scrape(); shake = Math.max(shake, 0.28); sparks(game.mode.rush ? 22 : 6, '#ffd27a');
       break;
     case 'cone': sfx.cone(); shake = Math.max(shake, 0.18); break;
@@ -481,7 +532,7 @@ function handle(e) {
     case 'honk': sfx.horn(Math.abs(e.car.s - b.s)); break;
     case 'door': sfx.door(); notice(`${e.car.dir > 0 ? '오른쪽' : '왼쪽'} 차 문 열림`, 1.4, 1); break;
     case 'warn': sfx.warn(); notice(e.text, 1.8, 2); break;
-    case 'boost': sfx.boost(); break;
+    case 'boost': sfx.boost(); rumble(0, 0.5, 90); break;
     case 'splash':
       sfx.splash(); shake = Math.max(shake, 0.15); pop('미끄러짐', 'bad');
       for (let i = 0; i < 26; i++) fx.spawn([x, 0.1 + y - 0.5, z], [(Math.random() - 0.5) * 5, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 5], '#dfe8f5', { life: 0.6, size: 0.14, g: 9, alpha: 0.8 });
@@ -503,6 +554,8 @@ let lastCount = '';
 let curbT = 0;
 let warned = null;
 let km = 0;
+let resultAt = 0;
+let goalText = '';
 let countTimer = 0;
 const NONE = { steer: 0, pedal: false, resist: false, skid: false, sprint: false };
 
@@ -537,6 +590,7 @@ function tick(dt) {
     const l = !game.free && CROSSINGS.find((c) => c.s - b.s > 40 && c.s - b.s < 110);
     if (l && l !== warned) { warned = l; notice(l.cars ? '교차로, 가로지르는 차 조심' : '횡단보도, 보행자 조심', 2.2, 3); }
     if (!l) warned = null;
+    moveGhost(dt);
     for (const e of game.events.splice(0)) handle(e);
     hud(input, dt);
   }

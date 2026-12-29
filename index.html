@@ -33,13 +33,14 @@
         <div><dt>배달</dt><dd id="slipLimit"></dd></div>
         <div><dt>주의</dt><dd id="slipNote"></dd></div>
         <div><dt>내 기록</dt><dd id="slipBest"></dd></div>
+        <div id="stampRow"><dt>도장</dt><dd id="slipStamps"></dd></div>
       </dl>
       <fieldset data-kind="gear"><legend>기어비</legend><div class="opts"></div><p id="gearNote"></p></fieldset>
       </div>
       <div data-for="bike">
         <fieldset data-kind="frame"><legend>프레임</legend><div class="opts"></div></fieldset>
-        <fieldset data-kind="wheel"><legend>휠</legend><div class="opts"></div></fieldset>
         <p id="tryNote" role="status"></p>
+        <fieldset data-kind="wheel"><legend>휠</legend><div class="opts"></div></fieldset>
         <fieldset data-kind="rim"><legend>림</legend><div class="opts"></div></fieldset>
         <fieldset data-kind="tire"><legend>타이어</legend><div class="opts"></div></fieldset>
         <fieldset data-kind="bar"><legend>핸들바</legend><div class="opts"></div></fieldset>
@@ -65,7 +66,7 @@
   <section id="hud" aria-hidden="true">
     <div class="sign"><span id="distLabel">배달지</span><b id="dist"></b><div class="track"><i id="prog"></i></div></div>
     <div class="clock"><b id="time"></b></div>
-    <div class="score"><b id="score">0</b><div id="combo"><em id="mult"></em><span id="comboN"></span><i id="comboBar"></i></div></div>
+    <div class="score"><b id="score">0</b><span id="goal"></span><div id="combo"><em id="mult"></em><span id="comboN"></span><i id="comboBar"></i></div></div>
     <div class="speed"><b id="kmh">0</b><span>km/h</span></div>
     <div class="hp"><span>체력</span><div class="bar"><i id="hp"></i></div></div>
     <div id="pops"></div>
