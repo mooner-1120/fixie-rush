@@ -20,7 +20,7 @@ kbd { font: 13px/1 "Plex KR", sans-serif; display: inline-block; padding: 5px 8p
 body[data-screen=loading] #loading { display: grid; place-content: center; gap: 14px; background: var(--sign); color: #fff; font: 34px "Do Hyeon"; }
 
 /* 차고 */
-#title h1 { position: absolute; right: 5vw; top: 4vh; text-align: right; font: 400 clamp(90px, 21vh, 220px)/.88 "Do Hyeon"; color: #fff; -webkit-text-stroke: 14px var(--sign); paint-order: stroke fill; transform: rotate(-4deg); }
+#title h1 { position: absolute; right: 5vw; top: 4vh; text-align: right; font: 400 min(19vh, 10.6vw)/.88 "Do Hyeon"; color: #fff; -webkit-text-stroke: .1em var(--sign); paint-order: stroke fill; transform: rotate(-4deg); }
 .slip { background: var(--paper); border-radius: 3px; color: var(--ink); }
 #garage { position: absolute; left: 4vw; top: 50%; translate: 0 -50%; width: 372px; max-height: calc(96vh / var(--z, 1)); overflow: auto; padding: 18px 22px 22px; border-top: 10px solid var(--sign); }
 .slip header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
@@ -38,6 +38,9 @@ legend { color: #54678c; padding: 0; }
 .opts input:focus-visible + span { outline: 3px solid var(--ginkgo); outline-offset: 2px; }
 .opts input:disabled + span { color: #62708c; border-style: dashed; font-size: 13px; padding: 4px 7px; }
 .opts input:disabled { cursor: not-allowed; }
+[hidden] { display: none !important; }
+#slipText { padding: 9px 0 4px; }
+#slipRows { margin-top: 6px; }
 #gearNote { font-size: 13px; margin-top: 5px; color: #54678c; min-height: 20px; }
 .go { display: flex; justify-content: center; align-items: center; gap: 12px; width: 100%; margin-top: 14px; padding: 11px; font: 26px/1.1 "Do Hyeon"; background: var(--ginkgo); color: var(--ink); border-radius: 5px; }
 #garage .go { position: sticky; bottom: 0; }
@@ -54,27 +57,32 @@ legend { color: #54678c; padding: 0; }
 .track i { display: block; height: 100%; background: var(--ginkgo); border-radius: 3px; }
 .clock { position: absolute; left: 50%; top: 18px; translate: -50% 0; font-size: 62px; line-height: 1; padding: 6px 20px 2px; min-width: 176px; text-align: center; background: #1b2a4ae0; color: #fff; border-radius: 9px; }
 .clock.low { background: var(--stamp); }
-.score { position: absolute; right: 26px; top: 18px; text-align: right; color: #fff; font-size: 48px; line-height: 1; text-shadow: 0 2px 0 var(--ink), 0 0 10px #1b2a4acc; }
-#combo { margin-top: 6px; opacity: 0; font-size: 22px; transform-origin: 100% 0; }
-#combo.on { opacity: 1; }
-#combo em { font-style: normal; font-size: 56px; color: var(--ginkgo); margin-right: 10px; }
+.score { position: absolute; right: 24px; top: 18px; min-width: 190px; padding: 8px 16px 8px; text-align: right; color: #fff; font-size: 44px; line-height: 1; background: #1b2a4ae0; border-radius: 9px; }
+#combo { margin-top: 4px; display: none; font-size: 22px; transform-origin: 100% 0; }
+#combo.on { display: block; }
+#combo em { font-style: normal; font-size: 46px; color: var(--ginkgo); margin-right: 10px; }
 #comboBar { display: block; height: 6px; margin: 4px 0 0 auto; width: 170px; background: var(--ginkgo); border-radius: 3px; transform-origin: 100% 0; }
 .speed { position: absolute; right: 26px; bottom: 20px; color: #fff; text-shadow: 0 2px 0 var(--ink), 0 0 10px #1b2a4acc; font-size: 24px; }
 .speed b { font-size: 92px; line-height: .8; margin-right: 6px; }
 .hp { position: absolute; left: 24px; bottom: 24px; width: 290px; color: #fff; font-size: 22px; text-shadow: 0 2px 0 var(--ink), 0 0 10px #1b2a4acc; }
 .hp .bar { height: 17px; background: #1b2a4ab0; border: 3px solid #fff; border-radius: 9px; }
 .hp.low .bar i { background: var(--stamp); }
-#pops { position: absolute; right: 26px; top: 172px; display: flex; flex-direction: column; align-items: flex-end; }
-#pops div { white-space: nowrap; color: #fff; font-size: 27px; text-shadow: 0 2px 0 var(--ink), 0 0 8px #1b2a4a; animation: pop .95s ease-out forwards; }
-#pops .big { font-size: 34px; color: var(--ginkgo); }
-#pops .bad { font-size: 34px; color: #fff; background: var(--stamp); padding: 0 16px; border-radius: 6px; text-shadow: none; }
+.hp.fill .bar { border-color: var(--ginkgo); animation: fill .5s infinite alternate; }
+@keyframes fill { to { box-shadow: 0 0 0 5px #ffc21a80; } }
+/* 자유 주행과 다운힐: 거리와 속도만 */
+body[data-free]:not([data-free=""]) :is(.clock, .score, .hp, .track, #pops) { display: none; }
+#pops { position: absolute; right: 24px; top: 158px; gap: 4px; display: flex; flex-direction: column; align-items: flex-end; }
+#pops div { white-space: nowrap; color: #fff; font-size: 24px; background: #1b2a4ae0; padding: 2px 14px; border-radius: 7px; animation: pop .95s ease-out forwards; }
+#pops .big { font-size: 29px; color: var(--ginkgo); }
+#pops .bad { font-size: 29px; color: #fff; background: var(--stamp); }
 @keyframes pop { 0% { transform: translateY(16px) scale(.6); opacity: 0; } 15% { transform: none; opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 #notice { position: absolute; left: 50%; top: 112px; translate: -50% 0; font-size: 26px; padding: 5px 20px; background: var(--ginkgo); color: var(--ink); border-radius: 6px; opacity: 0; transition: opacity .15s; }
 #notice.on { opacity: 1; }
+#notice.danger { background: var(--stamp); color: #fff; box-shadow: 0 0 0 3px #fff; }
 #hint { position: absolute; left: 50%; bottom: 20px; translate: -50% 0; font-size: 27px; color: #fff; background: #1b2a4ae0; border-radius: 8px; padding: 10px 20px; opacity: 0; transition: opacity .2s; white-space: nowrap; }
 #hint.on { opacity: 1; }
 #hint kbd { font: 22px/1 "Do Hyeon"; margin-right: 8px; color: var(--ginkgo); }
-#count { position: absolute; inset: 0; display: grid; place-items: center; font-size: 210px; color: #fff; -webkit-text-stroke: 14px var(--sign); paint-order: stroke fill; }
+#count { position: absolute; inset: 0; display: grid; place-items: start center; padding-top: 92px; font-size: 150px; color: #fff; -webkit-text-stroke: 14px var(--sign); paint-order: stroke fill; }
 
 /* 일시정지, 결과 */
 #pause, #result { background: #1b2a4a80; }
@@ -101,6 +109,6 @@ legend { color: #54678c; padding: 0; }
 body:is([data-screen=play], [data-screen=loading]) #mute { display: none; }
 #mute { position: fixed; right: 20px; bottom: 20px; padding: 8px 12px; background: #1b2a4ab0; color: #fff; border-radius: 6px; font-size: 13px; }
 body[data-screen=title] #mute { bottom: 92px; right: 32px; }
-body:is([data-screen=pause], [data-screen=result]) #mute { right: auto; left: 24px; }
+body:is([data-screen=pause], [data-screen=result]) #mute { right: auto; left: 24px; bottom: 104px; }
 
-@media (prefers-reduced-motion: reduce) { .receipt, #stamp { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .receipt, #stamp, .hp.fill .bar { animation: none; } }

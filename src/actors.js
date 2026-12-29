@@ -30,26 +30,34 @@ function busGeometry(color) {
 }
 
 const basic = (color) => new THREE.MeshBasicMaterial({ color });
-const lampMat = { off: basic('#7a1f22'), brake: basic('#ff3b2f'), blink: basic('#ffb020') };
+const lampMat = { brake: basic('#ff3b2f'), blink: basic('#ffb020') };
 lampMat.head = basic('#fff3c4');
 const lampGeos = {};
 const pair = (w, h, d, gap) => (lampGeos[[w, h, gap]] ||= new Builder().box(-gap, -h / 2, 0, w, h, d, '#ffffff').box(gap, -h / 2, 0, w, h, d, '#ffffff').build());
 
 // 가려져도 보이는 노란 경고판
 const alertMat = new THREE.SpriteMaterial({ depthTest: false, transparent: true, fog: false, map: canvasTexture(128, 128, (x) => {
-  x.lineJoin = 'round'; x.lineWidth = 12; x.strokeStyle = '#1b2a4a'; x.fillStyle = '#ffd21f';
+  x.lineJoin = 'round'; x.lineWidth = 12; x.strokeStyle = '#fff'; x.fillStyle = '#e0231c';
   x.beginPath(); x.moveTo(64, 14); x.lineTo(118, 110); x.lineTo(10, 110); x.closePath(); x.fill(); x.stroke();
-  x.fillStyle = '#1b2a4a'; x.fillRect(57, 44, 14, 36); x.fillRect(57, 87, 14, 13);
+  x.fillStyle = '#fff'; x.fillRect(57, 44, 14, 36); x.fillRect(57, 87, 14, 13);
 }) });
 function makeAlert(parent, y) {
   const s = new THREE.Sprite(alertMat);
   s.renderOrder = 10;
   s.userData.y = y;
   parent.add(s);
-  return (on, time) => {
+  return (on, time, dist = 0) => {
     s.visible = on;
-    if (on) { s.position.y = y; s.scale.setScalar(1.35 + Math.sin(time * 16) * 0.18); }
+    if (on) { s.position.y = y; const k = Math.max(1.3, dist * 0.062); s.scale.setScalar(k * (1 + Math.sin(time * 16) * 0.13)); s.position.y = y + k * 0.25; }
   };
+}
+
+// 등 높이에서 차체 앞뒤 면이 실제로 어디 있는지 찾는다
+function surface(geo, w, y, dir) {
+  const p = geo.attributes.position;
+  let z = 0;
+  for (let i = 0; i < p.count; i++) if (Math.abs(p.getY(i) - y) < 0.28 && Math.abs(Math.abs(p.getX(i)) - (w / 2 - 0.3)) < 0.35) z = dir > 0 ? Math.max(z, p.getZ(i)) : Math.min(z, p.getZ(i));
+  return z;
 }
 
 function makeCar(geo, type, color) {
@@ -59,10 +67,10 @@ function makeCar(geo, type, color) {
   body.castShadow = true;
   g.add(body);
   const y = type === 'bus' ? 0.95 : 0.78;
-  const tail = new THREE.Mesh(pair(0.34, 0.16, 0.05, w / 2 - 0.24), lampMat.off);
-  tail.position.set(0, y, len / 2 + 0.02);
-  const beam = new THREE.Mesh(pair(0.42, 0.3, 0.08, w / 2 - 0.3), lampMat.head);
-  beam.position.set(0, y, -len / 2 - 0.04);
+  const tail = new THREE.Mesh(pair(0.34, 0.16, 0.05, w / 2 - 0.4), lampMat.brake);
+  tail.position.set(0, y, surface(geo, w, y, 1) + 0.015);
+  const beam = new THREE.Mesh(pair(0.42, 0.3, 0.08, w / 2 - 0.42), lampMat.head);
+  beam.position.set(0, y, surface(geo, w, y, -1) - 0.03);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.35, len * 1.18).rotateX(-Math.PI / 2), shadowBlob);
   blob.position.y = 0.034;
   g.add(tail, beam, blob);
@@ -113,7 +121,8 @@ function makePed(tint) {
   return { obj: g, legs, arms, alert: makeAlert(g, 2.7) };
 }
 
-export function makeActors(scene, models, path) {
+export function makeActors(scene, models) {
+  let path;
   const cars = {};
   for (const type in VARIANTS) cars[type] = VARIANTS[type].map(([name, color]) => fitCar(repaint(models[name], color), CARS[type].w, CARS[type].len));
   cars.bus = ['#1d5fc4', '#1d5fc4', '#2f9e44', '#1d5fc4', '#2f9e44', '#d8352a', '#1d5fc4', '#2f9e44'].map(busGeometry);
@@ -128,6 +137,7 @@ export function makeActors(scene, models, path) {
   const barrierGeo = barrier.build();
   const digger = fitCar(repaint(models['cars/tractor-shovel'], '#f7b719'), 3, 5.6);
 
+  let bikeS = 0;
   const pools = {};
   const shown = new Map();
   const make = (o, key) => {
@@ -157,9 +167,9 @@ export function makeActors(scene, models, path) {
       path.place(e.obj, o.s, o.x, 0, yaw);
       if (o.dir < 0 && !o.crossing) e.obj.rotation.x *= -1;
       const on = Math.sin(time * 14) > 0;
-      e.tail.material = o.braking || o.alert ? lampMat.brake : lampMat.off;
+      e.tail.visible = !!(o.braking || o.alert);
       e.beam.visible = o.pull > 0 || (o.flash > 0 && Math.sin(time * 26) > -0.2);
-      e.alert(!!o.alert || (o.pull > 0 && o.pull < 1) || o.flash > 1, time);
+      e.alert(!!o.alert || (o.pull > 0 && o.s > bikeS) || o.flash > 1, time, o.s - bikeS);
       e.blinks.forEach((l, i) => { l.visible = on && ((o.blink || 0) * o.dir === (i ? 1 : -1) || !!o.opened || (o.pull > 0 && !i)); });
       e.door.visible = e.hole.visible = !!o.opened;
       e.door.rotation.y = -(o.door || 0) * 1.25;
@@ -169,7 +179,7 @@ export function makeActors(scene, models, path) {
       e.legs[0].rotation.x = w; e.legs[1].rotation.x = -w;
       e.arms[0].rotation.x = -w; e.arms[1].rotation.x = w;
       e.obj.rotation.z = o.down > 0 ? Math.min(1, (3 - o.down) * 5) * 1.45 : 0;
-      e.alert(o.runner && !(o.down > 0) && Math.abs(o.x) < 11, time);
+      e.alert(o.runner && !(o.down > 0) && Math.abs(o.x) < 11, time, o.s - bikeS);
     } else {
       path.place(e.obj, o.s, o.x);
       if (o.kind === 'cone' && o.down) { o.fly = Math.min(1, (o.fly || 0) + dt * 2.2); e.obj.position.y += Math.sin(o.fly * Math.PI) * 1.4; e.obj.rotation.z = o.fly * 7.8; }
@@ -178,7 +188,9 @@ export function makeActors(scene, models, path) {
 
   return {
     // clear: 결과 화면처럼 카메라가 옆에 올 때 자전거 주변을 비운다
-    update(g, time, dt, clear = 0) {
+    update(g, road, time, dt, clear = 0) {
+      path = road;
+      bikeS = g.bike.s;
       const s0 = g.bike.s - 22;
       const s1 = g.bike.s + 230;
       // 카메라를 덮는 차는 그리지 않는다

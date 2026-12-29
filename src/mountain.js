@@ -1,0 +1,241 @@
+// 산길 다운힐: 달리는 만큼 길과 지형을 새로 만들고 지나온 곳은 버린다.
+import * as THREE from '../vendor/three.js';
+import { Builder, flatMaterial, mat, canvasTexture } from './geo.js';
+import { frames, ribbon, buildSky } from './world.js';
+import { rng, MODES } from './sim.js';
+
+const STEP = 2;
+const CHUNK = 60;
+const VIEW = 8;          // 앞쪽으로 유지하는 구간 수
+const EDGE = MODES.downhill.curb;
+const NATURE = ['tree-pine-tall-a', 'tree-pine-tall-c', 'tree-pine-default-a', 'tree-pine-round-c', 'tree-oak-fall', 'tree-default-fall', 'tree-fat-fall', 'rock-large-a', 'rock-tall-a', 'rock-tall-c'].map((k) => `nature/${k}`);
+export const MOUNTAIN_MODELS = NATURE;
+
+const smooth = (t) => t * t * (3 - 2 * t);
+
+// 굽이마다 방향을 번갈아 꺾는다. 방위각을 ±1.15 안에 두어 길이 스스로 겹치지 않게 한다.
+export function makeMountainPath(seed) {
+  const r = rng(seed);
+  const pts = [];
+  let bend = { len: 90, from: 0, to: 0, s0: 0 };
+  let side = r() < 0.5 ? 1 : -1;
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  const extend = (n) => {
+    while (pts.length <= n) {
+      const s = pts.length * STEP;
+      if (s >= bend.s0 + bend.len) {
+        side = -side;
+        const kind = r();
+        // 완만한 S자, 급커브, 잠깐의 직선이 섞인다
+        const to = kind < 0.16 ? bend.to : side * (kind < 0.55 ? 0.45 + r() * 0.3 : 0.85 + r() * 0.3);
+        const turn = Math.abs(to - bend.to);
+        bend = { from: bend.to, to, s0: s, len: turn < 0.01 ? 45 + r() * 40 : turn * (kind < 0.55 ? 62 + r() * 30 : 40 + r() * 14) };
+      }
+      const t = (s - bend.s0) / bend.len;
+      const h = bend.from + (bend.to - bend.from) * smooth(t);
+      const curv = ((bend.to - bend.from) * 6 * t * (1 - t)) / bend.len;
+      const slope = -0.095 - 0.03 * Math.sin(s * 0.011) - 0.015 * Math.sin(s * 0.037);
+      pts.push({ x, y, z, h, curv, slope });
+      x += Math.sin(h) * STEP;
+      z -= Math.cos(h) * STEP;
+      y += slope * STEP;
+    }
+  };
+  const straight = (s) => ({ x: 0, y: -0.095 * s, z: -s, h: 0, curv: 0, slope: -0.095 });
+  const sample = (s) => {
+    if (s < 0) return straight(s);
+    const i = Math.floor(s / STEP);
+    extend(i + 1);
+    const t = s / STEP - i;
+    const a = pts[i];
+    const b = pts[i + 1];
+    const l = (k) => a[k] + (b[k] - a[k]) * t;
+    return { x: l('x'), y: l('y'), z: l('z'), h: l('h'), curv: l('curv'), slope: l('slope') };
+  };
+  return { sample, ...frames(sample) };
+}
+
+const wave = (x, z) => Math.sin(x * 0.11 + z * 0.07) + Math.sin(z * 0.13 - x * 0.05) * 0.8 + Math.sin(x * 0.31 + z * 0.23) * 0.35;
+
+function roadTexture() {
+  const t = canvasTexture(512, 1024, (x, w, h) => {
+    const r = rng(9);
+    x.fillStyle = '#5f6470';
+    x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 7000; i++) { const k = 82 + r() * 34; x.fillStyle = `rgba(${k},${k + 3},${k + 10},.5)`; x.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 3); }
+    for (let i = 0; i < 26; i++) { x.fillStyle = r() < 0.5 ? 'rgba(214,130,40,.5)' : 'rgba(178,70,40,.45)'; const e = r() < 0.5 ? r() * 50 : w - r() * 50; x.fillRect(e, r() * h, 5 + r() * 5, 4 + r() * 4); }
+    const m = (v) => ((v + EDGE) / (EDGE * 2)) * w;
+    const line = (at, c) => { x.fillStyle = c; x.fillRect(m(at - 0.06), 0, m(0.12) - m(0), h); };
+    line(-0.12, '#ffc21a'); line(0.12, '#ffc21a'); line(-3.75, '#eef1f6'); line(3.75, '#eef1f6');
+  });
+  if (!t) return t;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 16;
+  return t;
+}
+
+export function buildMountain(scene, models, seed) {
+  const root = new THREE.Group();
+  scene.add(root);
+  const path = makeMountainPath(seed);
+  const sun = new THREE.Vector3(-0.5, 0.62, -0.45).normalize();
+  const sky = buildSky(root, sun, false);
+  const fog = new THREE.Fog('#ecd0ba', 60, 320);
+  const roadMat = new THREE.MeshLambertMaterial({ map: roadTexture() });
+  const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+
+  // 나무 색을 단풍 산에 맞춘다: 짙은 솔숲 사이로 붉고 노란 나무
+  const recolor = (g, leaf, isLeaf) => {
+    const out = g.clone();
+    const a = out.attributes.color;
+    const c = new THREE.Color();
+    const to = new THREE.Color(leaf);
+    for (let i = 0; i < a.count; i++) { c.fromBufferAttribute(a, i); if (isLeaf(c)) a.setXYZ(i, to.r, to.g, to.b); }
+    return out;
+  };
+  const pines = NATURE.slice(0, 4).flatMap((n) => ['#2f6b4a', '#3c7a4c', '#28594a'].map((k) => recolor(models[n], k, (c) => c.g > c.r)));
+  const maples = NATURE.slice(4, 7).flatMap((n) => ['#ff6a2a', '#f03a24', '#ffb01f', '#ff8f1c'].map((k) => recolor(models[n], k, (c) => c.b < 0.2)));
+  const rocks = NATURE.slice(7).map((n) => recolor(models[n], '#a79c94', () => true));
+
+  // 어느 쪽이 산비탈이고 어느 쪽이 골짜기인지: +1이면 오른쪽이 산
+  const hillSide = (s) => Math.max(-1, Math.min(1, Math.sin(s * 0.0062 + 0.6) * 1.9));
+
+  // 월드 (x, z)에서 가장 가까운 도로 위치를 찾아 지형 높이를 정한다
+  function ground(px, pz, guess) {
+    let s = guess;
+    let p = path.sample(s);
+    for (let i = 0; i < 5; i++) {
+      const along = (px - p.x) * Math.sin(p.h) - (pz - p.z) * Math.cos(p.h);
+      s += Math.max(-25, Math.min(25, along * 0.8));
+      p = path.sample(s);
+    }
+    const d = (px - p.x) * Math.cos(p.h) + (pz - p.z) * Math.sin(p.h);
+    const e = Math.max(0, Math.abs(d) - EDGE - 1.6);
+    const k = hillSide(s) * Math.sign(d);
+    const up = 46 * (1 - Math.exp(-e / 42)); // 멀어질수록 완만해져 굽이가 바뀌어도 절벽이 생기지 않는다
+    const down = -36 * (1 - Math.exp(-e / 40));
+    const n = wave(px, pz) * Math.min(1, e / 10) * (1.2 + e * 0.035);
+    const y = p.y - 0.12 - Math.min(0.5, e) * 0.3 + (up * (k + 1)) / 2 + (down * (1 - k)) / 2 + n;
+    return { y, e, k };
+  }
+
+  const COLS = [-280, -200, -140, -104, -78, -58, -44, -33, -25, -19, -14.5, -11, -8.5, -6.8, -5, 0, 5, 6.8, 8.5, 11, 14.5, 19, 25, 33, 44, 58, 78, 104, 140, 200, 280];
+  const PAL = ['#b58a4e', '#a8763f', '#8c7a45', '#c98f45'].map((c) => new THREE.Color(c));
+  const ROCK = new THREE.Color('#9b8f88');
+  const GRASS = new THREE.Color('#a59352');
+
+  function makeChunk(i) {
+    const s0 = i * CHUNK;
+    const g = new THREE.Group();
+    const rnd = rng(seed + i * 7919);
+
+    // 지형: z가 단조롭게 줄어드는 성질을 이용해 행마다 도로 중심에서 옆으로 뻗는다
+    const pos = [];
+    const col = [];
+    const idx = [];
+    const rows = 15;
+    const c = new THREE.Color();
+    for (let r = 0; r <= rows; r++) {
+      const s = s0 + (r * CHUNK) / rows;
+      const p = path.sample(s);
+      COLS.forEach((dx) => {
+        const px = p.x + dx;
+        const { y, e, k } = ground(px, p.z, s + dx * Math.sin(p.h));
+        pos.push(px, y, p.z);
+        const steep = k > 0.2 ? Math.min(1, e / 7) * (1 - Math.min(1, Math.max(0, e - 9) / 8)) : 0;
+        c.copy(GRASS).lerp(PAL[Math.abs(Math.round(px * 1.7 + p.z * 2.3)) % 4], Math.min(1, e / 6)).lerp(ROCK, steep * 0.75);
+        col.push(c.r, c.g, c.b);
+      });
+      if (r < rows) for (let k = 0; k < COLS.length - 1; k++) { const a = r * COLS.length + k; const b = a + COLS.length; idx.push(a, a + 1, b + 1, a, b + 1, b); }
+    }
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    tg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    tg.setIndex(idx);
+    tg.computeVertexNormals();
+    const terrain = new THREE.Mesh(tg, groundMat);
+    terrain.receiveShadow = true;
+    g.add(terrain);
+
+    const road = new THREE.Mesh(ribbon(path, s0, s0 + CHUNK, -EDGE, EDGE, 0, 0, 2, 12), roadMat);
+    road.receiveShadow = true;
+    g.add(road);
+
+    const b = new Builder();
+    const id = new THREE.Matrix4();
+    // 도로 옆면, 골짜기 쪽 가드레일, 산 쪽 배수로
+    for (let s = s0; s < s0 + CHUNK - 0.1; s += 4) {
+      const e = s + 4;
+      for (const d of [1, -1]) {
+        const face = (x0, y0, x1, y1, color, s1 = s, e1 = e) => {
+          const q = [path.point(s1, x0 * d, y0), path.point(s1, x1 * d, y1), path.point(e1, x1 * d, y1), path.point(e1, x0 * d, y0)];
+          b.at(id).quad(...(d < 0 ? q.reverse() : q), color);
+        };
+        face(EDGE, 0, EDGE + 0.35, 0.02, '#cfd2d6');
+        face(EDGE + 0.35, 0.02, EDGE + 1.9, -0.9, '#8f7a55');
+        if (hillSide(s) * d < 0.35) {
+          const X = EDGE + 0.32;
+          const rail = (y0, y1, color, off = 0) => {
+            const q = [path.point(s, (X + off) * d, y0), path.point(e, (X + off) * d, y0), path.point(e, (X + off) * d, y1), path.point(s, (X + off) * d, y1)];
+            b.at(id).quad(...(d < 0 ? [...q].reverse() : q), color).quad(...(d < 0 ? q : [...q].reverse()), color);
+          };
+          rail(0.42, 0.56, '#eef1f4');
+          rail(0.56, 0.66, '#b9c0c8', 0.04);
+          rail(0.66, 0.8, '#eef1f4');
+          b.at(path.matrix(s, (X + 0.1) * d, -0.1)).box(0, 0, 0, 0.13, 0.95, 0.13, '#8d949d').box(-0.12 * d, 0.62, 0, 0.05, 0.12, 0.12, '#ff5a2a');
+        }
+      }
+    }
+    // 급커브 바깥쪽 갈매기 표지
+    for (let s = s0; s < s0 + CHUNK; s += 10) {
+      const { curv } = path.sample(s + 6);
+      if (Math.abs(curv) < 0.014) continue;
+      const out = -Math.sign(curv);
+      b.at(path.matrix(s, out * (EDGE + 0.75), -0.1)).box(0, 0, 0, 0.09, 1.3, 0.09, '#6f747e').box(0, 1.15, 0, 0.95, 1.05, 0.07, '#ffd21f');
+      for (const k of [-1, 1]) {
+        const y = 1.68 + k * 0.2;
+        const tip = Math.sign(curv) * 0.28;
+        const q = [[-tip, y + k * 0.2, 0.045], [tip, y - k * 0.2, 0.045], [tip, y - k * 0.2 + k * 0.24, 0.045], [-tip, y + k * 0.2 + k * 0.1, 0.045]];
+        b.quad(...(tip * k > 0 ? q : q.reverse()), '#1b1d2c');
+      }
+    }
+    // 나무와 바위
+    const plant = (list, sc, s, off, sink) => {
+      const [px, , pz] = path.point(s, off);
+      const h = ground(px, pz, s);
+      if (h.e < 1.2) return;
+      b.at(mat(px, h.y - sink, pz, rnd() * 6.3, sc, sc * (0.9 + rnd() * 0.3), sc)).add(list[Math.floor(rnd() * list.length)]);
+    };
+    for (let n = 0; n < 46; n++) {
+      const d = rnd() < 0.5 ? 1 : -1;
+      const off = d * (EDGE + 4 + rnd() ** 1.7 * 74);
+      const s = s0 + rnd() * CHUNK;
+      const grove = Math.sin(s * 0.021 + d) > 0.1;
+      plant(rnd() < (grove ? 0.75 : 0.3) ? maples : pines, 5.5 + rnd() * 4.5, s, off, 0.4);
+    }
+    for (let n = 0; n < 7; n++) plant(rocks, 2 + rnd() * 3.4, s0 + rnd() * CHUNK, (rnd() < 0.5 ? 1 : -1) * (EDGE + 2.6 + rnd() * 9), 0.3);
+    const props = new THREE.Mesh(b.build(), flatMaterial);
+    props.castShadow = props.receiveShadow = true;
+    g.add(props);
+    root.add(g);
+    return g;
+  }
+
+  const chunks = new Map();
+  function update(s) {
+    const at = Math.floor(s / CHUNK);
+    const want = [];
+    for (let i = at - 2; i <= at + VIEW; i++) if (!chunks.has(i)) want.push(i);
+    // 처음에는 한꺼번에, 달리는 중에는 한 프레임에 하나씩 만든다
+    for (const i of chunks.size ? want.slice(0, 1) : want) chunks.set(i, makeChunk(i));
+    for (const [i, g] of chunks) if (i < at - 2 || i > at + VIEW) {
+      root.remove(g);
+      g.traverse((o) => o.geometry?.dispose());
+      chunks.delete(i);
+    }
+  }
+  const dispose = () => root.traverse((o) => { o.geometry?.dispose(); });
+  return { root, fog, sky, sun, lights: [], path, update, dispose };
+}

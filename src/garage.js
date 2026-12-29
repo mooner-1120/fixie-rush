@@ -1,10 +1,10 @@
 // 저장 데이터와 해금 조건
-import { GEARS } from './sim.js';
+import { GEARS, MODES } from './sim.js';
 import { FRAMES, WHEELS } from './bike.js';
 
 const KEY = 'fixie-rush';
 const RANK = { S: 4, A: 3, B: 2, C: 1 };
-const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, frame: 'yellow', wheel: 'spoke', gear: 'g48', muted: false });
+const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, mode: 'delivery', frame: 'yellow', wheel: 'spoke', gear: 'g48', muted: false });
 
 export function load() {
   const s = fresh();
@@ -13,6 +13,7 @@ export function load() {
     // 형이 다른 값은 버린다
     for (const k in s) if (raw?.[k] !== undefined && (s[k] === null || typeof raw[k] === typeof s[k])) s[k] = raw[k];
   } catch { /* 저장소를 못 쓰거나 값이 깨졌으면 새로 시작 */ }
+  if (!Object.hasOwn(MODES, s.mode)) s.mode = 'delivery';
   for (const kind in ITEMS) if (!ITEMS[kind][s[kind]] || !unlocked(s, kind, s[kind])) s[kind] = fresh()[kind];
   return s;
 }

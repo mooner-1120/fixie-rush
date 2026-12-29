@@ -6,6 +6,12 @@ export const TIME_LIMIT = 150;
 export const LANES = [1.7, 5.1];
 export const PARK_X = 8.05;
 export const CURB = 9.2;
+// 배달은 규칙이 있는 본 게임, 나머지 둘은 점수도 시간도 체력도 없이 끝없이 달린다.
+export const MODES = {
+  delivery: { lanes: LANES, curb: CURB },
+  cruise: { free: true, lanes: LANES, curb: CURB, same: 13, oncoming: 10, reach: 330 },
+  downhill: { free: true, lanes: [1.85], curb: 4.3, same: 1, oncoming: 3, reach: 480, skid: 0.62, vmax: 1.12 },
+};
 export const SPRINT_FLOOR = 8;
 
 export const GEARS = [
@@ -72,7 +78,7 @@ export function stepBike(b, input, dt, st, env = {}) {
     if (b.boost > 0) a = Math.max(a, 0) + 3.5;
     a = Math.max(a, -1.6);
   } else a = -0.35 - 0.0025 * b.v * b.v;
-  a -= 9.8 * 0.45 * (env.slope || 0);
+  a -= 9.8 * (env.pull || 0.45) * (env.slope || 0);
   b.boost = Math.max(0, b.boost - dt);
   b.v = Math.max(0, b.v + a * dt);
   b.acc = a;
@@ -138,15 +144,42 @@ function buildTraffic(rand) {
   return cars;
 }
 
-export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}) } = {}) {
+// 끝없는 모드의 차: 뒤로 사라지면 앞쪽 빈자리에 다시 놓는다
+function recycleTraffic(g) {
+  const b = g.bike;
+  const { mode } = g;
+  if (!g.cars.length) for (let i = 0; i < mode.same + mode.oncoming; i++) {
+    const dir = i < mode.same ? 1 : -1;
+    g.cars.push({ kind: 'car', dir, lane: i % mode.lanes.length, s: -999, fresh: true });
+  }
+  for (const c of g.cars) {
+    if (c.s > b.s - 70 && c.s < b.s + mode.reach + 60) continue;
+    const s = b.s + (c.fresh ? 60 + g.rand() * (mode.reach - 60) : mode.reach - g.rand() * 60);
+    if (g.cars.some((o) => o !== c && o.dir === c.dir && o.lane === c.lane && Math.abs(o.s - s) < 26)) continue;
+    const type = ['sedan', 'taxi', 'suv', 'truck', 'sedan', mode.lanes.length > 1 ? 'bus' : 'suv'][Math.floor(g.rand() * 6)];
+    const v0 = (c.dir > 0 ? 7.5 : 9.5) + g.rand() * 2.5;
+    Object.assign(c, { type, ...CARS[type], s, x: c.dir * mode.lanes[c.lane], off: 0, v: v0, v0, vx: 0, tint: Math.floor(g.rand() * 8), door: 0, blink: 0, ahead: true, touched: false, grace: 0, fresh: false });
+  }
+}
+
+function cruiseParked(rand) {
+  return buildCourse(rand).parked.filter((c) => c.pull === undefined).map((c) => ({ ...c, opens: 0 }));
+}
+
+export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), mode = 'delivery' } = {}) {
   const rand = rng(seed);
-  const { parked, statics } = buildCourse(rand);
+  const rules = MODES[mode];
+  const course = rules.free ? { parked: mode === 'cruise' ? cruiseParked(rand) : [], statics: [] } : buildCourse(rand);
+  const { parked, statics } = course;
+  const stats = gearStats(gear);
+  stats.skid *= rules.skid || 1;
+  stats.vmax *= rules.vmax || 1;
   return {
-    rand, env, stats: gearStats(gear),
-    bike: { s: 0, x: 3.4, v: 0, vx: 0, hp: 100, crank: 0, stun: 0, ghost: 0, boost: 0, skidTime: 0, skidding: false, sprinting: false, acc: 0 },
-    cars: buildTraffic(rand), parked, statics, peds: [], cross: [],
+    rand, env, stats, mode: rules, free: !!rules.free,
+    bike: { s: 0, x: mode === 'downhill' ? 1.85 : 3.4, v: 0, vx: 0, hp: 100, crank: 0, stun: 0, ghost: 0, boost: 0, skidTime: 0, skidding: false, sprinting: false, acc: 0 },
+    cars: rules.free ? [] : buildTraffic(rand), parked, statics, peds: [], cross: [],
     lights: CROSSINGS.map((c) => ({ ...c, state: 'green', t: 0, next: [0, 1] })),
-    jay: [...JAYWALK],
+    jay: rules.free ? [] : [...JAYWALK],
     time: TIME_LIMIT, elapsed: 0, state: 'ready', reason: '',
     score: 0, stale: 0, nearX: 99, combo: 0, comboT: 0, maxCombo: 0, near: 0, hits: 0, skidBest: 0, topSpeed: 0,
     events: [],
@@ -156,11 +189,13 @@ export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}) }
 const emit = (g, type, data = {}) => g.events.push({ type, ...data });
 
 function gain(g, base, label, big) {
+  if (g.free) return;
   const pts = Math.round(base * multiplier(g.combo));
   g.score += pts;
   emit(g, 'gain', { pts, label, big, combo: g.combo });
 }
 function addCombo(g) {
+  if (g.free) return;
   g.combo++;
   g.comboT = 5;
   g.maxCombo = Math.max(g.maxCombo, g.combo);
@@ -209,7 +244,7 @@ function stepTraffic(g, dt) {
           block(d - 4, b.v); // 뒤차는 자전거와 거리를 둔다
           if (d < 9 && b.v < 4 && !(c.honk > 0)) { c.honk = 4; emit(g, 'honk', { car: c }); }
         }
-        if (c.lane === 1) for (const z of ZONES) {
+        if (c.lane === 1 && !g.free) for (const z of ZONES) {
           const d2 = z.s0 - 28 - front;
           if (d2 > -3 && d2 < 90) {
             block(d2);
@@ -242,7 +277,7 @@ function stepTraffic(g, dt) {
   for (const c of g.cars) {
     if (c.wait > 0) c.wait -= dt;
     else {
-      const goal = c.dir * LANES[c.lane] + c.off;
+      const goal = c.dir * g.mode.lanes[c.lane] + c.off;
       const x = approach(c.x, goal, (c.v > 0.5 ? 2.1 : 0) * dt);
       c.vx = (x - c.x) / dt;
       c.x = x;
@@ -264,6 +299,7 @@ function tryMerge(g, c, lane, list = [], wait = 0) {
 }
 
 function stepLights(g, dt) {
+  if (g.free) return;
   const b = g.bike;
   for (const l of g.lights) {
     const d = l.s - b.s;
@@ -369,7 +405,7 @@ function hit(g, o, edge) {
     b.vx = 0;
     // 가까운 쪽 빈 공간으로 밀어내 장애물 안에 끼지 않게 한다
     const edgeX = (sd) => o.x + sd * (o.w / 2 + HALF_W + 0.25);
-    b.pushX = Math.abs(edgeX(side)) < CURB - 0.4 ? edgeX(side) : edgeX(-side);
+    b.pushX = Math.abs(edgeX(side)) < g.mode.curb - 0.4 ? edgeX(side) : edgeX(-side);
     if (o.kind === 'ped') {
       o.down = 3;
       g.score = Math.max(0, g.score - 1500);
@@ -446,7 +482,7 @@ export function step(g, input, dt) {
   const b = g.bike;
   if (g.state !== 'run') return;
   g.elapsed += dt;
-  g.time -= dt;
+  if (!g.free) g.time -= dt;
   const wasSkid = b.skidTime;
   stepBike(b, input, dt, g.stats, g.env(b.s));
   g.topSpeed = Math.max(g.topSpeed, b.v);
@@ -456,8 +492,8 @@ export function step(g, input, dt) {
     b.x += (b.pushX - b.x) * Math.min(1, dt * 7);
   }
   b.ghost = Math.max(0, b.ghost - dt);
-  if (Math.abs(b.x) > CURB - 0.45) {
-    b.x = Math.sign(b.x) * (CURB - 0.45);
+  if (Math.abs(b.x) > g.mode.curb - 0.45) {
+    b.x = Math.sign(b.x) * (g.mode.curb - 0.45);
     b.vx = 0;
     if (b.v > 6) { b.v -= 7 * dt; emit(g, 'curb'); }
   }
@@ -466,7 +502,7 @@ export function step(g, input, dt) {
     if (b.skidTime < 0.05) b.skidPays = false;
     b.skidPays ||= hazardAhead(g);
     const tick = (t) => Math.floor(t / 0.25);
-    if (b.skidPays && b.skidTime > 0.5 && tick(b.skidTime) > tick(wasSkid)) {
+    if (!g.free && b.skidPays && b.skidTime > 0.5 && tick(b.skidTime) > tick(wasSkid)) {
       g.score += Math.round(40 * multiplier(g.combo));
       if (g.combo) g.comboT = 5;
     }
@@ -486,8 +522,13 @@ export function step(g, input, dt) {
 
   stepLights(g, dt);
   stepPeds(g, dt);
+  if (g.free) {
+    recycleTraffic(g);
+    for (const c of g.parked) if (c.s < b.s - 60) { c.s += LEN; c.touched = false; }
+  }
   stepTraffic(g, dt);
   collide(g);
+  if (g.free) { b.hp = 100; return; }
 
   if (b.hp <= 0) { b.hp = 0; finish(g, false, '체력이 바닥났습니다'); }
   else if (b.s >= LEN) finish(g, true, '');

@@ -114,7 +114,7 @@ let nextT = 0;
 let stepN = 0;
 const shift = [0, -4, -2, -5];
 
-export function updateAudio({ v = 0, skidding = false, playing = false, combo = 0, sprinting = false, urgent = false }) {
+export function updateAudio({ v = 0, skidding = false, playing = false, combo = 0, sprinting = false, urgent = false, resisting = false, calm = false }) {
   if (!ctx || ctx.state !== 'running') return;
   const t = ctx.currentTime;
   const set = (p, val) => p.setTargetAtTime(val, t, 0.06);
@@ -123,22 +123,22 @@ export function updateAudio({ v = 0, skidding = false, playing = false, combo = 
   set(loops.wind.f.frequency, 300 + k * 900);
   set(loops.chain.g.gain, playing && !skidding ? k * 0.045 : 0);
   set(loops.chain.src.playbackRate, 0.6 + k);
-  set(loops.skid.g.gain, skidding ? 0.12 + k * 0.4 : 0);
-  set(loops.skid.f.frequency, 900 + k * 1300);
+  set(loops.skid.g.gain, skidding ? 0.12 + k * 0.4 : resisting ? 0.07 + Math.sin(t * 30) * 0.05 : 0);
+  set(loops.skid.f.frequency, skidding ? 900 + k * 1300 : 420);
   set(loops.traffic.g.gain, playing ? 0.22 : 0.08);
   set(musicBus.gain, playing ? 0.55 : 0);
   if (!playing) { nextT = 0; stepN = 0; return; }
   if (nextT < t) nextT = t + 0.05;
-  const len = 60 / (urgent ? 152 : 136) / 4;
+  const len = 60 / (urgent ? 152 : calm ? 112 : 136) / 4;
   while (nextT < t + 0.12) {
     const at = nextT - t;
     const i = stepN % 16;
     const bar = Math.floor(stepN / 16) % 4;
-    if (i % 4 === 0) tone(130, 0.16, { to: 42, vol: 0.6, at, bus: musicBus });
+    if (i % (calm ? 8 : 4) === 0) tone(130, 0.16, { to: 42, vol: 0.6, at, bus: musicBus });
     if (i % 8 === 4) burst(0.13, { freq: 1900, q: 0.7, vol: 0.32, at, bus: musicBus });
     if (i % 2 === 0) burst(0.04, { freq: 8000, type: 'highpass', vol: i % 4 === 2 ? 0.16 : 0.07, at, bus: musicBus });
     if (BASS[i]) tone(hz(BASS[i] + shift[bar] + 12), len * 1.7, { type: 'sawtooth', vol: 0.15, at, bus: musicBus });
-    if (combo >= 3 && i % 2 === 0) tone(hz(CHORDS[bar][(stepN >> 1) % 4] + 12), len * 1.6, { type: 'triangle', vol: 0.13, at, bus: musicBus });
+    if ((combo >= 3 || calm) && i % 2 === 0) tone(hz(CHORDS[bar][(stepN >> 1) % 4] + 12), len * 1.6, { type: 'triangle', vol: 0.13, at, bus: musicBus });
     if ((combo >= 7 || sprinting) && i % 4 === 2) for (const m of CHORDS[bar]) tone(hz(m), len * 1.4, { type: 'square', vol: 0.03, at, bus: musicBus });
     stepN++;
     nextT += len;

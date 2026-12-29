@@ -155,7 +155,7 @@ export function repaint(g, hex) {
   for (let i = 0; i < a.count; i++) {
     c.fromBufferAttribute(a, i).getHSL(hsl);
     const dh = Math.abs(hsl.h - body.h);
-    if (hsl.s > 0.35 && Math.min(dh, 1 - dh) < 0.035) {
+    if (hsl.s > 0.3 && Math.min(dh, 1 - dh) < (body.h > 0.25 ? 0.17 : 0.035)) {
       const k = Math.min(1.25, hsl.l / body.l);
       a.setXYZ(i, to.r * k, to.g * k, to.b * k);
     }

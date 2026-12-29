@@ -18,7 +18,9 @@
     <h1>픽시<br>질주</h1>
     <form class="slip" id="garage" onsubmit="return false">
       <header><b>배달 전표</b><span id="slipNo"></span></header>
-      <dl>
+      <fieldset><legend>코스</legend><div class="opts" id="courses"></div></fieldset>
+      <p id="slipText" hidden></p>
+      <dl id="slipRows">
         <div><dt>물건</dt><dd>을지 냉면 2, 만두 1</dd></div>
         <div><dt>배달</dt><dd id="slipLimit"></dd></div>
         <div><dt>내 기록</dt><dd id="slipBest"></dd></div>
@@ -38,7 +40,7 @@
   </section>
 
   <section id="hud" aria-hidden="true">
-    <div class="sign"><span>배달지</span><b id="dist"></b><div class="track"><i id="prog"></i></div></div>
+    <div class="sign"><span id="distLabel">배달지</span><b id="dist"></b><div class="track"><i id="prog"></i></div></div>
     <div class="clock"><b id="time"></b></div>
     <div class="score"><b id="score">0</b><div id="combo"><em id="mult"></em><span id="comboN"></span><i id="comboBar"></i></div></div>
     <div class="speed"><b id="kmh">0</b><span>km/h</span></div>

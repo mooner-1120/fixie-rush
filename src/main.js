@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.js';
 import { createGame, step, multiplier, gearStats, LEN, TIME_LIMIT, STUN, CROSSINGS, GEARS } from './sim.js';
 import { loadModels } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS } from './world.js';
+import { buildMountain, MOUNTAIN_MODELS } from './mountain.js';
 import { makeActors, ACTOR_MODELS } from './actors.js';
 import { makeBike } from './bike.js';
 import { makeFx } from './fx.js';
@@ -19,7 +20,9 @@ renderer.shadowMap.enabled = true;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 1000);
 scene.add(camera);
-const path = makePath();
+let path; // 지금 달리는 길
+let models;
+const stages = {};
 const fx = makeFx(scene, camera);
 
 const hemi = new THREE.HemisphereLight('#dcebfa', '#d6a683', 2.1);
@@ -31,7 +34,7 @@ sunLight.shadow.normalBias = 0.05;
 Object.assign(sunLight.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 190 });
 scene.add(hemi, sunLight, sunLight.target);
 
-let world;
+let world; // 지금 보이는 무대
 let actors;
 let bike;
 let game;
@@ -71,15 +74,51 @@ function mountBike() {
   scene.add(bike.root);
 }
 
+// 배달과 자유 주행은 같은 도심을, 다운힐은 산길을 쓴다
+function useStage(seed) {
+  const downhill = store.mode === 'downhill';
+  const key = downhill ? 'mountain' : 'city';
+  if (downhill || !stages[key]) {
+    const old = stages.mountain;
+    if (downhill && old) { scene.remove(old.root); old.dispose(); }
+    if (downhill) stages.mountain = buildMountain(scene, models, seed);
+    else { const cityPath = makePath(); stages.city = Object.assign(buildWorld(scene, models, cityPath), { path: cityPath }); }
+  }
+  world = stages[key];
+  for (const k in stages) stages[k].root.visible = stages[k] === world;
+  path = world.path;
+  path.loop = store.mode === 'cruise';
+  scene.fog = world.fog;
+  world.update(0, path.loop);
+}
+
 function newGame() {
-  game = createGame({ seed: seedOverride ?? Math.floor(Math.random() * 1e9), gear: GEARS.find((g) => g.id === store.gear).ratio, env: (s) => path.sample(s) });
+  const seed = seedOverride ?? Math.floor(Math.random() * 1e9);
+  useStage(seed);
+  endT = freeze = noticeT = 0;
+  const pull = store.mode === 'downhill' ? 1 : undefined; // 산길에서는 경사가 제대로 끌어당긴다
+  game = createGame({ mode: store.mode, seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: (s) => ({ ...path.sample(s), pull }) });
+  document.body.dataset.free = game.free ? store.mode : '';
   camX = game.bike.x;
   vis = { lean: 0, yaw: 0, steer: 0 };
   fx.reset();
 }
 
 // ---------- 차고 ----------
+const COURSES = {
+  delivery: { name: '배달' },
+  cruise: { name: '자유 주행', text: '점수도 시간도 없습니다. 은행나무 길을 원하는 만큼 달리세요. 길은 끝나지 않습니다.' },
+  downhill: { name: '산길 다운힐', text: '단풍 든 굽잇길을 끝없이 내려갑니다. 점수도 시간도 없습니다. 커브가 급하면 스키드로 도세요.' },
+};
 function renderGarage() {
+  $('courses').replaceChildren(...Object.entries(COURSES).map(([id, c]) => {
+    const label = document.createElement('label');
+    const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'mode', value: id, checked: store.mode === id });
+    input.onchange = () => { store.mode = id; save(store); initAudio(); sfx.click(); newGame(); showCourse(); };
+    label.append(input, Object.assign(document.createElement('span'), { textContent: c.name }));
+    return label;
+  }));
+  showCourse();
   $('slipNo').textContent = `${store.wins + 1}번째 배달`;
   $('slipLimit').textContent = `1.8km, ${fmt(TIME_LIMIT).replace('.0', '')} 안에`;
   $('slipBest').textContent = store.best ? `${fmt(store.best)}, ${store.bestScore.toLocaleString()}점` : '아직 없음';
@@ -100,11 +139,17 @@ function renderGarage() {
   }
   gearNote();
 }
+function showCourse() {
+  const { text } = COURSES[store.mode];
+  $('slipRows').hidden = !!text;
+  $('slipText').hidden = !text;
+  $('slipText').textContent = text || '';
+}
 function gearNote() {
   const s = gearStats(GEARS.find((g) => g.id === store.gear).ratio);
   const base = gearStats(GEARS[1].ratio);
   const pct = (v) => `${Math.round(v * 100)}`;
-  $('gearNote').textContent = `최고 ${Math.round(s.vmax * 3.6)}km/h, 48×17 대비 가속 ${pct(s.accel / base.accel)}%, 제동 ${pct(s.skid / base.skid)}%`;
+  $('gearNote').textContent = `최고 ${Math.round(s.vmax * 3.6)}km/h${s.ratio === base.ratio ? '' : `, 48×17 대비 가속 ${pct(s.accel / base.accel)}%, 제동 ${pct(s.skid / base.skid)}%`}`;
 }
 function toGarage() {
   newGame();
@@ -133,7 +178,7 @@ function finishScreen() {
   $('resTitle').textContent = won ? '배달 완료' : '배달 실패';
   document.querySelector('.receipt').classList.toggle('fail', !won);
   $('resNo').textContent = won ? '' : `${Math.floor((game.bike.s / LEN) * 100)}% 지점`;
-  $('resReason').textContent = won ? '' : `${game.reason}. 배달지까지 ${Math.max(1, Math.round(LEN - game.bike.s)).toLocaleString()}m 남았습니다.`;
+  $('resReason').textContent = won ? '' : `${game.reason}. ${Math.max(1, Math.round(LEN - game.bike.s)).toLocaleString()}m 남았습니다.`;
   $('resTime').textContent = fmt(game.elapsed);
   $('resScore').textContent = game.score.toLocaleString();
   const rows = [['근접 통과', `${game.near}번`], ['최대 콤보', `${game.maxCombo}`], ['가장 긴 스키드', `${game.skidBest.toFixed(1)}초`], ['최고 속도', `${Math.round(game.topSpeed * 3.6)}km/h`], ['충돌', `${game.hits}번`]];
@@ -206,7 +251,15 @@ function pop(text, cls = '') {
   setTimeout(() => d.remove(), 950);
 }
 let noticeT = 0;
-function notice(text, t = 1.6) { $('notice').textContent = text; $('notice').className = 'on'; noticeT = t; }
+let noticeRank = 0;
+// rank가 낮은 알림은 떠 있는 위험 경고를 덮지 못한다
+function notice(text, t = 1.6, rank = 0) {
+  if (noticeT > 0 && rank < noticeRank) return;
+  $('notice').textContent = text;
+  $('notice').className = rank ? 'on danger' : 'on';
+  noticeT = t;
+  noticeRank = rank;
+}
 
 const HINTS = [
   { id: 'pedal', key: 'W', text: '페달을 밟아 출발하세요', when: () => true, done: (i) => i.pedal && game.bike.v > 5 },
@@ -215,10 +268,18 @@ const HINTS = [
   { id: 'skid', key: 'Space', text: '꾹 눌러 스키드. 급히 줄이면서 옆으로 미끄러집니다', when: (g) => g.bike.s > 210, done: () => game.skidBest > 0.5 || game.bike.s > 310 },
   { id: 'resist', key: 'S', text: '다리로 버티면 체력이 차고 콤보가 오래갑니다', when: (g) => g.bike.s > 390, done: (i) => i.resist || game.bike.s > 500 },
 ];
+const FREE_HINTS = {
+  cruise: [{ id: 'cruise', key: 'W', text: '마음껏 달리세요. Esc를 누르면 멈춥니다', when: () => true, done: () => game.bike.s > 90 }],
+  downhill: [
+    { id: 'down1', key: 'A D', text: '커브에서는 바깥으로 밀립니다. 안쪽으로 꺾으세요', when: () => true, done: () => game.bike.s > 160 },
+    { id: 'down2', key: 'Space', text: '급커브는 방향키와 함께 눌러 미끄러지며 도세요', when: (g) => g.bike.s > 160, done: () => game.skidBest > 0.5 || game.bike.s > 420 },
+  ],
+};
 let lastCombo = 0;
 function hud(input, dt) {
   const b = game.bike;
-  $('dist').textContent = `${Math.max(0, Math.ceil(LEN - b.s)).toLocaleString()}m`;
+  $('dist').textContent = game.free ? `${(b.s / 1000).toFixed(2)}km` : `${Math.max(0, Math.ceil(LEN - b.s)).toLocaleString()}m`;
+  $('distLabel').textContent = game.free ? '달린 거리' : '배달지';
   $('prog').style.width = `${Math.min(100, (b.s / LEN) * 100)}%`;
   $('time').textContent = fmt(Math.max(0, game.time));
   document.querySelector('.clock').classList.toggle('low', game.time < 20);
@@ -226,6 +287,7 @@ function hud(input, dt) {
   $('kmh').textContent = Math.round(b.v * 3.6);
   $('hp').style.width = `${b.hp}%`;
   document.querySelector('.hp').classList.toggle('low', b.hp < 30);
+  document.querySelector('.hp').classList.toggle('fill', input.resist && b.v > 5 && b.hp < 99);
   $('combo').className = game.combo > 1 ? 'on' : '';
   if (game.combo > 1) {
     $('mult').textContent = `×${multiplier(game.combo)}`;
@@ -236,8 +298,9 @@ function hud(input, dt) {
   lastCombo = game.combo;
   if (noticeT > 0 && (noticeT -= dt) <= 0) $('notice').className = '';
 
-  for (const h of HINTS) if (h.when(game) && h.done(input)) seenHints.add(h.id);
-  const hint = store.wins < 2 && game.state === 'run' ? HINTS.find((h) => !seenHints.has(h.id) && h.when(game)) : null;
+  const hints = FREE_HINTS[store.mode] || HINTS;
+  for (const h of hints) if (h.when(game) && h.done(input)) seenHints.add(h.id);
+  const hint = (game.free || store.wins < 2) && game.state === 'run' ? hints.find((h) => !seenHints.has(h.id) && h.when(game)) : null;
   if (hint) {
     if ($('hint').dataset.id !== hint.id) {
       $('hint').dataset.id = hint.id;
@@ -264,13 +327,18 @@ function handle(e) {
     case 'scrape': sfx.scrape(); shake = Math.max(shake, 0.3); sparks(12, '#ffd27a'); pop('긁힘', 'bad'); break;
     case 'cone': sfx.cone(); shake = Math.max(shake, 0.18); break;
     case 'penalty': pop(`${e.label} ${e.pts.toLocaleString()}`, 'bad'); break;
-    case 'comboLost': notice(`콤보 ${e.combo} 끊김`, 1.1); break;
+    case 'comboLost': pop(`콤보 ${e.combo} 끊김`); break;
     case 'honk': sfx.horn(Math.abs(e.car.s - b.s)); break;
-    case 'door': sfx.door(); notice('문 열림 조심'); break;
-    case 'warn': sfx.warn(); notice(`${e.text} 조심`); break;
+    case 'door': sfx.door(); notice('오른쪽 차 문 열림', 1.4, 1); break;
+    case 'warn': sfx.warn(); notice(e.text, 1.8, 2); break;
     case 'boost': sfx.boost(); break;
-    case 'win': sfx.win(); endT = 2.2; break;
-    case 'lose': sfx.lose(); endT = 1.5; notice(e.reason, 3); break;
+    case 'win':
+      sfx.win(); endT = 2.6;
+      $('count').textContent = '배달 도착!';
+      setTimeout(() => { $('count').textContent = ''; }, 2300);
+      for (let i = 0; i < 110; i++) fx.spawn(path.point(b.s + 2 + Math.random() * 14, (Math.random() - 0.5) * 14, 2 + Math.random() * 6), [(Math.random() - 0.5) * 5, 1 + Math.random() * 3, (Math.random() - 0.5) * 5], ['#ffc21a', '#ff8f1c', '#ffffff', '#0b5fb0'][i % 4], { life: 3.4, size: -0.3, g: 2.2, alpha: 1 });
+      break;
+    case 'lose': sfx.lose(); endT = 1.5; notice(e.reason, 3, 9); break;
   }
 }
 
@@ -293,18 +361,22 @@ function tick(dt) {
     if (game.state === 'run') {
       input = readInput();
       step(game, input, dt);
-    } else if (endT > 0) {
+    } else if (endT > 0 && (game.state === 'won' || game.state === 'lost')) {
       // 도착하면 스키드로 멈추고, 실패하면 힘이 빠진다
       const won = game.state === 'won';
       b.v = Math.max(0, b.v - (won ? 8 : 6) * dt);
       b.s += b.v * dt;
       b.skidding = won && b.v > 0.5;
       b.sprinting = false;
+      if (b.stun > 0) { // 마지막 충돌로 끝났으면 넘어진 채로 남는다
+        b.stun = Math.max(STUN * 0.5, b.stun - dt);
+        b.x += (b.pushX - b.x) * Math.min(1, dt * 7);
+      }
       endT -= dt;
       if (endT <= 0) finishScreen();
     }
-    const l = CROSSINGS.find((c) => c.s - b.s > 40 && c.s - b.s < 110);
-    if (l && l !== warned) { warned = l; notice(l.cars ? '교차로, 가로지르는 차 조심' : '횡단보도, 보행자 조심', 2.2); }
+    const l = !game.free && CROSSINGS.find((c) => c.s - b.s > 40 && c.s - b.s < 110);
+    if (l && l !== warned) { warned = l; notice(l.cars ? '교차로, 가로지르는 차 조심' : '횡단보도, 보행자 조심', 2.2, 3); }
     if (!l) warned = null;
     for (const e of game.events.splice(0)) handle(e);
     hud(input, dt);
@@ -317,8 +389,8 @@ function tick(dt) {
   vis.lean += (Math.atan((b.vx * (b.skidding ? 0.5 : 1.3)) / 9.8) * (b.v > 1 ? 1 : 0) - vis.lean) * k;
   const drift = b.skidding ? Math.max(-0.75, Math.min(0.75, (b.vx || (b.skidSide ||= 1.2)) * 0.13)) : 0;
   vis.yaw += ((b.v > 1 ? Math.atan2(b.vx, Math.max(4, b.v)) : 0) + drift - vis.yaw) * k;
-  bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, crash: game.state === 'run' && b.stun > 0 ? 1 - b.stun / STUN : 0, side: b.fallSide,
-    rest: game.state === 'won' && b.v < 0.5 ? 'win' : game.state === 'lost' && b.v < 0.5 ? 'fail' : game.state === 'ready' ? 'ready' : null, t: clock }, dt);
+  bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / STUN : 0, side: b.fallSide,
+    rest: game.state === 'won' && b.v < 0.5 ? 'win' : game.state === 'lost' && b.v < 0.5 && !b.stun ? 'fail' : game.state === 'ready' ? 'ready' : null, t: clock }, dt);
   path.place(bike.root, b.s, b.x, 0, -vis.yaw);
   bike.root.visible = game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 38) > -0.4;
 
@@ -330,17 +402,19 @@ function tick(dt) {
     const p = path.point(back, side, 0.1);
     fx.spawn(p, [(Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.7, (Math.random() - 0.5) * 1.2], '#f3efe9', { life: 0.75, size: 0.25, grow: 1.3, alpha: 0.42 });
   } else fx.mark(null);
+  if (input.resist && b.v > 4 && Math.random() < dt * 14) fx.spawn(path.point(b.s - 0.5, b.x, 0.06), [0, 0.5, 0], '#e9e2d8', { life: 0.4, size: 0.14, grow: 0.7, alpha: 0.4 });
   // 흩날리는 은행잎
   if (Math.random() < dt * 16) {
     const p = path.point(b.s + 8 + Math.random() * 45, (Math.random() - 0.5) * 24, 4 + Math.random() * 4);
     fx.spawn(p, [(Math.random() - 0.5) * 2, -0.9, (Math.random() - 0.5) * 2], Math.random() < 0.5 ? '#ffc21a' : '#f39a1c', { life: 5, size: -0.2, alpha: 1 });
   }
 
-  actors.update(game, clock, dt, screen === 'result' || screen === 'title' ? 11 : 0);
+  world.update(b.s, path.loop);
+  actors.update(game, path, clock, dt, screen === 'result' || screen === 'title' ? 11 : 0);
   world.lights.forEach((set, i) => set(game.lights[i].state));
   placeCamera(dt);
   fx.update(dt, screen === 'play' ? b.v : 0, b.sprinting);
-  updateAudio({ v: b.v, skidding: b.skidding && screen === 'play', playing: screen === 'play', combo: game.combo, sprinting: b.sprinting, urgent: game.time < 20 });
+  updateAudio({ v: b.v, skidding: b.skidding && screen === 'play', playing: screen === 'play', combo: game.combo, sprinting: b.sprinting, resisting: input.resist && b.v > 3, urgent: !game.free && game.time < 20, calm: game.free });
 }
 
 const look = new THREE.Vector3();
@@ -361,9 +435,17 @@ function placeCamera(dt) {
     camX += (b.x * 0.9 - camX) * (1 - Math.exp(-dt * 7));
     wantFov = 62 + Math.min(1, b.v / 21) * 20 + (b.sprinting ? 9 : 0);
     const back = 4.3 - Math.min(1, b.v / 21) * 0.7;
-    camera.position.set(...path.point(b.s - back, camX, 2.6 - Math.min(1, b.v / 21) * 0.2 - (b.sprinting ? 0.1 : 0)));
-    look.set(...path.point(b.s + 9, camX * 0.85 + b.x * 0.1, 0.95));
+    camera.position.set(...path.point(b.s - back, camX, 2.95 - Math.min(1, b.v / 21) * 0.2 - (b.sprinting ? 0.1 : 0)));
+    look.set(...path.point(b.s + 10, camX * 0.85 + b.x * 0.1, 0.95));
     camera.lookAt(look);
+    if (game.state === 'won') { // 도착하면 옆으로 돌아 나온다
+      const t = Math.min(1, (2.6 - endT) / 2.2);
+      const e = t * t * (3 - 2 * t);
+      const a = e * 2.3;
+      camera.position.lerp(look.set(...path.point(b.s - Math.cos(a) * 4, b.x + Math.sin(a) * 4, 1.5)), Math.min(1, e * 1.6));
+      look.set(...path.point(b.s + (1 - e) * 10, b.x, 0.95));
+      camera.lookAt(look);
+    }
     camera.rotateZ(-vis.lean * 0.13);
     if (shake > 0 && !reduced) {
       camera.position.x += (Math.random() - 0.5) * shake * 0.5;
@@ -403,14 +485,13 @@ function frame(now) {
 
 async function boot() {
   await Promise.all([document.fonts.load('40px "Do Hyeon"', '픽시'), document.fonts.load('15px "Plex KR"', '픽시')]);
-  const models = await loadModels([...new Set([...WORLD_MODELS, ...ACTOR_MODELS])], (p) => { $('loadbar').style.width = `${p * 100}%`; });
-  world = buildWorld(scene, models, path);
-  actors = makeActors(scene, models, path);
+  models = await loadModels([...new Set([...WORLD_MODELS, ...MOUNTAIN_MODELS, ...ACTOR_MODELS])], (p) => { $('loadbar').style.width = `${p * 100}%`; });
+  actors = makeActors(scene, models);
   mountBike();
   toGarage();
   // 테스트용 손잡이
   window.fixie = {
-    get game() { return game; }, get screen() { return screen; }, renderer, start,
+    get game() { return game; }, get screen() { return screen; }, get path() { return path; }, get stage() { return world; }, renderer, start,
     drive(fn, seed = 7) { bot = fn; seedOverride = seed; }, advance(sec) { for (let i = 0; i < sec / DT; i++) tick(DT); renderer.render(scene, camera); },
   };
   requestAnimationFrame((t) => { prev = t; frame(t); });

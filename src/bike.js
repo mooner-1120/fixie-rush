@@ -208,7 +208,7 @@ export function makeBike({ frame = 'yellow', wheel = 'spoke' } = {}) {
 
   const pt = { hip: V(0, 0, 0), sh: V(0, 0, 0), foot: V(0, 0, 0), knee: V(0, 0, 0), a: V(0, 0, 0), b: V(0, 0, 0), e: V(0, 0, 0) };
   const fwd = V(0, 0.35, -1);
-  const state = { stand: 0, skid: 0, rest: 0 };
+  const state = { stand: 0, skid: 0, rest: 0, resist: 0 };
 
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.9).rotateX(-Math.PI / 2), shadowBlob);
   blob.position.y = 0.035;
@@ -220,6 +220,7 @@ export function makeBike({ frame = 'yellow', wheel = 'spoke' } = {}) {
     const k = 1 - Math.exp(-dt * 9);
     state.stand += ((p.stand ? 1 : 0) - state.stand) * k;
     state.skid += ((p.skid ? 1 : 0) - state.skid) * k;
+    state.resist += ((p.resist ? 1 : 0) - state.resist) * k;
     state.rest += ((p.rest ? 1 : 0) - state.rest) * k;
     // 앞으로 고꾸라졌다가 옆으로 눕고, 끝에 다시 일어선다
     const fall = p.crash ? Math.sin(Math.PI * Math.min(1, p.crash) ** 0.7) : 0;
@@ -236,9 +237,9 @@ export function makeBike({ frame = 'yellow', wheel = 'spoke' } = {}) {
     lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75;
     lean.position.y = Math.sin(buck * Math.PI) * 0.22;
 
-    pt.hip.set(-sway * 0.9, 1.0 - state.rest * 0.1 + state.stand * 0.13 + state.skid * 0.06 + fall * 0.3, 0.24 - state.stand * 0.16 - state.skid * 0.26 - fall * 0.2);
+    pt.hip.set(-sway * 0.9, 1.0 - state.rest * 0.1 + state.stand * 0.13 + state.skid * 0.06 + fall * 0.3, 0.24 - state.stand * 0.16 - state.skid * 0.26 - fall * 0.2 + state.resist * 0.09);
     const tuck = Math.min(1, p.v / 18) * (1 - state.stand) * 0.09;
-    pt.sh.set(-sway * 0.5, 1.4 - tuck + state.stand * 0.06 + fall * 0.16 + won * 0.1 - slump * 0.16, -0.14 - tuck - state.stand * 0.08 - state.skid * 0.06 - fall * 0.22 + won * 0.16 - slump * 0.08);
+    pt.sh.set(-sway * 0.5, 1.4 - tuck * (1 - state.resist) + state.resist * (0.1 + Math.sin(p.crank * 2) * 0.02) + state.stand * 0.06 + fall * 0.16 + won * 0.1 - slump * 0.16, -0.14 - tuck + state.resist * 0.16 - state.stand * 0.08 - state.skid * 0.06 - fall * 0.22 + won * 0.16 - slump * 0.08);
     hips.position.copy(pt.hip);
     setLimb(torso, pt.hip, pt.sh);
     chest.position.copy(pt.sh);

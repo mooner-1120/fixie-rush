@@ -94,3 +94,16 @@ test('앞을 보지 않고 한 줄만 타서는 완주하지 못한다', () => {
     assert.ok(wins.length <= 1, `x=${x}: ${wins.length}/6`);
   }
 });
+
+test('자유 주행과 다운힐은 점수, 시간, 체력 없이 계속된다', () => {
+  for (const mode of ['cruise', 'downhill']) {
+    const g = Object.assign(createGame({ mode }), { state: 'run' });
+    const drive = human();
+    for (let i = 0; i < 60 * 240; i++) step(g, drive(g), DT);
+    assert.equal(g.state, 'run', mode);
+    assert.equal(g.score, 0);
+    assert.equal(g.bike.hp, 100);
+    assert.ok(g.bike.s > 2200, `${mode}: ${g.bike.s}`);
+    assert.ok(g.cars.some((c) => c.s > g.bike.s), '차가 앞쪽에 계속 나타난다');
+  }
+});
