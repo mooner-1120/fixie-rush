@@ -194,7 +194,7 @@ test('한 줄로만 달리며 거듭 부딪히면 피해가 줄지 않는다', (
     for (let k = 0; k < 30 && g.crashes === i; k++) step(g, idle, DT);
     loss.push(100 - g.bike.hp);
   }
-  assert.ok(loss[2] < loss[0] && loss[3] >= 19, loss.join());
+  assert.ok(loss[1] < loss[0] && loss[3] >= 26, loss.join());
 });
 
 test('오늘의 배달은 날짜마다 다르고 같은 날에는 같다', () => {
