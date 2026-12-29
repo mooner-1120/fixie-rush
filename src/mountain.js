@@ -101,6 +101,12 @@ export function buildMountain(scene, models, seed) {
   const maples = NATURE.slice(4, 6).flatMap((n) => ['#ff6a2a', '#f03a24', '#ffb01f', '#ff8f1c'].map((k) => recolor(models[n], k, (c) => c.b < 0.2)));
   const rocks = NATURE.slice(6).map((n) => recolor(models[n], '#a79c94', () => true));
 
+  const tufts = ['#c9a24a', '#8f8a3c', '#b5782f', '#6f7a3a'].map((k) => {
+    const t = new Builder();
+    for (const [x, z, h] of [[0, 0, 1], [0.24, 0.1, 0.7], [-0.2, 0.16, 0.62]]) t.at(mat(x, 0, z, h * 5)).add(new THREE.ConeGeometry(0.2 * h + 0.06, h, 4, 1, true).translate(0, h / 2, 0), k);
+    return t.build();
+  });
+
   // 어느 쪽이 산비탈이고 어느 쪽이 골짜기인지: +1이면 오른쪽이 산
   const hillSide = (s) => Math.max(-1, Math.min(1, Math.sin(s * 0.0062 + 0.6) * 1.9));
 
@@ -162,10 +168,17 @@ export function buildMountain(scene, models, seed) {
       });
       if (r < rows) for (let k = 0; k < COLS.length - 1; k++) { const a = r * COLS.length + k; const b = a + COLS.length; idx.push(a, a + 1, b + 1, a, b + 1, b); }
     }
-    const tg = new THREE.BufferGeometry();
+    let tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     tg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     tg.setIndex(idx);
+    // 면마다 한 색으로 칠해 나무, 바위와 같은 각진 느낌을 낸다
+    tg = tg.toNonIndexed();
+    const fc = tg.attributes.color;
+    for (let i = 0; i < fc.count; i += 3) {
+      const m = [0, 1, 2].map((k) => (fc.array[i * 3 + k] + fc.array[i * 3 + 3 + k] + fc.array[i * 3 + 6 + k]) / 3 * (0.93 + ((i * 7) % 5) * 0.035));
+      for (let k = 0; k < 3; k++) fc.setXYZ(i + k, ...m);
+    }
     tg.computeVertexNormals();
     const terrain = new THREE.Mesh(tg, groundMat);
     terrain.receiveShadow = true;
@@ -247,6 +260,12 @@ export function buildMountain(scene, models, seed) {
       const s = s0 + rnd() * CHUNK;
       const [px, , pz] = path.point(s, side() * (EDGE + 3.4 + rnd() * 9));
       if (nearGround(px, pz, s).e > 1.2) plant(rocks, sc, px, pz, sc * 0.45);
+    }
+    // 길가 억새와 풀 덤불
+    for (let n = 0; n < 110; n++) {
+      const s = s0 + rnd() * CHUNK;
+      const [px, , pz] = path.point(s, side() * (EDGE + 2.2 + rnd() ** 1.6 * 40));
+      if (nearGround(px, pz, s).e > 0.4) plant(tufts, 0.7 + rnd() * 0.9, px, pz, 0.2);
     }
     const props = new THREE.Mesh(b.build(), flatMaterial);
     props.castShadow = props.receiveShadow = true;

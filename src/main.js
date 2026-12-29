@@ -556,7 +556,7 @@ function handle(e) {
       countTimer = setTimeout(() => { $('count').textContent = ''; }, 2300);
       for (let i = 0; i < 110; i++) fx.spawn(path.point(b.s + 2 + Math.random() * 14, (Math.random() - 0.5) * 14, 2 + Math.random() * 6), [(Math.random() - 0.5) * 5, 1 + Math.random() * 3, (Math.random() - 0.5) * 5], ['#ffc21a', '#ff8f1c', '#ffffff', '#0b5fb0'][i % 4], { life: 3.4, size: -0.3, g: 2.2, alpha: 1 });
       break;
-    case 'lose': sfx.lose(); endT = 1.5; notice(e.reason, 3, 9); break;
+    case 'lose': sfx.lose(); endT = 2.2; notice(e.reason, 3, 9); break;
   }
 }
 
@@ -589,7 +589,7 @@ function tick(dt) {
       const won = game.state === 'won';
       // 앞에 멈춰 선 차가 있으면 그 전에 선다
       const gap = Math.min(...[...game.cars, ...game.cross].filter((c) => c.s > b.s && Math.abs(c.x - b.x) < c.w / 2 + 0.6).map((c) => c.s - c.len / 2 - b.s - 1.6), 99);
-      b.v = gap < 0.1 ? 0 : Math.max(0, b.v - Math.max(won ? 8 : 6, (b.v * b.v) / (2 * gap)) * dt);
+      b.v = gap < 0.1 ? 0 : Math.max(0, b.v - Math.max(won ? 8 : 13, (b.v * b.v) / (2 * gap)) * dt);
       b.s += b.v * dt;
       b.skidding = won && b.v > 0.5;
       b.sprinting = false;
@@ -618,7 +618,7 @@ function tick(dt) {
   bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / STUN : 0, side: b.fallSide,
     rest: game.state === 'won' && b.v < 0.5 ? 'win' : game.state === 'lost' && b.v < 0.5 && !b.stun ? 'fail' : game.state === 'ready' ? 'ready' : null, t: clock }, dt);
   path.place(bike.root, b.s, b.x, 0, -vis.yaw);
-  bike.root.visible = game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 24) > -0.6;
+  bike.fade(game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 24) > -0.2 ? 1 : 0.35);
 
   // 스키드 연기와 자국
   if (b.skidding && b.v > 1) {

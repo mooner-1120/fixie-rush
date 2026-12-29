@@ -31,7 +31,7 @@ function busGeometry(color) {
   b.box(0, 0.78, len / 2, w * 0.42, 0.5, 0.05, '#2b2d38');
   for (let i = 0; i < 3; i++) b.box(0, 0.86 + i * 0.14, len / 2 + 0.03, w * 0.36, 0.05, 0.03, '#565b6b');
   b.box(0, 1.42, len / 2, w - 0.34, 0.07, 0.06, '#e9edf3');
-  for (const x of [-1, 1]) b.box(x * (w / 2 - 0.4), 0.7, len / 2 - 0.02, 0.5, 0.5, 0.04, '#7c2a26');
+  for (const x of [-1, 1]) b.box(x * (w / 2 - 0.4), 0.7, len / 2 + 0.01, 0.5, 0.5, 0.04, '#7c2a26');
   return b.build();
 }
 
@@ -223,7 +223,9 @@ export function makeActors(scene, models, people) {
       const s0 = g.bike.s - 22;
       const s1 = g.bike.s + 210;
       // 카메라를 덮는 차는 그리지 않는다
-      const inCamera = (o) => (o.kind === 'car' && Math.abs(o.s - g.bike.s + 4) < o.len / 2 + 1.2 && Math.abs(o.x - g.bike.x) < o.w / 2 + (o.type === 'bus' ? 1 : 0.5)) || (o.kind === 'ped' && o.s < g.bike.s - 0.8 && Math.abs(o.x - g.bike.x) < 1.6);
+      // 도착해서 카메라가 오른쪽으로 돌아 나올 때는 그 자리를 비운다
+      const aside = (o) => g.state === 'won' && o.kind === 'car' && o.x > g.bike.x + 1.4 && o.x < g.bike.x + 8 && Math.abs(o.s - g.bike.s - 1) < o.len / 2 + 6;
+      const inCamera = (o) => aside(o) || (o.kind === 'car' && Math.abs(o.s - g.bike.s + 4) < o.len / 2 + 1.2 && Math.abs(o.x - g.bike.x) < o.w / 2 + (o.type === 'bus' ? 1 : 0.5)) || (o.kind === 'ped' && o.s < g.bike.s - 0.8 && Math.abs(o.x - g.bike.x) < 1.6);
       for (const list of [g.cars, g.parked, g.statics, g.peds, g.cross]) for (const o of list) if (o.s > s0 && o.s < s1 && Math.abs(o.s - g.bike.s) >= clear && !inCamera(o)) draw(o, s0, time, dt);
       for (const [o, e] of shown) if (e.seen !== time) { e.obj.visible = false; pools[e.key].push(e); shown.delete(o); }
     },

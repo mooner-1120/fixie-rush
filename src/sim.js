@@ -482,7 +482,10 @@ function hit(g, o, edge) {
     b.vx = 0;
     // 가까운 쪽 빈 공간으로 밀어내 장애물 안에 끼지 않게 한다
     const edgeX = (sd) => o.x + sd * (o.w / 2 + HALF_W + 0.25);
-    b.pushX = Math.abs(edgeX(side)) < g.mode.curb - 0.4 ? edgeX(side) : edgeX(-side);
+    // 그 자리에 다른 차가 있거나 반대편 차로면 다른 쪽을 고른다
+    const bad = (x) => (Math.abs(x) >= g.mode.curb - 0.4 ? 9 : 0) + (x < -0.2 && b.x > 0 ? 1 : 0)
+      + ([...g.cars, ...g.parked, ...g.statics].some((c) => c !== o && c.kind !== 'puddle' && Math.abs(c.x - x) < c.w / 2 + 0.5 && Math.abs(c.s - b.s) < c.len / 2 + (c.dir < 0 && !c.parked ? 9 : 2)) ? 2 : 0);
+    b.pushX = bad(edgeX(side)) <= bad(edgeX(-side)) ? edgeX(side) : edgeX(-side);
     if (o.kind === 'ped') {
       o.down = 3;
       const cut = Math.min(1500, Math.round(g.score / 200) * 100); // 점수가 적을 때는 절반까지만 깎는다

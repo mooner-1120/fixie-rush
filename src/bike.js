@@ -109,8 +109,22 @@ function makeWheel(kind, accent, tireColor) {
   return spin;
 }
 
+// 도금 프레임에 비치는 하늘과 땅
+let mirror;
+const skyMirror = () => {
+  if (mirror) return mirror;
+  mirror = canvasTexture(64, 128, (x) => {
+    const g = x.createLinearGradient(0, 0, 0, 128);
+    for (const [at, c] of [[0, '#8fb8e6'], [0.36, '#ffffff'], [0.48, '#ffffff'], [0.5, '#2b3040'], [0.62, '#5c6272'], [1, '#a9a098']]) g.addColorStop(at, c);
+    x.fillStyle = g; x.fillRect(0, 0, 64, 128);
+  });
+  mirror.mapping = THREE.EquirectangularReflectionMapping;
+  return mirror;
+};
+
 // look: PARTS의 종류마다 고른 id. kit: 자전거 모델 조각, people: 캐릭터별 몸 조각
 export function makeBike(look, kit, people) {
+  const flat = flatMaterial.clone();
   const root = new THREE.Group();   // 도로 위 위치
   const lean = new THREE.Group();   // 기울기
   root.add(lean);
@@ -118,7 +132,7 @@ export function makeBike(look, kit, people) {
   const skins = { paint: lam(hex('frame')), leather: lam(hex('seat')), tyre: lam(hex('tire')), rim: lam(hex('rim')), chrome: lam('#cfd4dc'), trim: lam('#262838') };
   skins.tape = skins.leather;
   const { shine, glow } = PARTS.frame[look.frame];
-  if (shine) skins.paint = new THREE.MeshPhongMaterial({ color: hex('frame'), specular: '#ffffff', shininess: shine, emissive: hex('frame'), emissiveIntensity: 0.22 });
+  if (shine) skins.paint = new THREE.MeshPhongMaterial({ color: hex('frame'), specular: '#ffffff', shininess: shine, envMap: skyMirror(), reflectivity: 1 });
   if (glow) Object.assign(skins.paint, { emissive: new THREE.Color(hex('frame')), emissiveIntensity: 0.75 });
   const group = (name, parent) => {
     const g = new THREE.Group();
@@ -206,7 +220,7 @@ export function makeBike(look, kit, people) {
   const torsoGeo = who.torso.clone();
   const ty = torsoGeo.attributes.position;
   for (let i = 0; i < ty.count; i++) if (ty.getY(i) < 0) ty.setY(i, ty.getY(i) * 0.3);
-  const torso = new THREE.Mesh(torsoGeo, flatMaterial);
+  const torso = new THREE.Mesh(torsoGeo, flat);
   torso.scale.set(1.62, 2.75, 1.4);
   torso.castShadow = true;
   rider.add(torso);
@@ -226,7 +240,7 @@ export function makeBike(look, kit, people) {
     }
     headGeo.computeVertexNormals();
   }
-  const face3d = new THREE.Mesh(headGeo, flatMaterial);
+  const face3d = new THREE.Mesh(headGeo, flat);
   face3d.castShadow = true;
   face3d.position.y = -0.1;
   head.add(face3d);
@@ -240,14 +254,19 @@ export function makeBike(look, kit, people) {
     const stripe = lam(look.helmet === 'white' ? '#e63329' : '#ffffff');
     for (const a of [Math.PI / 2, Math.PI * 1.5]) shell(0.251, stripe, 1, 5, a - 0.2, 0.4, 0, Math.PI * 0.47);
     for (const s of [0.75, 1.0]) for (const x of [-1, 1]) shell(0.249, skins.trim, 1, 4, (x > 0 ? Math.PI : 0) - 0.1 + (x > 0 ? 1 : -1) * (s - 1) * 1.6, 0.2, Math.PI * 0.14, Math.PI * 0.2); // 통풍구
-    // 귀 앞뒤에서 내려와 턱 밑에서 만나는 끈
+    // 귀 앞뒤에서 내려와 볼을 타고 턱 밑에서 만나는 끈
     headGeo.computeBoundingBox();
+    const hp = headGeo.attributes.position;
+    let jaw = 0;
+    for (let i = 0; i < hp.count; i++) if (hp.getZ(i) < -0.1) jaw = Math.min(jaw, hp.getY(i) - 0.1); // 긴 머리 말고 얼굴 아래쪽
     const cheek = Math.min(0.262, Math.max(0.232, headGeo.boundingBox.max.x + 0.006)); // 긴 머리는 끈을 바깥으로
-    const chin = V(0, Math.max(headGeo.boundingBox.min.y - 0.1, -0.16), -0.06);
     for (const x of [-1, 1]) {
-      tube(head, V(x * cheek, 0.05, -0.08), V(x * (cheek - 0.004), -0.055, -0.04), 0.011, skins.trim);
-      tube(head, V(x * cheek, 0.05, 0.05), V(x * (cheek - 0.004), -0.055, -0.04), 0.011, skins.trim);
-      tube(head, V(x * (cheek - 0.004), -0.055, -0.04), chin, 0.011, skins.trim);
+      const ear = V(x * cheek, -0.02, -0.03);
+      const corner = V(x * (cheek - 0.012), jaw - 0.004, -0.07);
+      tube(head, V(x * cheek, 0.05, -0.09), ear, 0.011, skins.trim);
+      tube(head, V(x * cheek, 0.05, 0.05), ear, 0.011, skins.trim);
+      tube(head, ear, corner, 0.011, skins.trim);
+      tube(head, corner, V(0, jaw - 0.012, -0.09), 0.011, skins.trim);
     }
   }
 
@@ -342,5 +361,10 @@ export function makeBike(look, kit, people) {
       l.hand.quaternion.copy(steer.quaternion).slerp(l.fore.quaternion, Math.max(Math.min(1, fall * 1.5), i ? won : 0));
     });
   }
-  return { root, pose };
+  // 다시 일어선 뒤 잠깐 비쳐 보인다
+  const mats = new Set();
+  root.traverse((o) => { if (o !== blob && o.material) for (const m of [o.material].flat()) mats.add(m); });
+  let shown = 1;
+  const fade = (k) => { if (k !== shown) for (const m of mats) { m.transparent = k < 1; m.opacity = k; m.needsUpdate = true; } shown = k; };
+  return { root, pose, fade };
 }

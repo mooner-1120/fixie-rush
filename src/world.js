@@ -424,7 +424,21 @@ export function buildWorld(scene, models, path, town = 0) {
   }
 
   // 건물과 간판
+  // 교차로 쪽으로 드러난 옆벽에도 가게를 낸다. d는 교차로에서 본 앞(+1)과 뒤(-1)
+  const cornerShop = (at, d, side, depth) => {
+    const { b, signs } = chunk(at);
+    const m = path.matrix(at, side * (14.4 + depth / 2), 0.1, d > 0 ? 0 : Math.PI);
+    b.at(m); signs.at(m);
+    const shop = Math.floor(lamp() * SHOPS.length);
+    const bw = Math.min(depth * 0.8, 7.4);
+    for (const [x, y, w, h, uv] of [[-depth * 0.21, 0.12, depth * 0.36, 2.75, frontUV(frontOf(SHOPS[shop]))], [depth * 0.21, 0.12, depth * 0.36, 2.75, frontUV(frontOf(SHOPS[shop]))], [0, 3.05, bw, bw / 4.6, shopUV(shop)]]) {
+      b.box(x, y - 0.06, 0.04, w + 0.14, h + 0.12, 0.22, '#3b3f4b');
+      signs.quad([x - w / 2, y, 0.19], [x + w / 2, y, 0.19], [x + w / 2, y + h, 0.19], [x - w / 2, y + h, 0.19], '#ffffff', uv);
+    }
+  };
   for (const side of [1, -1]) {
+    let last = null; // 바로 앞 건물의 끝과 깊이
+    let corner = false;
     let s = -90;
     while (s < S1 - 20) {
       const tall = rand() < look.tall;
@@ -436,11 +450,14 @@ export function buildWorld(scene, models, path, town = 0) {
       const h = (bb.max.y - bb.min.y) * scale;
       const mid = s + w / 2;
       const c = crossings.find((k) => mid + w / 2 > k.s - 11.5 && mid - w / 2 < k.s + 11.5);
-      if (c) { s = c.s + 11.6; continue; }
+      if (c) { if (last) cornerShop(last[0], -1, side, last[1]); corner = true; s = c.s + 11.6; continue; }
       // 반복 구간의 이음매에 걸치는 건물은 두지 않는다
       const seam = [0, LEN].find((k) => s < k - 0.01 && s + w > k);
       if (seam !== undefined) { s = seam; continue; }
       const { b, solid, shade, lit, back, signs } = chunk(mid);
+      if (corner) cornerShop(s, 1, side, depth);
+      corner = false;
+      last = [s + w, depth];
       const face = 14.4;
       const yaw = side > 0 ? -Math.PI / 2 : Math.PI / 2;
       const m = path.matrix(mid, side * (face + depth / 2), 0.1, yaw);
@@ -531,8 +548,21 @@ export function buildWorld(scene, models, path, town = 0) {
   // 공사 구간 바닥
   const zoneFloor = ORDERS.map((job) => {
     const b = new Builder().at(new THREE.Matrix4());
-    for (const [s0, s1] of job.zones)
-      for (let s = s0 + 3; s < s1 - 1; s += 6) b.quad(path.point(s, 4.1, 0.03), path.point(s, 8.9, 0.03), path.point(Math.min(s1 - 1, s + 6), 8.9, 0.03), path.point(Math.min(s1 - 1, s + 6), 4.1, 0.03), '#8d6a4b');
+    const r = rng(7);
+    // 걷어 낸 아스팔트의 어두운 턱, 흙, 바퀴 자국, 흙덩이
+    const strip = (s, e, x0, x1, y, color) => b.quad(path.point(s, x0, y), path.point(s, x1, y), path.point(e, x1, y), path.point(e, x0, y), color);
+    for (const [s0, s1] of job.zones) {
+      strip(s0 + 2.6, s0 + 3.1, 3.9, 8.95, 0.032, '#3a3b45');
+      strip(s1 - 1.1, s1 - 0.6, 3.9, 8.95, 0.032, '#3a3b45');
+      for (let s = s0 + 3; s < s1 - 1; s += 3) {
+        const e = Math.min(s1 - 1, s + 3);
+        strip(s, e, 3.9, 8.95, 0.03, '#3a3b45');
+        strip(s, e, 4.2, 8.9, 0.036, ['#8d6a4b', '#866346', '#947151'][Math.floor(r() * 3)]);
+        for (const x of [5.3, 7.2]) for (let k = 0; k < 4; k++) if (s + k * 0.75 + 0.4 < e) strip(s + k * 0.75, s + k * 0.75 + 0.4, x, x + 0.45, 0.044, '#6f5139');
+        for (let k = 0; k < 5; k++) { const q = 0.12 + r() * 0.3; b.at(path.matrix(s + r() * (e - s), 4.4 + r() * 4.3, 0.02, r() * 3)).box(0, 0, 0, q, q * 0.6, q * 0.9, ['#7a5a3e', '#a07c58'][k % 2], 0.6, 0.6); }
+        b.at(new THREE.Matrix4());
+      }
+    }
     return new THREE.Mesh(b.build(), flatMaterial);
   });
 
@@ -600,7 +630,8 @@ export function buildWorld(scene, models, path, town = 0) {
 
   // 젖은 길: 가게 불빛이 길게 번지고 군데군데 물이 고인다
   const wetB = new Builder().at(new THREE.Matrix4());
-  const smear = (s, x, ds, dx, color) => wetB.quad(path.point(s - ds, x - dx, 0.056), path.point(s - ds, x + dx, 0.056), path.point(s + ds, x + dx, 0.056), path.point(s + ds, x - dx, 0.056), color);
+  const dug = (s, x) => x > 3 && ORDERS.some((o) => o.town === town && o.zones.some(([s0, s1]) => s > s0 - 3 && s < s1 + 3)); // 흙바닥은 불빛을 비추지 않는다
+  const smear = (s, x, ds, dx, color) => dug(s, x) || wetB.quad(path.point(s - ds, x - dx, 0.056), path.point(s - ds, x + dx, 0.056), path.point(s + ds, x + dx, 0.056), path.point(s + ds, x - dx, 0.056), color);
   for (let s = 6; s < LEN - 6; s += 5.5) for (const d of [-1, 1]) if (!crossAt(s, 12)) {
     smear(s, d * (6.4 + rand()), 1.1 + rand(), 3.4 + rand() * 2, pick(['#ff9a5a', '#ffd9a0', '#ff5a4a', '#6fa8ff', '#ffc84a', '#7fe0b0']));
     if (rand() < 0.4) smear(s + rand() * 5, (rand() - 0.5) * 14, 1 + rand() * 2.2, 0.6 + rand() * 0.9, '#8fa3c0');
