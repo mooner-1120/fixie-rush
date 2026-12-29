@@ -220,7 +220,10 @@ export function mateSpeeds(mates, b, time, dt) {
     let v = Math.min(24, Math.max(0, b.v + Math.max(-3, Math.min(3, (want - gap) * 0.25))));
     if (Math.abs(b.x - m.x) < 1 && Math.abs(gap) < 6) v = gap > 0 ? Math.max(v, b.v) : Math.min(v, b.v * 0.98);
     if (Math.abs(b.x - m.x) < 1 && Math.abs(gap) < 2.2) v = gap > 0 ? b.v + 5 : Math.max(0, b.v - 5); // 내가 옆에서 파고들면 얼른 비켜 준다
+    // 내가 넘어져도 갑자기 멈추지 않고 천천히 속도를 맞춘다. 바로 옆에 붙었을 때만 예외다.
+    if (time > dt && !(Math.abs(b.x - m.x) < 1 && Math.abs(gap) < 6)) v = approach(m.v ?? v, v, 9 * dt);
     if (prev && m.s - prev.s < 5) v = Math.max(v, prev.v);
+    m.v = v;
     m.s += v * dt;
     prev = { s: m.s, v };
     return v;
@@ -399,7 +402,13 @@ function stepLights(g, dt) {
       }
     }
   }
-  for (const c of g.cross) c.x += c.vx * dt;
+  for (const c of g.cross) {
+    // 넘어진 사람이 가는 길에 있으면 선다
+    const d = (b.x - c.x) * c.dir - c.w / 2;
+    const stop = b.stun > 0 && Math.abs(c.s - b.s) < c.len / 2 + 1.5 && d > -0.5 && d < 14;
+    c.vx = c.dir * approach(Math.abs(c.vx), stop ? 0 : 9.5, (stop ? 14 : 5) * dt);
+    c.x += c.vx * dt;
+  }
   g.cross = g.cross.filter((c) => Math.abs(c.x) < 70);
 }
 const ped = (g, s, x, vx, runner = false) => ({ kind: 'ped', s, x, vx, v: 0, len: 0.5, w: 0.5, runner, tint: Math.floor(g.rand() * 12), id: g.rand() });
@@ -433,7 +442,7 @@ function stepPeds(g, dt) {
       if (c.pull === 1) c.hold = clear ? (c.hold || 0) + dt : Math.min(2.6, (c.hold || 0) + dt);
       const e = Math.max(0, c.pull - 0.25) / 0.75; // 처음 0.4초는 깜빡이만 켠다
       const go = clamp(((c.hold || 0) - 2.6) / 1.3, 0, 1); // 잠시 막고 섰다가 차로로 들어가 떠난다
-      c.x = PARK_X - 3.05 * e * e * (3 - 2 * e) + (LANES[1] - PARK_X + 3.05) * go;
+      c.x = PARK_X - 2.7 * e * e * (3 - 2 * e) + (LANES[1] - PARK_X + 2.7) * go;
       c.yaw = Math.sin(Math.min(1, e * 1.4) * Math.PI / 2) * (1 - go);
       c.w = 1.8 + 3.3 * c.yaw;
       c.len = 5.1 - 3.3 * c.yaw;
@@ -493,9 +502,12 @@ function hit(g, o, edge) {
     dmg *= 1 - Math.min(0.4, g.crashes * 0.06); // 거듭 넘어진 초보가 체력으로 끝나지 않게 한다
     if (b.skidding) dmg *= 0.6; // 늦었더라도 스키드로 줄이던 중이면 덜 다친다
     // 한 줄로만, 또는 핸들을 안 건드리고 달리며 네 번 내리 부딪히면 봐주지 않는다. 열두 번째 충돌부터도 그렇다. 앞을 안 보는 편이 유리해지지 않게 한다.
-    g.sameLine = !g.steered || Math.abs(b.x - (g.crashX ?? 99)) < 0.6 ? (g.sameLine || 0) + 1 : 0;
+    // 달린 시간의 6%도 핸들을 안 썼으면 톡톡 건드리기만 한 것으로 본다
+    const steered = (g.steerT || 0) > Math.max(0.2, (g.elapsed - (g.crashAt || 0)) * 0.06);
+    g.sameLine = !steered || Math.abs(b.x - (g.crashX ?? 99)) < 0.6 ? (g.sameLine || 0) + 1 : 0;
     g.crashX = b.x;
-    g.steered = false;
+    g.steerT = 0;
+    g.crashAt = g.elapsed;
     if (g.sameLine > 2 || g.crashes >= 11) dmg = Math.max(dmg, 27);
     b.hp -= dmg;
     b.stun = b.stunFor = b.skidding ? 0.6 : STUN; // 늦게라도 스키드로 줄이면 금방 일어나 덜 느려진다
@@ -622,7 +634,7 @@ export function step(g, input, dt) {
   if (g.state !== 'run') return;
   g.elapsed += dt;
   if (!g.free) g.time -= dt;
-  if (input.steer && !b.stun) g.steered = true;
+  if (input.steer && !b.stun) g.steerT = (g.steerT || 0) + dt;
   const wasSkid = b.skidTime;
   // 산길: 경사가 제대로 끌어당기고(pull), 15m/s를 넘으면 커브에서 훨씬 세게 밀린다(rush)
   stepBike(b, input, dt, g.stats, { ...g.env(b.s), pull: g.mode.pull, rush: g.mode.rush });

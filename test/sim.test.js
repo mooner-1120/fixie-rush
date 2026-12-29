@@ -253,10 +253,18 @@ test('함께 달리는 자전거는 서로 겹치거나 눈앞에 나타나지 �
       b.s += b.v * DT;
       time += DT;
       const old = mates.map((m) => m.s);
+      const was = mates.map((m) => m.v);
       mateSpeeds(mates, b, time, DT);
+      if (x === 3.4 && i > 1) assert.ok(Math.abs(mates[2].v - was[2]) < 1, `${time.toFixed(1)}초에 급정지`);
       if (i) mates.forEach((m, k) => assert.ok(Math.abs(m.s - old[k]) < 1 || m.s < b.s - 20, `${time.toFixed(1)}초에 순간이동`));
       for (const k of [0, 1]) assert.ok(mates[k + 1].s - mates[k].s > 3.5, `${time.toFixed(1)}초 간격 ${mates[k + 1].s - mates[k].s}`);
       if (x === 6.6) for (const m of mates) assert.ok(Math.abs(m.s - b.s) > 1.8, `${time.toFixed(1)}초에 나와 겹침`);
     }
   }
+});
+
+test('안 보고 핸들만 톡톡 건드려서는 배달을 끝내지 못한다', () => {
+  let wins = 0;
+  for (let seed = 101; seed < 107; seed++) wins += play((g) => ({ ...idle, pedal: true, steer: g.elapsed % 2 < 0.1 ? (g.elapsed % 4 < 2 ? 1 : -1) : 0 }), { seed, order: 1 }).state === 'won';
+  assert.ok(wins <= 1, `6판 중 ${wins}판 완주`);
 });
