@@ -110,12 +110,12 @@ function makeWheel(kind, accent, tireColor) {
 }
 
 // 도금 프레임에 비치는 하늘과 땅
-let mirror;
-const skyMirror = () => {
-  if (mirror) return mirror;
-  mirror = canvasTexture(64, 128, (x) => {
+const mirrors = {};
+const skyMirror = (gold) => {
+  if (mirrors[gold]) return mirrors[gold];
+  const mirror = mirrors[gold] = canvasTexture(64, 128, (x) => {
     const g = x.createLinearGradient(0, 0, 0, 128);
-    for (const [at, c] of [[0, '#8fb8e6'], [0.36, '#ffffff'], [0.48, '#ffffff'], [0.5, '#2b3040'], [0.62, '#5c6272'], [1, '#a9a098']]) g.addColorStop(at, c);
+    for (const [at, c] of gold ? [[0, '#e8dcc8'], [0.34, '#ffffff'], [0.48, '#ffffff'], [0.5, '#8a6a52'], [0.62, '#b99a78'], [1, '#e6cfa8']] : [[0, '#8fb8e6'], [0.36, '#ffffff'], [0.48, '#ffffff'], [0.5, '#2b3040'], [0.62, '#5c6272'], [1, '#a9a098']]) g.addColorStop(at, c);
     x.fillStyle = g; x.fillRect(0, 0, 64, 128);
   });
   mirror.mapping = THREE.EquirectangularReflectionMapping;
@@ -132,7 +132,8 @@ export function makeBike(look, kit, people) {
   const skins = { paint: lam(hex('frame')), leather: lam(hex('seat')), tyre: lam(hex('tire')), rim: lam(hex('rim')), chrome: lam('#cfd4dc'), trim: lam('#262838') };
   skins.tape = skins.leather;
   const { shine, glow } = PARTS.frame[look.frame];
-  if (shine) skins.paint = new THREE.MeshPhongMaterial({ color: hex('frame'), specular: '#ffffff', shininess: shine, envMap: skyMirror(), reflectivity: 1 });
+  if (shine) skins.paint = new THREE.MeshPhongMaterial({ color: hex('frame'), specular: '#ffffff', shininess: shine, envMap: skyMirror(look.frame === 'plated'), reflectivity: 1 });
+  if (look.rim === 'gold') skins.rim = new THREE.MeshPhongMaterial({ color: hex('rim'), specular: '#ffffff', shininess: 60, envMap: skyMirror(true), reflectivity: 0.6 });
   if (glow) Object.assign(skins.paint, { emissive: new THREE.Color(hex('frame')), emissiveIntensity: 0.75 });
   const group = (name, parent) => {
     const g = new THREE.Group();

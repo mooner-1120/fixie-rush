@@ -110,7 +110,7 @@ export function makeFx(scene, camera) {
         rGeo.attributes.position.needsUpdate = true;
       }
       const amt = Math.max(0, (speed - 13) / 9);
-      lMat.opacity = Math.min(0.4, amt * (sprinting ? 0.55 : 0.26));
+      lMat.opacity = Math.min(0.26, amt * (sprinting ? 0.36 : 0.17));
       lines.visible = amt > 0;
       for (let i = 0; i < N; i++) {
         const q = seeds[i];

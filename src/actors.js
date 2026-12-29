@@ -24,8 +24,15 @@ function busGeometry(color) {
   }
   b.box(0, 2.5, -len / 2 + 0.06, 1.7, 0.36, 0.06, '#ffb52e');
   b.box(0, 2.5, len / 2 - 0.06, 1.1, 0.36, 0.06, '#ffb52e');
-  for (const x of [-0.95, 0.95]) b.box(x, 0.65, -len / 2, 0.4, 0.22, 0.04, '#fff6d8');
+  for (const x of [-0.95, 0.95]) b.box(x, 0.68, -len / 2 - 0.03, 0.42, 0.26, 0.05, '#fff6d8');
   b.box(0, 0.42, len / 2, 0.8, 0.26, 0.04, '#f2f4f7'); // 번호판
+  // 앞면: 범퍼, 등 받침, 번호판, 와이퍼, 행선판 글자 자리
+  const f = -len / 2;
+  b.box(0, 0.22, f - 0.03, w - 0.1, 0.26, 0.16, '#2b2d38');
+  for (const x of [-1, 1]) b.box(x * (w / 2 - 0.42), 0.6, f - 0.005, 0.62, 0.42, 0.04, '#20293a');
+  b.box(0, 0.62, f - 0.01, 0.8, 0.24, 0.05, '#f2f4f7').box(0, 1.0, f - 0.01, w * 0.46, 0.09, 0.05, '#e9edf3');
+  for (const x of [-0.5, 0.5]) b.box(x, 1.44, f - 0.01, 0.62, 0.05, 0.05, '#0f141f');
+  for (const [x, l] of [[-0.55, 0.22], [-0.2, 0.3], [0.2, 0.38], [0.58, 0.18]]) b.box(x, 2.6, f + 0.02, l, 0.16, 0.04, '#7a3a08');
   // 뒷면: 범퍼, 엔진 덮개, 창틀, 등 받침
   b.box(0, 0.22, len / 2 + 0.03, w - 0.1, 0.18, 0.14, '#2b2d38');
   b.box(0, 0.78, len / 2, w * 0.42, 0.5, 0.05, '#2b2d38');
@@ -75,7 +82,7 @@ function makeCar(geo, type, color) {
   const body = new THREE.Mesh(geo, flatMaterial);
   body.castShadow = true;
   g.add(body);
-  const y = type === 'bus' ? 0.95 : 0.78;
+  const y = type === 'bus' || type === 'suv' ? 0.95 : 0.78;
   const tail = new THREE.Mesh(pair(0.34, 0.16, 0.05, w / 2 - 0.4), lampMat.brake);
   tail.position.set(0, y, (type === 'bus' ? len / 2 : surface(geo, w, y, 1)) + 0.015);
   const beam = new THREE.Mesh(pair(0.42, 0.3, 0.08, w / 2 - 0.42), lampMat.head);

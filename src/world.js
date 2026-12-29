@@ -409,6 +409,18 @@ export function buildWorld(scene, models, path, town = 0) {
     b.at(new THREE.Matrix4());
     const flat = (s0, s1, x0, x1, y, color) => b.quad(path.point(s0, x0, y), path.point(s0, x1, y), path.point(s1, x1, y), path.point(s1, x0, y), color);
     flat(c.s - 9, c.s + 9, -100, 100, 0.025, '#6b6f7b');
+    // 모퉁이를 도는 바퀴 자국, 맨홀, 가로지르는 차의 유도선
+    const mark = (x, z, r, a0, a1, wide, y, color) => {
+      for (let k = 0; k < 8; k++) {
+        const [t, u] = [k, k + 1].map((n) => a0 + ((a1 - a0) * n) / 8);
+        const at = (a, q) => path.point(c.s + z + Math.sin(a) * q, x + Math.cos(a) * q, y);
+        b.quad(at(t, r), at(t, r + wide), at(u, r + wide), at(u, r), color);
+      }
+    };
+    for (const [x, z, a] of [[9.2, 9, Math.PI], [-9.2, 9, Math.PI * 1.5], [-9.2, -9, 0], [9.2, -9, Math.PI / 2]]) for (const r of [4.4, 6.1]) mark(x, z, r, a, a + Math.PI / 2, 0.32, 0.034, '#5f636f');
+    for (const d of [-1, 1]) for (const r of [1.6, 3.2]) flat(c.s + d * r - 0.16, c.s + d * r + 0.16, -90, 90, 0.032, '#626672');
+    for (const [x, z] of [[2.6, 3.9], [-5.4, -4.6]]) { mark(x, z, 0, 0, Math.PI * 2, 0.5, 0.038, '#4c505c'); mark(x, z, 0.36, 0, Math.PI * 2, 0.06, 0.042, '#7d818d'); }
+    for (let x = -8; x < 8; x += 2.2) flat(c.s - 0.08, c.s + 0.08, x, x + 1.1, 0.04, '#d9dce2');
     for (const d of [-1, 1]) {
       flat(c.s + d * 9 - 2, c.s + d * 9 + 2, -CURB, CURB, 0.03, '#6b6f7b');
       for (let x = -8.6; x < 8.6; x += 1.15) flat(c.s + d * 9 - 1.7, c.s + d * 9 + 1.7, x, x + 0.6, 0.045, '#f2f4f7');

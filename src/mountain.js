@@ -189,6 +189,7 @@ export function buildMountain(scene, models, seed) {
     g.add(road);
 
     const b = new Builder();
+    const rails = new Builder(); // 얇은 난간은 그림자가 점선으로 깨져서 드리우지 않는다
     const id = new THREE.Matrix4();
     // 도로 옆면, 골짜기 쪽 가드레일, 산 쪽 배수로
     for (let s = s0; s < s0 + CHUNK - 0.1; s += 4) {
@@ -204,7 +205,7 @@ export function buildMountain(scene, models, seed) {
           const X = EDGE + 0.32;
           const rail = (y0, y1, color, off = 0) => {
             const q = [path.point(s, (X + off) * d, y0), path.point(e, (X + off) * d, y0), path.point(e, (X + off) * d, y1), path.point(s, (X + off) * d, y1)];
-            b.at(id).quad(...(d < 0 ? [...q].reverse() : q), color).quad(...(d < 0 ? q : [...q].reverse()), color);
+            rails.at(id).quad(...(d < 0 ? [...q].reverse() : q), color).quad(...(d < 0 ? q : [...q].reverse()), color);
           };
           rail(0.42, 0.56, '#eef1f4');
           rail(0.56, 0.66, '#b9c0c8', 0.04);
@@ -245,9 +246,11 @@ export function buildMountain(scene, models, seed) {
     };
     const tree = (s, px, pz) => plant(rnd() < (Math.sin(s * 0.021 + Math.sign(px - path.sample(s).x)) > 0.1 ? 0.75 : 0.3) ? maples : pines, 5.5 + rnd() * 4.5, px, pz, 0.4);
     const side = () => (rnd() < 0.5 ? 1 : -1);
+    // 길이 꺾인 곳에서도 이 구간의 지형 위에 놓이도록 지형과 같은 방향으로 잰다
+    const beside = (s, d) => { const q = path.sample(s); return [q.x + d / Math.cos(q.h), q.z]; };
     for (let n = 0; n < 46; n++) {
       const s = s0 + rnd() * CHUNK;
-      const [px, , pz] = path.point(s, side() * (EDGE + 6.5 + rnd() ** 1.7 * 74));
+      const [px, pz] = beside(s, side() * (EDGE + 6.5 + rnd() ** 1.7 * 74));
       if (nearGround(px, pz, s).e > 1.2) tree(s, px, pz);
     }
     for (let n = 0; n < 26; n++) {
@@ -258,18 +261,31 @@ export function buildMountain(scene, models, seed) {
     for (let n = 0; n < 7; n++) {
       const sc = 2 + rnd() * 3.4;
       const s = s0 + rnd() * CHUNK;
-      const [px, , pz] = path.point(s, side() * (EDGE + 3.4 + rnd() * 9));
+      const [px, pz] = beside(s, side() * (EDGE + 3.4 + rnd() * 9));
       if (nearGround(px, pz, s).e > 1.2) plant(rocks, sc, px, pz, sc * 0.45);
+    }
+    // 넓은 비탈을 채우는 바위와 풀 무더기
+    for (let n = 0; n < 16; n++) {
+      const s = s0 + rnd() * CHUNK;
+      const [cx, cz] = beside(s, side() * (EDGE + 9 + rnd() * 48));
+      for (let k = 0; k < 6; k++) {
+        const px = cx + (rnd() - 0.5) * 6;
+        const pz = Math.max(path.sample(s0 + CHUNK).z, Math.min(path.sample(s0).z, cz + (rnd() - 0.5) * 6));
+        const sc = k < 2 ? 1.2 + rnd() * 2 : 1.5 + rnd() * 1.4;
+        if (nearGround(px, pz, s).e > 2) plant(k < 2 ? rocks : tufts, sc, px, pz, k < 2 ? sc * 0.4 : 0.3);
+      }
     }
     // 길가 억새와 풀 덤불
     for (let n = 0; n < 110; n++) {
       const s = s0 + rnd() * CHUNK;
-      const [px, , pz] = path.point(s, side() * (EDGE + 2.2 + rnd() ** 1.6 * 40));
+      const [px, pz] = beside(s, side() * (EDGE + 2.2 + rnd() ** 1.6 * 40));
       if (nearGround(px, pz, s).e > 0.4) plant(tufts, 0.7 + rnd() * 0.9, px, pz, 0.2);
     }
     const props = new THREE.Mesh(b.build(), flatMaterial);
     props.castShadow = props.receiveShadow = true;
-    g.add(props);
+    const fence = new THREE.Mesh(rails.build(), flatMaterial);
+    fence.receiveShadow = true;
+    g.add(props, fence);
     root.add(g);
     return g;
   }

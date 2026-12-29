@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame, dailyOrder, nextGrade, ORDERS, step, gearStats, GEARS, multiplier } from '../src/sim.js';
 import { readPad, padNames } from '../src/pad.js';
 import { load, record, orderOpen } from '../src/garage.js';
-import { human, line, play } from './bot.js';
+import { DRIVERS, human, line, play } from './bot.js';
 
 const DT = 1 / 60;
 const idle = { steer: 0, pedal: false, resist: false, skid: false, sprint: false };
@@ -207,6 +207,19 @@ test('사람이 건너는 자리에는 주차된 차가 없다', () => {
     const g = createGame({ order, seed });
     for (const c of g.parked.filter((p) => p.type !== 'bus' && p.pull === undefined)) {
       assert.ok(g.jay.every((s) => Math.abs(s - c.s) >= 5) && g.crowds.every((s) => Math.abs(s - c.s) >= 7), `${order} ${seed} ${c.s}`);
+    }
+  }
+});
+
+test('중앙선을 넘어온 차가 마주 가는 차를 뚫고 지나가지 않는다', () => {
+  for (const order of [0, 1, 2]) {
+    const g = createGame({ seed: 3, order });
+    g.state = 'run';
+    const drive = human({ ...DRIVERS['초보'], seed: 3 });
+    while (g.state === 'run' && g.elapsed < 60) {
+      step(g, drive(g), 1 / 60);
+      const near = g.cars.filter((c) => Math.abs(c.s - g.bike.s) < 90);
+      for (const a of near) for (const c of near) if (a.dir > c.dir) assert.ok(Math.abs(a.s - c.s) > (a.len + c.len) / 2 - 0.1 || Math.abs(a.x - c.x) > (a.w + c.w) / 2 - 0.12, `${order}번 주문 ${g.elapsed.toFixed(1)}초 ${a.type}, ${c.type}`);
     }
   }
 });

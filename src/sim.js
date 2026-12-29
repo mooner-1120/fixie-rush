@@ -177,7 +177,7 @@ function buildTraffic(rand, busy) {
     const type = pick();
     // 안쪽 차로에는 중앙선에 바짝 붙거나 넘어오는 차가 섞여 있다
     let off = (rand() - 0.5) * 0.5;
-    const over = dir < 0 && lane === 0 && rand() < 0.3;
+    const over = dir < 0 && lane === 0 && rand() < 0.3 && type !== 'bus';
     // 반대편 차는 차로 안에서 제각각 치우쳐 달린다. 차 사이의 한 줄만 타고 역주행하지 못하게 한다.
     if (dir < 0) off = (lane ? rand() * 1.75 - 0.9 : rand() - 0.7);
     if (type === 'bus') off = 0;
@@ -306,13 +306,15 @@ function stepTraffic(g, dt) {
         }
       } else if (c.over && c.s - b.s < 80 && c.s - b.s > 20) {
         c.over = false;
-        c.off = 1.45; // 중앙선을 밟고 달려온다
+        c.home = c.off; // 중앙선을 밟고 달려온다
         c.flash = 3;
         if (Math.abs(b.x) < 2) emit(g, 'warn', { text: '중앙선 넘어오는 차' });
       } else if (Math.abs(b.x - c.x) < 1.5 && c.s - b.s > 0 && c.s - b.s < 38 && !(c.honk > 0)) {
         c.honk = 6;
         emit(g, 'honk', { car: c });
       }
+      // 마주 오는 차가 가까우면 제 차로로 돌아가 서로 뚫고 지나가지 않게 한다
+      if (c.home !== undefined) c.off = g.cars.some((o) => o.dir > 0 && o.x < 3.4 && c.s - o.s > -(c.len + o.len) / 2 && c.s - o.s < 32) ? c.home : 1.45;
       c.flash = Math.max(0, (c.flash || 0) - dt);
       c.honk = Math.max(0, (c.honk || 0) - dt);
       const safe = Math.max(0, lead) + Math.sqrt(9 * Math.max(0, gap - 2.2)) * 0.8;
@@ -483,10 +485,10 @@ function hit(g, o, edge) {
     b.vx = 0;
     // 가까운 쪽 빈 공간으로 밀어내 장애물 안에 끼지 않게 한다
     const edgeX = (sd) => o.x + sd * (o.w / 2 + HALF_W + 0.25);
-    // 그 자리에 다른 차가 있거나 반대편 차로면 다른 쪽을 고른다
-    const bad = (x) => (Math.abs(x) >= g.mode.curb - 0.4 ? 9 : 0) + (x < -0.2 && b.x > 0 ? 1 : 0)
-      + ([...g.cars, ...g.parked, ...g.statics].some((c) => c !== o && c.kind !== 'puddle' && Math.abs(c.x - x) < c.w / 2 + 0.5 && Math.abs(c.s - b.s) < c.len / 2 + (c.dir < 0 && !c.parked ? 9 : 2)) ? 2 : 0);
-    b.pushX = bad(edgeX(side)) <= bad(edgeX(-side)) ? edgeX(side) : edgeX(-side);
+    // 다른 차가 있거나 곧 지나갈 자리, 반대편 차로는 피하고 가까운 자리를 고른다
+    const near = [...g.cars, ...g.parked, ...g.statics].filter((c) => c !== o && c.kind !== 'puddle' && Math.abs(c.s - b.s) < c.len / 2 + (c.dir < 0 && !c.parked ? 20 : 2));
+    const bad = (x) => (Math.abs(x) >= g.mode.curb - 0.4 ? 9 : 0) + (x < -0.2 && b.x > 0 ? 1 : 0) + (near.some((c) => Math.abs(c.x - x) < c.w / 2 + 0.7) ? 4 : 0) + Math.abs(x - b.x) * 0.3;
+    b.pushX = [0, 0.8, 1.6].flatMap((k) => [edgeX(side) + side * k, edgeX(-side) - side * k]).reduce((p, q) => (bad(q) < bad(p) ? q : p));
     if (o.kind === 'ped') {
       o.down = 3;
       const cut = Math.min(1500, Math.round(g.score / 400) * 100); // 점수가 적을 때는 4분의 1까지만 깎는다
