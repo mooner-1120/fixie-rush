@@ -18,10 +18,10 @@ export const ORDERS = [
   { id: 'noon', name: '점심', item: '을지 냉면 2, 만두 1', note: '출차 트럭이 많습니다', time: 150, busy: 1.12, grip: 1, dusk: 0, grades: { S: [18000, 0.86, 1], A: [13000, 1, 3], B: [8000, 1, 6] },
     town: 0, crossings: [{ s: 330, cars: 0, peds: 5 }, { s: 700, cars: 2.6, peds: 4 }, { s: 1110, cars: 2.2, peds: 6 }, { s: 1520, cars: 1.9, peds: 6 }], crowds: [860], seams: [250, 1230],
     zones: [[1290, 1350]], jay: [500, 780, 1210, 1590], pulls: [420, 580, 930, 1030, 1430, 1680], stops: [], puddles: [] },
-  { id: 'evening', name: '퇴근길', item: '김치찜 3, 공깃밥 4', note: '버스 앞에서 사람이 뛰어나옵니다', time: 155, busy: 0.95, grip: 1, dusk: 0.9, grades: { S: [18000, 0.88, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
+  { id: 'evening', name: '퇴근길', item: '김치찜 3, 공깃밥 4', note: '버스 앞에서 사람이 뛰어나옵니다', time: 168, busy: 0.95, grip: 1, dusk: 0.9, grades: { S: [18000, 0.81, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
     town: 1, crossings: [{ s: 290, cars: 0, peds: 5 }, { s: 620, cars: 2.4, peds: 5 }, { s: 1060, cars: 0, peds: 6 }, { s: 1500, cars: 1.9, peds: 6 }], crowds: [700, 1420], seams: [380, 1160],
     zones: [[840, 890]], jay: [540, 1410], pulls: [1230, 1690], stops: [440, 770, 990, 1340, 1610], puddles: [] },
-  { id: 'rain', name: '빗길', item: '파전 2, 막걸리잔 4', note: '물웅덩이를 밟으면 방향이 안 먹습니다', time: 155, busy: 0.95, grip: 0.72, dusk: 0.3, rain: true, grades: { S: [14000, 0.9, 3], A: [10000, 1, 5], B: [6000, 1, 8] },
+  { id: 'rain', name: '빗길', item: '파전 2, 막걸리잔 4', note: '물웅덩이를 밟으면 방향이 안 먹습니다', time: 168, busy: 0.95, grip: 0.72, dusk: 0.3, rain: true, grades: { S: [14000, 0.83, 3], A: [10000, 1, 5], B: [6000, 1, 8] },
     town: 2, crossings: [{ s: 360, cars: 0, peds: 5 }, { s: 820, cars: 2.4, peds: 4 }, { s: 1120, cars: 0, peds: 6 }, { s: 1560, cars: 2.2, peds: 5 }], crowds: [700, 1460], seams: [230, 960],
     zones: [[480, 540], [1290, 1350]], jay: [750, 1000, 1650], pulls: [620, 1210, 1440], stops: [890], puddles: [260, 400, 590, 750, 830, 960, 1050, 1180, 1250, 1400, 1470, 1580, 1660, 1720] },
 ];
@@ -34,8 +34,8 @@ export function dailyOrder(day) {
   return {
     id: 'daily', name: '오늘의 배달', day, seed: day, town, crossings, zones,
     item: ['떡볶이 2, 튀김 1', '비빔밥 3', '칼국수 2, 겉절이', '제육 4, 계란말이', '설렁탕 2, 깍두기'][Math.floor(r() * 5)],
-    note: '오늘만 나오는 길입니다', time: 155, busy: 0.95 + r() * 0.12, grip: rain ? 0.72 : 1, dusk: rain ? 0.3 : r() < 0.5 ? 0.9 : 0, rain,
-    grades: { S: [18000, 0.88, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
+    note: '오늘만 나오는 길입니다', time: 168, busy: 0.95 + r() * 0.12, grip: rain ? 0.72 : 1, dusk: rain ? 0.3 : r() < 0.5 ? 0.9 : 0, rain,
+    grades: { S: [18000, 0.81, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
     crowds: some([560, 860, 1230, 1440], 0.5), seams: [250, 1180],
     jay: some([470, 780, 1230, 1620], 0.6), pulls: some([420, 580, 930, 1030, 1430, 1680], 0.6), stops: some([440, 770, 990, 1340, 1610], 0.5),
     puddles: rain ? some([260, 400, 590, 750, 960, 1050, 1180, 1400, 1580, 1660], 0.8) : [],
