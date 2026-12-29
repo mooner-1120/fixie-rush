@@ -209,8 +209,25 @@ function recycleTraffic(g) {
   }
 }
 
+// 자유 주행의 다른 자전거들: 나를 천천히 앞질렀다 뒤처졌다 하며 함께 달린다. 갑자기 나타나지 않고 서로 5m는 떨어진다.
+export function mateSpeeds(mates, b, time, dt) {
+  let prev;
+  return mates.map((m, i) => {
+    const want = 8 + i * 11 + 15 * Math.sin(time * 0.05) + 4 * Math.sin(time * 0.11 + i * 2);
+    if (time <= dt) m.s = b.s + want;
+    if (m.s < b.s - 60) m.s = b.s - 45 + i * 6; // 뒤로 멀리 처지면 안 보이는 곳에서 다시 따라온다
+    const gap = m.s - b.s;
+    let v = Math.min(19, Math.max(0, b.v + Math.max(-3, Math.min(3, (want - gap) * 0.25))));
+    if (Math.abs(b.x - m.x) < 0.9 && Math.abs(gap) < 6) v = gap > 0 ? Math.max(v, b.v) : Math.min(v, b.v * 0.98);
+    if (prev && m.s - prev.s < 5) v = Math.max(v, prev.v);
+    m.s += v * dt;
+    prev = { s: m.s, v };
+    return v;
+  });
+}
+
 function cruiseParked(rand, job) {
-  return buildCourse(rand, job).parked.filter((c) => c.pull === undefined).map((c) => ({ ...c, opens: 0 }));
+  return buildCourse(rand, job).parked.filter((c) => c.pull === undefined && c.type !== 'bus').map((c) => ({ ...c, opens: 0 }));
 }
 
 export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), mode = 'delivery', order = 0 } = {}) {
@@ -478,10 +495,10 @@ function hit(g, o, edge) {
     g.steered = false;
     if (g.sameLine > 2 || g.crashes >= 11) dmg = Math.max(dmg, 27);
     b.hp -= dmg;
-    b.stun = STUN;
+    b.stun = b.stunFor = b.skidding ? 0.6 : STUN; // 늦게라도 스키드로 줄이면 금방 일어나 덜 느려진다
     g.crashes++;
     b.ghost = 1.9;
-    b.v = Math.min(b.v * 0.25, 3.5);
+    b.v = b.skidding ? Math.min(b.v * 0.6, 7) : Math.min(b.v * 0.25, 3.5);
     b.vx = 0;
     // 가까운 쪽 빈 공간으로 밀어내 장애물 안에 끼지 않게 한다
     const edgeX = (sd) => o.x + sd * (o.w / 2 + HALF_W + 0.25);

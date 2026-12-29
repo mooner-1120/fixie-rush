@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, dailyOrder, nextGrade, ORDERS, step, gearStats, GEARS, multiplier } from '../src/sim.js';
+import { createGame, dailyOrder, mateSpeeds, nextGrade, ORDERS, step, gearStats, GEARS, multiplier } from '../src/sim.js';
 import { readPad, padNames } from '../src/pad.js';
 import { load, record, orderOpen } from '../src/garage.js';
 import { DRIVERS, human, line, play } from './bot.js';
@@ -220,6 +220,24 @@ test('중앙선을 넘어온 차가 마주 가는 차를 뚫고 지나가지 않
       step(g, drive(g), 1 / 60);
       const near = g.cars.filter((c) => Math.abs(c.s - g.bike.s) < 90);
       for (const a of near) for (const c of near) if (a.dir > c.dir) assert.ok(Math.abs(a.s - c.s) > (a.len + c.len) / 2 - 0.1 || Math.abs(a.x - c.x) > (a.w + c.w) / 2 - 0.12, `${order}번 주문 ${g.elapsed.toFixed(1)}초 ${a.type}, ${c.type}`);
+    }
+  }
+});
+
+test('함께 달리는 자전거는 서로 겹치거나 눈앞에 나타나지 않는다', () => {
+  for (const x of [3.4, 6.6]) {
+    const mates = [0, 1, 2].map(() => ({ x: 6.6 }));
+    const b = { s: 0, x, v: 0 };
+    let time = 0;
+    for (let i = 0; i < 60 * 300; i++) {
+      b.v = i % 3000 < 400 ? 3 : i % 3000 < 700 ? 22 : i % 3000 < 800 ? 0 : 15.5;
+      b.s += b.v * DT;
+      time += DT;
+      const old = mates.map((m) => m.s);
+      mateSpeeds(mates, b, time, DT);
+      if (i) mates.forEach((m, k) => assert.ok(Math.abs(m.s - old[k]) < 1 || m.s < b.s - 20, `${time.toFixed(1)}초에 순간이동`));
+      for (const k of [0, 1]) assert.ok(mates[k + 1].s - mates[k].s > 3.5, `${time.toFixed(1)}초 간격 ${mates[k + 1].s - mates[k].s}`);
+      if (x === 6.6) for (const m of mates) assert.ok(Math.abs(m.s - b.s) > 1.8, `${time.toFixed(1)}초에 나와 겹침`);
     }
   }
 });

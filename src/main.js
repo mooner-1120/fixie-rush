@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.js';
-import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, GOALS, LEN, ORDERS, STUN, GEARS } from './sim.js';
+import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, STUN, GEARS } from './sim.js';
 import { loadModels, loadBike, loadPeople, flatMaterial } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS } from './world.js';
 import { buildMountain, MOUNTAIN_MODELS } from './mountain.js';
@@ -153,24 +153,21 @@ function moveGhost(dt) {
 
 // 자유 주행에서 길가를 함께 달리는 자전거들. 부딪히지 않고 점수와도 상관없다.
 const MATES = [
-  { frame: 'red', wheel: 'deep', rim: 'black', tire: 'black', bar: 'flat', seat: 'black', rider: 'male_c', helmet: 'white', bag: 'black', pace: 9.5 },
-  { frame: 'mint', wheel: 'spoke', rim: 'silver', tire: 'gum', bar: 'horn', seat: 'brown', rider: 'female_e', helmet: 'yellow', bag: 'orange', pace: 11 },
-  { frame: 'pink', wheel: 'tri', rim: 'white', tire: 'black', bar: 'drop', seat: 'white', rider: 'male_a', helmet: 'blue', bag: 'purple', pace: 8 },
+  { frame: 'red', wheel: 'deep', rim: 'black', tire: 'black', bar: 'flat', seat: 'black', rider: 'male_c', helmet: 'white', bag: 'black' },
+  { frame: 'mint', wheel: 'spoke', rim: 'silver', tire: 'gum', bar: 'horn', seat: 'brown', rider: 'female_e', helmet: 'yellow', bag: 'orange' },
+  { frame: 'pink', wheel: 'tri', rim: 'white', tire: 'black', bar: 'drop', seat: 'white', rider: 'male_a', helmet: 'blue', bag: 'purple' },
 ];
 let mates;
 function moveMates(dt) {
   const on = store.mode === 'cruise' && screen !== 'title';
-  if (on && !mates) mates = MATES.map((look) => { const m = { ...makeBike(look, kit, people), pace: look.pace, s: -99, x: 6.6, crank: 0 }; scene.add(m.root); return m; });
-  const b = game.bike;
-  mates?.forEach((m, i) => {
-    m.root.visible = on;
-    if (!on) { m.s = -99; return; }
-    if (m.s < b.s - 25 || m.s > b.s + 160) m.s = b.s + 24 + i * 34;
-    const gap = m.s - b.s;
-    // 같은 줄에 서면 서로 뚫고 지나가지 않게 속도를 맞춘다
-    const pace = m.pace * Math.min(1, b.v / 10); // 내가 서면 같이 서서 기다린다
-    const v = Math.abs(b.x - m.x) > 0.8 || Math.abs(gap) > 5 ? pace : gap > 0 ? Math.max(pace, b.v) : Math.min(pace, b.v);
-    m.s += v * dt;
+  if (on && !mates) mates = MATES.map((look) => { const m = { ...makeBike(look, kit, people), x: 6.6, crank: 0 }; scene.add(m.root); return m; });
+  if (!mates) return;
+  mates.forEach((m) => { m.root.visible = on; });
+  if (!on) { mates.run = null; return; }
+  if (mates.run !== game) { mates.run = game; mates.time = 0; }
+  mates.time += dt;
+  mateSpeeds(mates, game.bike, mates.time, dt).forEach((v, i) => {
+    const m = mates[i];
     m.crank += (v / (0.34 * 2.8)) * dt;
     m.pose({ v, crank: m.crank, steer: 0, lean: 0, stand: i === 1 && Math.sin(clock * 0.4) > 0.6, skid: false, crash: 0, side: 1, rest: v < 0.5 ? 'ready' : null, t: clock }, dt);
     path.place(m.root, m.s, m.x + Math.sin(clock * 0.5 + i * 2) * 0.12);
@@ -487,7 +484,7 @@ const HINTS = [
   { id: 'pedal', key: 'W', text: '페달을 밟아 출발하세요', when: () => true, done: (i) => i.pedal && game.bike.v > 5 },
   { id: 'sprint', key: 'Shift', text: 'W와 함께 눌러 치고 나가세요. 체력을 씁니다', when: (g) => g.bike.s > 25, done: () => game.bike.sprinting && game.bike.v > 16 || game.bike.s > 110 },
   { id: 'steer', key: 'A D', text: '좌우로 파고들며 차를 스치면 콤보가 쌓입니다', when: (g) => g.bike.s > 110, done: () => game.combo > 1 || game.bike.s > 210 },
-  { id: 'skid', key: 'Space', text: '차 앞에서 방향키와 함께 꾹. 미끄러지며 피하면 더 빨라지고 체력이 찹니다', when: (g) => g.bike.s > 210, done: () => game.slides > 0 || game.bike.s > 340 },
+  { id: 'skid', key: 'Space', text: '차 앞에서 방향키와 함께 꾹. 미끄러지며 피하면 더 빨라지고 체력이 찹니다', when: (g) => g.bike.s > 210 && g.bike.s < 340, done: () => game.slides > 0 },
   { id: 'resist', key: 'S', text: '다리로 버티면 체력이 차고 콤보가 오래갑니다', when: (g) => g.bike.s > 390, done: (i) => i.resist || game.bike.s > 500 },
 ];
 const FREE_HINTS = {
@@ -531,7 +528,7 @@ function hud(input, dt) {
 
   const hints = FREE_HINTS[store.mode] || HINTS;
   for (const h of hints) if (h.when(game) && h.done(input)) seenHints.add(h.id);
-  const hint = (game.free || store.wins < 2) && game.state === 'run' ? hints.find((h) => !seenHints.has(h.id) && h.when(game)) : null;
+  const hint = game.state === 'run' ? hints.find((h) => (game.free || store.wins < (h.id === 'skid' ? 6 : 2)) && !seenHints.has(h.id) && h.when(game)) : null; // 스키드는 해낼 때까지 알려 준다
   if (hint) {
     if ($('hint').dataset.id !== hint.id) {
       $('hint').dataset.id = hint.id;
@@ -642,7 +639,7 @@ function tick(dt) {
   vis.lean += (Math.atan((b.vx * (b.skidding ? 0.5 : 1.3)) / 9.8) * (b.v > 1 ? 1 : 0) - vis.lean) * k;
   const drift = b.skidding ? Math.max(-0.75, Math.min(0.75, (b.vx || (b.skidSide ||= 1.2)) * 0.13)) : 0;
   vis.yaw += ((b.v > 1 ? Math.atan2(b.vx, Math.max(4, b.v)) : 0) + drift - vis.yaw) * k;
-  bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / STUN : 0, side: b.fallSide,
+  bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / b.stunFor : 0, side: b.fallSide,
     rest: game.state === 'won' && b.v < 0.5 ? 'win' : game.state === 'lost' && b.v < 0.5 && !b.stun ? 'fail' : game.state === 'ready' ? 'ready' : null, t: clock }, dt);
   path.place(bike.root, b.s, b.x, 0, -vis.yaw);
   bike.fade(game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 24) > -0.2 ? 1 : 0.35);
