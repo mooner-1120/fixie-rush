@@ -100,9 +100,9 @@ function makeWheel(kind, skin, tireColor) {
       g.add(s);
     }
   } else {
-    const d = new THREE.Mesh(dish([[0.02, 0.034], [0.1, 0.03], [0.115, 0.02], [0.2, 0.021], [0.215, 0.012], [R - 0.03, 0.008]]), skin);
+    const d = new THREE.Mesh(dish([[0.02, 0.06], [0.11, 0.045], [0.125, 0.03], [0.21, 0.027], [0.225, 0.012], [R - 0.03, 0.006]]), skin);
     g.add(d);
-    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.044), lam('#ffffff'));
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.062), lam('#ffffff'));
     mark.position.y = 0.17;
     g.add(mark);
   }
@@ -316,14 +316,14 @@ export function makeBike(look, kit, people) {
     crank.rotation.x = -p.crank;
     steer.rotation.y = -p.steer * 0.22;
 
-    const sway = Math.sin(p.crank) * 0.16 * state.stand;
+    const sway = Math.sin(p.crank) * 0.26 * state.stand;
     lean.rotation.z = -p.lean + sway - (p.side || 1) * fall * 1.42 * (p.flat ?? 1) - state.rest * 0.13;
     lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75;
     lean.position.y = Math.sin(buck * Math.PI) * 0.22 + fall * 0.1;
 
-    pt.hip.set(-sway * 0.9, SEAT.y - state.rest * 0.05 + state.stand * 0.17 + state.skid * 0.11 + fall * 0.3, SEAT.z - state.rest * 0.05 - state.stand * 0.2 - state.skid * 0.32 - fall * 0.26 + state.resist * 0.05);
+    pt.hip.set(-sway * 0.9, SEAT.y - state.rest * 0.05 + state.stand * 0.25 + state.skid * 0.11 + fall * 0.3, SEAT.z - state.rest * 0.05 - state.stand * 0.2 - state.skid * 0.32 - fall * 0.26 + state.resist * 0.05);
     const tuck = Math.min(1, p.v / 18) * (1 - state.stand) * 0.09;
-    pt.sh.set(-sway * 0.5, 1.43 - tuck * (1 - state.resist) + state.resist * (0.14 + Math.sin(p.crank * 2) * 0.02) + state.stand * 0.06 + fall * 0.16 + won * 0.1 - slump * 0.16, -0.1 - tuck + state.resist * 0.2 - state.stand * 0.08 - state.skid * 0.06 - fall * 0.22 + won * 0.16 - slump * 0.08);
+    pt.sh.set(-sway * 0.5, 1.43 - tuck * (1 - state.resist) + state.resist * (0.14 + Math.sin(p.crank * 2) * 0.02) + state.stand * 0.15 + fall * 0.16 + won * 0.1 - slump * 0.16, -0.1 - tuck + state.resist * 0.2 - state.stand * 0.08 - state.skid * 0.06 - fall * 0.22 + won * 0.16 - slump * 0.08);
     hips.position.copy(pt.hip);
     torso.position.copy(pt.hip);
     torso.quaternion.setFromUnitVectors(UP, dir.subVectors(pt.sh, pt.hip).normalize());

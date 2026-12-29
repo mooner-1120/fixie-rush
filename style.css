@@ -54,7 +54,7 @@ body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[d
 #slipRows { margin-top: 6px; }
 #gearNote { font-size: 13px; margin-top: 5px; color: #54678c; min-height: 20px; }
 .go { display: flex; justify-content: center; align-items: center; gap: 12px; width: 100%; margin-top: 14px; padding: 11px; font: 26px/1.1 "Do Hyeon"; background: var(--ginkgo); color: var(--ink); border-radius: 5px; }
-#garage .go { position: sticky; bottom: -8px; box-shadow: 0 14px 0 14px var(--paper); clip-path: inset(-26px -6px -14px); }
+#garage .go { margin-top: 30px; position: sticky; bottom: -8px; box-shadow: 0 14px 0 14px var(--paper); clip-path: inset(-26px -6px -14px); }
 #garage .go::before { content: ""; position: absolute; left: -6px; right: -6px; top: -26px; height: 26px; background: linear-gradient(transparent, var(--paper)); pointer-events: none; }
 .go:hover { background: #ffd457; }
 .keys { position: absolute; right: 32px; bottom: 28px; list-style: none; padding: 12px 18px; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: flex-end; max-width: 720px; background: var(--ink); color: #fff; border-radius: 6px; }

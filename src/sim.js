@@ -516,6 +516,7 @@ function hit(g, o, edge) {
     b.pushX = spot.x;
     b.fallSide = spot.fall;
     b.pushS = o.crossing || o.kind === 'ped' ? Math.min(b.s, o.s - o.len / 2 - 1.3) : null; // 옆으로 움직이는 것 앞에서는 그 길 밖으로 물러난다
+    if (bad(spot) >= 4) b.fallSide = -Math.sign(near.reduce((p, c) => (Math.abs(c.x - spot.x) < Math.abs(p.x - spot.x) ? c : p), o).x - spot.x) || spot.fall; // 가장 가까운 차 반대쪽으로 기운다
     b.fallBy = bad(spot) < 4 && !((o.x - spot.x) * spot.fall > 0 && o.dir) ? 1 : 0.4; // 누울 자리가 없으면 비틀거리기만 한다
     if (o.kind === 'ped') {
       o.down = 3;

@@ -57,7 +57,8 @@ export function makeFx(scene, camera) {
 
   const N = 90;
   const lp = new Float32Array(N * 12);
-  const seeds = Array.from({ length: N }, () => [Math.random() * Math.PI * 2, 3.6 + Math.random() * 2.6, Math.random()]);
+  // 속도선은 하늘에 긁힌 자국처럼 보이지 않게 좌우와 아래쪽에만 둔다
+  const seeds = Array.from({ length: N }, () => [Math.PI * (0.98 + Math.random() * 1.04), 3.6 + Math.random() * 2.6, Math.random()]);
   const lGeo = new THREE.BufferGeometry();
   lGeo.setAttribute('position', new THREE.BufferAttribute(lp, 3));
   lGeo.setIndex(Array.from({ length: N }, (_, i) => [0, 1, 2, 3, 2, 1].map((k) => i * 4 + k)).flat());
