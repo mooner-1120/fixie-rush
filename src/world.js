@@ -1,0 +1,420 @@
+// 도로 경로와 도심 풍경
+import * as THREE from '../vendor/three.js';
+import { Builder, flatMaterial, mat, canvasTexture } from './geo.js';
+import { LEN, CURB, CROSSINGS, ZONES, rng } from './sim.js';
+
+const STEP = 2;
+const BACK = 120;
+const AHEAD = 420;
+const BENDS = [
+  { s: 170, len: 90, ang: 0.32 }, { s: 420, len: 110, ang: -0.5 }, { s: 580, len: 70, ang: 0.22 },
+  { s: 900, len: 130, ang: 0.55 }, { s: 1170, len: 80, ang: -0.3 }, { s: 1370, len: 110, ang: -0.42 }, { s: 1610, len: 100, ang: 0.4 },
+];
+const HILLS = [{ s: 370, len: 130, h: 7 }, { s: 740, len: 90, h: 4 }, { s: 900, len: 170, h: -15 }, { s: 1190, len: 90, h: 5 }, { s: 1560, len: 130, h: -6 }];
+
+export function makePath() {
+  const total = Math.ceil((BACK + LEN + AHEAD) / STEP);
+  const pts = [];
+  let x = 0;
+  let z = 0;
+  let h = 0;
+  for (let i = 0; i <= total; i++) {
+    const s = i * STEP - BACK;
+    let curv = 0;
+    for (const b of BENDS) if (s > b.s && s < b.s + b.len) curv += (b.ang / b.len) * (1 - Math.cos((2 * Math.PI * (s - b.s)) / b.len));
+    let y = 0;
+    let slope = 0;
+    for (const k of HILLS) {
+      const t = Math.min(1, Math.max(0, (s - k.s) / k.len));
+      y += k.h * t * t * (3 - 2 * t);
+      slope += (k.h * 6 * t * (1 - t)) / k.len;
+    }
+    pts.push({ x, y, z, h, curv, slope });
+    h += curv * STEP;
+    x += Math.sin(h) * STEP;
+    z -= Math.cos(h) * STEP;
+  }
+  const sample = (s) => {
+    const f = Math.min(total - 1.001, Math.max(0, (s + BACK) / STEP));
+    const i = Math.floor(f);
+    const t = f - i;
+    const a = pts[i];
+    const b = pts[i + 1];
+    const l = (k) => a[k] + (b[k] - a[k]) * t;
+    return { x: l('x'), y: l('y'), z: l('z'), h: l('h'), curv: l('curv'), slope: l('slope') };
+  };
+  // (s, x, y) 도로 좌표를 월드 좌표로
+  const point = (s, off = 0, up = 0) => {
+    const p = sample(s);
+    return [p.x + Math.cos(p.h) * off, p.y + up, p.z + Math.sin(p.h) * off];
+  };
+  const place = (obj, s, off = 0, up = 0, yaw = 0) => {
+    const p = sample(s);
+    obj.position.set(p.x + Math.cos(p.h) * off, p.y + up, p.z + Math.sin(p.h) * off);
+    obj.rotation.set(Math.atan(p.slope), -p.h + yaw, 0, 'YXZ');
+  };
+  const matrix = (s, off, up = 0, yaw = 0, sx = 1, sy = sx, sz = sx) => {
+    const [a, b, d] = point(s, off, up);
+    return mat(a, b, d, -sample(s).h + yaw, sx, sy, sz);
+  };
+  return { sample, point, place, matrix };
+}
+
+const SHOPS = ['황금 국밥', '우리 약국', '번개 분식', '은행나무 서점', '새벽 김밥', '한입 만두', '별빛 노래방', '달빛 PC방', '오복 부동산', '튼튼 정형외과', '하얀 세탁소', '골목 칼국수', '정든 미용실', '큰손 철물점', '늘봄 꽃집', '왕십리 곱창', '참숯 갈비', '첫눈 카페', '모퉁이 빵집', '스마일 치과', '바로 인쇄', '단골 치킨', '온누리 안경', '푸른 태권도', '을지 냉면', '만물 자전거', '행복 편의점', '두바퀴 공방', '소문난 족발', '명품 수선', '한마음 학원', '오후 네시 커피'];
+const BLADES = ['노래방', '약국', 'PC방', '치킨', '냉면', '부동산', '당구장', '치과', '세탁', '서점', '한의원', '커피', '갈비', '미용실', '만두', '학원'];
+const SIGN_COLORS = [['#d7263d', '#fff'], ['#ffd23f', '#1b1b3a'], ['#0b5fb0', '#fff'], ['#fff', '#c1121f'], ['#00694e', '#fff'], ['#fff', '#10316b'], ['#1b1b3a', '#ffd23f'], ['#f46036', '#fff']];
+
+function signAtlas() {
+  return canvasTexture(2048, 2048, (x) => {
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    SHOPS.forEach((name, i) => {
+      const [bg, fg] = SIGN_COLORS[(i * 3 + (i >> 3)) % 8];
+      const px = (i % 4) * 512;
+      const py = Math.floor(i / 4) * 128;
+      x.fillStyle = bg;
+      x.fillRect(px, py, 512, 128);
+      x.fillStyle = fg;
+      x.font = `88px "Do Hyeon"`;
+      x.fillText(name, px + 256, py + 70, 470);
+    });
+    BLADES.forEach((name, i) => {
+      const [bg, fg] = SIGN_COLORS[(i * 5 + 1) % 8];
+      const px = i * 128;
+      x.fillStyle = bg;
+      x.fillRect(px, 1024, 128, 512);
+      x.fillStyle = fg;
+      const size = Math.min(108, 440 / name.length);
+      x.font = `${size}px "Do Hyeon"`;
+      [...name].forEach((ch, k) => x.fillText(ch, px + 64, 1024 + 256 + (k - (name.length - 1) / 2) * size * 1.12));
+    });
+  });
+}
+const shopUV = (i) => { const u = (i % 4) / 4; const r = Math.floor(i / 4); return [u + 0.002, 1 - (r + 1) / 16 + 0.002, u + 0.248, 1 - r / 16 - 0.002]; };
+const bladeUV = (i) => [i / 16 + 0.001, 0.252, (i + 1) / 16 - 0.001, 0.498];
+
+function roadTexture() {
+  const t = canvasTexture(1024, 1024, (x, w, h) => {
+    const r = rng(5);
+    x.fillStyle = '#6b6f7b';
+    x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9000; i++) {
+      const k = 92 + r() * 34;
+      x.fillStyle = `rgba(${k},${k + 3},${k + 12},.5)`;
+      x.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 3);
+    }
+    const m = (v) => ((v + CURB) / (CURB * 2)) * w;
+    const line = (at, width, color, y = 0, len = h) => { x.fillStyle = color; x.fillRect(m(at) - m(width / 2) + m(0), y, m(width) - m(0), len); };
+    x.fillStyle = 'rgba(38,40,52,.09)'; // 바퀴가 지나간 자국
+    for (const c of [-5.1, -1.7, 1.7, 5.1]) for (const o of [-0.75, 0.75]) x.fillRect(m(c + o - 0.25), 0, m(0.5) - m(0), h);
+    line(-0.14, 0.13, '#ffc21a');
+    line(0.14, 0.13, '#ffc21a');
+    for (const c of [-3.4, 3.4]) line(c, 0.15, '#eef1f6', 0, h * 0.42);
+    for (const c of [-6.85, 6.85]) line(c, 0.12, '#eef1f6');
+    for (const c of [-9.05, 9.05]) line(c, 0.16, '#d9a52b');
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 16;
+  return t;
+}
+
+function ribbon(path, s0, s1, x0, x1, y0, y1, step, vScale) {
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  const n = Math.ceil((s1 - s0) / step);
+  for (let i = 0; i <= n; i++) {
+    const s = s0 + ((s1 - s0) * i) / n;
+    pos.push(...path.point(s, x0, y0), ...path.point(s, x1, y1));
+    uv.push(0, s / vScale, 1, s / vScale);
+    if (i < n) { const k = i * 2; idx.push(k, k + 1, k + 3, k, k + 3, k + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+const WALLS = ['#ffffff', '#ffe9cf', '#f6d2b8', '#d8e4ee', '#e8c9a8', '#f3efe6', '#c9d6cf', '#e9b9a0'];
+
+// 회색 톤 벽만 골라 건물마다 다른 색을 입힌다
+function tintWalls(g, hex) {
+  const out = g.clone();
+  const a = out.attributes.color;
+  const t = new THREE.Color(hex);
+  const c = new THREE.Color();
+  const hsl = {};
+  for (let i = 0; i < a.count; i++) {
+    c.fromBufferAttribute(a, i).getHSL(hsl);
+    if (hsl.l > 0.45) a.setXYZ(i, c.r * t.r, c.g * t.g, c.b * t.b);
+  }
+  return out;
+}
+
+const LOW = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'].map((k) => `city/building-${k}`);
+const HIGH = ['building-m', 'building-n', 'building-skyscraper-a', 'building-skyscraper-b', 'building-skyscraper-c', 'building-skyscraper-d', 'building-skyscraper-e'].map((k) => `city/${k}`);
+const TREES = ['oak', 'default', 'detailed', 'fat'].map((k) => `nature/tree-${k}-fall`);
+export const WORLD_MODELS = [...LOW, ...HIGH, ...TREES, 'city/detail-parasol-a', 'city/detail-awning-wide', 'roads/light-curved', 'roads/electricity-pole-single', 'roads/dumpster'];
+
+const MOUNTAIN = [[-1.0, 0.055], [-0.8, 0.1], [-0.62, 0.075], [-0.45, 0.15], [-0.3, 0.12], [-0.16, 0.19], [-0.05, 0.225], [0.07, 0.17], [0.2, 0.12], [0.36, 0.16], [0.5, 0.1], [0.7, 0.13], [0.86, 0.07], [1.0, 0.05]];
+
+function buildSky(scene, sun) {
+  const sky = new THREE.Group();
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(480, 32, 16),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { sun: { value: sun } },
+      vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+      fragmentShader: `varying vec3 d; uniform vec3 sun;
+        void main(){
+          vec3 n = normalize(d); float h = max(n.y, 0.);
+          vec3 c = mix(vec3(1., .80, .60), vec3(.55, .78, .93), smoothstep(0., .22, h));
+          c = mix(c, vec3(.20, .47, .80), smoothstep(.18, .85, h));
+          float g = max(dot(n, sun), 0.);
+          c += vec3(1., .72, .38) * (pow(g, 9.) * .28 + pow(g, 350.) * 1.4);
+          float w = sin(n.x * 7. + n.z * 3.) * .5 + sin(n.x * 17. - n.z * 11.) * .25 + sin(n.y * 38. + n.x * 5.) * .55;
+          c = mix(c, vec3(1., .95, .88), smoothstep(.55, 1.15, w) * smoothstep(.06, .2, h) * (1. - smoothstep(.42, .7, h)) * .55);
+          gl_FragColor = vec4(c, 1.);
+        }`,
+    }),
+  );
+  sky.add(dome);
+  // 남산 실루엣과 타워
+  const b = new Builder();
+  const R = 440;
+  const at = (a, y) => [Math.sin(a) * R, y, -Math.cos(a) * R];
+  for (const [layer, color, rise] of [[0, '#b9b3c4', 1.25], [1, '#8f9bb8', 0.85]]) for (let i = 0; i < MOUNTAIN.length - 1; i++) {
+    const [a0, h0] = MOUNTAIN[layer ? MOUNTAIN.length - 1 - i : i];
+    const [a1, h1] = MOUNTAIN[layer ? MOUNTAIN.length - 2 - i : i + 1];
+    b.quad(at(a0 * 1.7, -60), at(a1 * 1.7, -60), at(a1 * 1.7, h1 * R * rise), at(a0 * 1.7, h0 * R * rise), color);
+  }
+  const top = 0.225 * R * 1.25;
+  const ta = -0.05 * 1.7;
+  const tm = mat(...at(ta, top - 6), -ta);
+  b.at(tm).box(0, 0, 0, 5, 40, 4, '#9a93aa', 0.6, 0.6).box(0, 38, 0, 15, 9, 10, '#8d86a0', 0.8, 0.8).box(0, 47, 0, 2, 34, 2, '#b86f63', 0.4, 0.4);
+  const far = new THREE.Mesh(b.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
+  sky.add(far);
+  sky.traverse((o) => { o.frustumCulled = false; o.renderOrder = -1; });
+  scene.add(sky);
+  return sky;
+}
+
+export function buildWorld(scene, models, path) {
+  const rand = rng(21);
+  const pick = (a) => a[Math.floor(rand() * a.length)];
+  const sun = new THREE.Vector3(0.62, 0.52, -0.42).normalize();
+  const sky = buildSky(scene, sun);
+  scene.fog = new THREE.Fog('#f0cdb0', 90, 360);
+
+  const road = new THREE.Mesh(ribbon(path, -BACK, LEN + AHEAD - 6, -CURB, CURB, 0, 0, 3, 12), new THREE.MeshLambertMaterial({ map: roadTexture() }));
+  road.receiveShadow = true;
+  scene.add(road);
+
+  const signTex = signAtlas();
+  const signMat = new THREE.MeshLambertMaterial({ map: signTex, vertexColors: true, emissive: '#ffffff', emissiveMap: signTex, emissiveIntensity: 0.22 });
+
+  // 건물, 벽 색 조합을 미리 만들어 둔다
+  const walls = {};
+  const tinted = (name) => { const k = Math.floor(rand() * WALLS.length); return (walls[name + k] ||= tintWalls(models[name], WALLS[k])); };
+  const leaf = ['#f7b719', '#f2a516', '#ffc933', '#e8871e'].map((hex) => TREES.map((t) => {
+    const g = models[t].clone();
+    const a = g.attributes.color;
+    const c = new THREE.Color();
+    const to = new THREE.Color(hex);
+    for (let i = 0; i < a.count; i++) { c.fromBufferAttribute(a, i); if (c.b < 0.2) a.setXYZ(i, to.r, to.g, to.b); }
+    return g;
+  }));
+
+  const chunks = new Map();
+  const chunk = (s) => {
+    const k = Math.floor((s + BACK) / 90);
+    if (!chunks.has(k)) chunks.set(k, { b: new Builder(), signs: new Builder() });
+    return chunks.get(k);
+  };
+  const S1 = LEN + AHEAD - 40;
+  const crossAt = (s, m) => CROSSINGS.some((c) => Math.abs(c.s - s) < m);
+
+  // 보도와 연석
+  for (let s = -BACK; s < S1; s += 6) {
+    if (crossAt(s + 3, 9)) continue;
+    const { b } = chunk(s);
+    b.at(new THREE.Matrix4());
+    const e = s + 6;
+    for (const d of [1, -1]) {
+      const strip = (x0, x1, y0, y1, color) => {
+        const q = [path.point(s, x0 * d, y0), path.point(s, x1 * d, y1), path.point(e, x1 * d, y1), path.point(e, x0 * d, y0)];
+        if (d < 0) q.reverse();
+        b.quad(...q, color);
+      };
+      strip(CURB, CURB, 0, 0.16, '#c9ccd2');
+      strip(CURB, CURB + 0.3, 0.16, 0.16, '#dfe1e4');
+      strip(CURB + 0.3, 14.4, 0.16, 0.16, Math.round(s / 6) % 2 ? '#b9a79a' : '#c2b1a3');
+      strip(12, 12.35, 0.175, 0.175, '#e9b92c'); // 점자 블록
+      strip(14.4, 70, 0.1, 0.1, '#a39c98');
+    }
+  }
+
+  // 교차로
+  for (const c of CROSSINGS) {
+    const { b } = chunk(c.s);
+    b.at(new THREE.Matrix4());
+    const flat = (s0, s1, x0, x1, y, color) => b.quad(path.point(s0, x0, y), path.point(s0, x1, y), path.point(s1, x1, y), path.point(s1, x0, y), color);
+    flat(c.s - 9, c.s + 9, -100, 100, 0.025, '#6b6f7b');
+    for (const d of [-1, 1]) {
+      flat(c.s + d * 9 - 2, c.s + d * 9 + 2, -CURB, CURB, 0.03, '#6b6f7b');
+      for (let x = -8.6; x < 8.6; x += 1.15) flat(c.s + d * 9 - 1.7, c.s + d * 9 + 1.7, x, x + 0.6, 0.045, '#f2f4f7');
+      flat(c.s + d * 12.2 - 0.2, c.s + d * 12.2 + 0.2, d > 0 ? -6.8 : 0.2, d > 0 ? -0.2 : 6.8, 0.045, '#f2f4f7');
+      for (let x = 14; x < 100; x += 7) flat(c.s - 0.1, c.s + 0.1, d * x - 1.8, d * x + 1.8, 0.045, '#ffc21a');
+    }
+    // 교차로 안쪽 길가 건물
+    for (const side of [-1, 1]) for (const d of [-1, 1]) for (let x = 27; x < 85; x += 15) {
+      const g = tinted(pick(LOW));
+      b.at(path.matrix(c.s + d * 18, side * x, 0, d > 0 ? 0 : Math.PI, 10)).add(g);
+    }
+    b.at(new THREE.Matrix4());
+  }
+
+  // 건물과 간판
+  for (const side of [1, -1]) {
+    let s = -90;
+    while (s < S1 - 20) {
+      const tall = rand() < 0.16;
+      const name = pick(tall ? HIGH : LOW);
+      const scale = tall ? 10.5 : 9.6;
+      const bb = models[name].boundingBox;
+      const w = (bb.max.x - bb.min.x) * scale;
+      const depth = (bb.max.z - bb.min.z) * scale;
+      const h = (bb.max.y - bb.min.y) * scale;
+      const mid = s + w / 2;
+      const c = CROSSINGS.find((k) => mid + w / 2 > k.s - 11.5 && mid - w / 2 < k.s + 11.5);
+      if (c) { s = c.s + 11.6; continue; }
+      const { b, signs } = chunk(mid);
+      const face = 14.4;
+      const yaw = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      const m = path.matrix(mid, side * (face + depth / 2), 0.1, yaw);
+      const cx = (bb.max.x + bb.min.x) / 2;
+      const cz = (bb.max.z + bb.min.z) / 2;
+      b.at(m.clone().multiply(mat(-cx * scale, 0, -cz * scale, 0, scale))).add(tinted(name));
+      // 뒤쪽 스카이라인
+      if (rand() < 0.5) b.at(path.matrix(mid, side * (face + depth + 16 + rand() * 14), 0, yaw, 10 + rand() * 2)).add(tinted(pick(HIGH)));
+
+      signs.at(m);
+      b.at(m);
+      const zf = depth / 2 + 0.12;
+      const board = (x, y, bw, bh, uv, thick = 0.22) => {
+        b.box(x, y - 0.06, zf - thick / 2 + 0.03, bw + 0.14, bh + 0.12, thick, '#3b3f4b');
+        signs.quad([x - bw / 2, y, zf + 0.06], [x + bw / 2, y, zf + 0.06], [x + bw / 2, y + bh, zf + 0.06], [x - bw / 2, y + bh, zf + 0.06], '#ffffff', uv);
+      };
+      const bw = Math.min(w * 0.82, 7.4);
+      board(0, 3.05, bw, bw / 4.6, shopUV(Math.floor(rand() * SHOPS.length)));
+      if (h > 9 && rand() < 0.6) board((rand() - 0.5) * (w - 5.4), 6.9, 4.8, 1.15, shopUV(Math.floor(rand() * SHOPS.length)));
+      // 다가오는 쪽에서 보이는 돌출 간판
+      const blades = h > 10 ? 1 + Math.floor(rand() * 2.4) : 1;
+      for (let i = 0; i < blades; i++) {
+        const bx = (i % 2 ? 1 : -1) * (w / 2 - 0.5);
+        const y = 4.6 + i * 3.2 + rand() * 0.6;
+        const uv = bladeUV(Math.floor(rand() * BLADES.length));
+        const z0 = zf + 0.25;
+        b.box(bx, y - 0.08, z0 + 0.45, 0.2, 3.36, 1.06, '#3b3f4b');
+        for (const f of [-1, 1]) {
+          const X = bx + f * 0.115;
+          const za = z0 - 0.02 + (f > 0 ? 0.94 : 0);
+          const zb = z0 - 0.02 + (f > 0 ? 0 : 0.94);
+          signs.quad([X, y, za], [X, y, zb], [X, y + 3.2, zb], [X, y + 3.2, za], '#ffffff', uv);
+        }
+      }
+      if (rand() < 0.25) b.at(path.matrix(mid + rand() * 3, side * 13.2, 0.16, 0, 5)).add(models['city/detail-parasol-a']);
+      if (rand() < 0.2) b.at(path.matrix(mid + 3, side * 13.6, 0.16, yaw, 9)).add(models['roads/dumpster']);
+      s += w + 0.5 + rand() * 1.5;
+    }
+  }
+
+  // 은행나무, 가로등, 전봇대와 전선
+  const dirt = '#8a6f5c';
+  for (const side of [1, -1]) {
+    let i = 0;
+    for (let s = -84; s < S1; s += 12.5, i++) {
+      if (crossAt(s, 13)) continue;
+      const { b } = chunk(s);
+      const t = Math.floor(rand() * 4);
+      const g = leaf[Math.floor(rand() * 4)][t];
+      const sc = 5.2 + rand() * 1.8;
+      b.at(path.matrix(s, side * 10.6, 0.1)).box(0, 0.05, 0, 1.3, 0.05, 1.3, dirt);
+      b.at(path.matrix(s, side * 10.6, 0.1, rand() * 6, sc * 0.9, sc, sc * 0.9)).add(g);
+      if (i % 3 === 1) b.at(path.matrix(s + 6, side * 9.75, 0.16, side > 0 ? -Math.PI / 2 : Math.PI / 2, 12)).add(models['roads/light-curved']);
+    }
+    let prev = null;
+    for (let s = -70; s < S1; s += 34) {
+      const at = crossAt(s, 14) ? s + 17 : s;
+      const { b } = chunk(at);
+      b.at(path.matrix(at, side * 13.7, 0.1)).box(0, 0, 0, 0.32, 9.4, 0.32, '#9d9a97', 0.7, 0.7).box(0, 8.4, 0, 2, 0.14, 0.14, '#6b6764').box(0, 7.6, 0, 1.5, 0.14, 0.14, '#6b6764').box(0.35, 6.4, 0, 0.5, 0.9, 0.5, '#7f858c');
+      const ends = [[-0.9, 8.6], [0, 8.6], [0.9, 8.6], [-0.6, 7.75], [0.6, 7.75]].map(([o, y]) => path.point(at, side * 13.7 + o, y));
+      if (prev) {
+        b.at(new THREE.Matrix4());
+        ends.forEach((e, k) => {
+          const a = prev[k];
+          const mid = [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2 - 0.7 - k * 0.12, (a[2] + e[2]) / 2];
+          for (const [p, q] of [[a, mid], [mid, e]]) {
+            const w = 0.045;
+            b.quad([p[0], p[1] - w, p[2]], [q[0], q[1] - w, q[2]], [q[0], q[1] + w, q[2]], [p[0], p[1] + w, p[2]], '#2b2d38');
+            b.quad([q[0], q[1] - w, q[2]], [p[0], p[1] - w, p[2]], [p[0], p[1] + w, p[2]], [q[0], q[1] + w, q[2]], '#2b2d38');
+          }
+        });
+      }
+      prev = ends;
+    }
+  }
+
+  // 공사 구간 바닥
+  for (const z of ZONES) {
+    const { b } = chunk(z.s0);
+    b.at(new THREE.Matrix4());
+    for (let s = z.s0 + 3; s < z.s1 - 1; s += 6) b.quad(path.point(s, 4.1, 0.03), path.point(s, 8.9, 0.03), path.point(Math.min(z.s1 - 1, s + 6), 8.9, 0.03), path.point(Math.min(z.s1 - 1, s + 6), 4.1, 0.03), '#8d6a4b');
+  }
+
+  // 배달지 아치
+  const fin = chunk(LEN).b;
+  for (const d of [-1, 1]) fin.at(path.matrix(LEN, d * 9.7)).box(0, 0, 0, 0.7, 7.6, 0.7, '#0b5fb0');
+  for (let i = 0; i < 24; i++) for (let k = 0; k < 3; k++) {
+    const x = -CURB + (i * CURB * 2) / 24;
+    fin.at(new THREE.Matrix4()).quad(path.point(LEN + k, x, 0.05), path.point(LEN + k, x + (CURB * 2) / 24, 0.05), path.point(LEN + k + 1, x + (CURB * 2) / 24, 0.05), path.point(LEN + k + 1, x, 0.05), (i + k) % 2 ? '#f4f6fa' : '#23263a');
+  }
+  const banner = new THREE.Mesh(new THREE.BoxGeometry(20, 2.3, 0.4), [0, 0, 0, 0, 1, 0].map((f) => (f
+    ? new THREE.MeshBasicMaterial({ map: canvasTexture(1024, 118, (x, w, h) => { x.fillStyle = '#0b5fb0'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 5; x.strokeRect(8, 8, w - 16, h - 16); x.fillStyle = '#fff'; x.font = '84px "Do Hyeon"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('여기가 배달지입니다', w / 2, h / 2 + 6); }) })
+    : new THREE.MeshLambertMaterial({ color: '#0b5fb0' }))));
+  banner.geometry.groups.forEach((g) => { g.materialIndex = g.materialIndex === 4 ? 4 : 0; });
+  path.place(banner, LEN, 0, 6.6);
+  scene.add(banner);
+
+  for (const { b, signs } of chunks.values()) {
+    const mesh = new THREE.Mesh(b.build(), flatMaterial);
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh, new THREE.Mesh(signs.build(), signMat));
+  }
+
+  // 신호등
+  const lampGeo = new THREE.CircleGeometry(0.2, 16);
+  const lights = CROSSINGS.map((c) => {
+    const g = new THREE.Group();
+    const b = new Builder();
+    b.box(9.9, 0, 0, 0.26, 6.6, 0.26, '#6f747e').box(6, 6.2, 0, 8, 0.18, 0.18, '#6f747e').box(3.4, 5.85, 0, 2.5, 0.75, 0.35, '#23263a').box(-9.9, 0, 0, 0.26, 4, 0.26, '#6f747e');
+    const m = new THREE.Mesh(b.build(), flatMaterial);
+    m.castShadow = true;
+    g.add(m);
+    const lamps = ['#ff3b30', '#ffc21a', '#35d07f'].map((color, i) => {
+      const l = new THREE.Mesh(lampGeo, new THREE.MeshBasicMaterial({ color }));
+      l.position.set(2.6 + i * 0.8, 6.22, 0.19);
+      l.userData.on = new THREE.Color(color);
+      g.add(l);
+      return l;
+    });
+    path.place(g, c.s - 8);
+    scene.add(g);
+    return (state) => lamps.forEach((l, i) => l.material.color.copy(l.userData.on).multiplyScalar(['red', 'yellow', 'green'][i] === state ? 1 : 0.13));
+  });
+
+  return { sky, sun, lights };
+}
