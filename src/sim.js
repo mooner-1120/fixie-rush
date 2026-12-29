@@ -168,6 +168,8 @@ function addCombo(g) {
 function breakCombo(g) {
   if (g.combo > 1) emit(g, 'comboLost', { combo: g.combo });
   g.combo = 0;
+  g.stale = 0;
+  g.nearX = 99;
   g.comboT = 0;
 }
 
@@ -188,8 +190,8 @@ function stepTraffic(g, dt) {
       let lead = 0;
       const block = (g2, v = 0) => { if (g2 < gap) { gap = g2; lead = v; } };
       if (i > 0) block(list[i - 1].dir * list[i - 1].s - list[i - 1].len / 2 - front, list[i - 1].v);
-      // 차선을 바꾸는 중인 차는 원래 차로 뒤차에게도 앞차다
-      for (const m of merging) {
+      // 차선을 바꾸는 동안에는 두 차로의 앞차를 모두 본다
+      for (const m of c.blink ? g.cars : merging) {
         const d = m.dir * m.s - m.len / 2 - front;
         if (m !== c && m.dir === c.dir && Math.abs(m.x - c.x) < 2.2 && d > -m.len / 2 && d < 60) block(d, m.v);
       }

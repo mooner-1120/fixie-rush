@@ -83,7 +83,7 @@ const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 export const sfx = {
   near(combo, tight, side) {
     burst(0.28, { freq: 900, to: 300, q: 1.2, vol: tight ? 0.5 : 0.3, pan: side * 0.7 });
-    const n = 523 * 2 ** (SCALE[Math.min(SCALE.length - 1, combo - 1)] / 12);
+    const n = 523 * 2 ** (SCALE[Math.max(0, Math.min(SCALE.length - 1, combo - 1))] / 12);
     tone(n, 0.22, { type: 'triangle', vol: 0.16 });
     if (tight) tone(n * 1.5, 0.28, { type: 'triangle', vol: 0.12, at: 0.06 });
   },
