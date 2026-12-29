@@ -155,16 +155,28 @@ export function makeActors(scene, models, people) {
   for (let i = 0; i < 6; i++) barrier.box(-2 + i * 0.8, 1.05, 0, 0.4, 0.5, 0.1, '#e8571e');
   for (const x of [-2, 2]) barrier.at(mat(x, 0.75, 0, 0, 5)).add(models['roads/construction-light']);
   const barrierGeo = barrier.build();
-  // 하늘이 비친 물웅덩이. 가장자리가 울퉁불퉁한 납작한 판이다.
-  const wob = (n) => { const t = (n / 36) * Math.PI * 2; return 1 + 0.12 * Math.sin(2 * t) + 0.09 * Math.sin(3 * t + 1); };
-  const puddleGeo = new THREE.CircleGeometry(1, 36);
-  for (let i = 1, p = puddleGeo.attributes.position; i < p.count; i++) { const k = wob(i - 1); p.setXY(i, p.getX(i) * 1.4 * k, p.getY(i) * 2.7 * k); }
-  puddleGeo.rotateX(-Math.PI / 2).translate(0, 0.06, 0);
-  const rim = new THREE.RingGeometry(0.93, 1.04, 36);
-  const ripple = new THREE.RingGeometry(0.3, 0.36, 36).translate(0.18, 0.1, 0);
-  for (const g of [rim, ripple]) { for (let i = 0, p = g.attributes.position; i < p.count; i++) p.setXY(i, p.getX(i) * wob(i % 37), p.getY(i) * wob(i % 37)); g.scale(1.4, 2.7, 1); g.rotateX(-Math.PI / 2).translate(0, 0.066, 0); }
-  const rimMat = new THREE.MeshBasicMaterial({ color: '#bcd6f2', transparent: true, opacity: 0.45, depthWrite: false });
-  const puddleMat = new THREE.MeshBasicMaterial({ color: '#6f97cc', transparent: true, opacity: 0.55, depthWrite: false });
+  // 하늘이 비친 물웅덩이. 가장자리는 젖은 길로 번지고, 비스듬한 밝은 띠로 하늘을 비춘다.
+  const SKY = new THREE.Color('#b4c9e6');
+  const pool = (x, z, rx, rz, turn) => {
+    const g = new THREE.RingGeometry(0, 1, 48, 24);
+    const p = g.attributes.position;
+    const c = [];
+    const water = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const [px, py] = [p.getX(i), p.getY(i)];
+      const r = Math.hypot(px, py);
+      const t = Math.atan2(py, px);
+      const k = 1 + 0.13 * Math.sin(2 * t + turn) + 0.1 * Math.sin(3 * t + 1 + turn) + 0.04 * Math.sin(7 * t);
+      water.set('#3a4d69').lerp(SKY, Math.abs(px * 0.7 + py - 0.25) < 0.13 || Math.abs(px * 0.7 + py + 0.12) < 0.05 ? 0.85 : 0.38);
+      if (r > 0.88) water.set('#20242e');
+      c.push(water.r, water.g, water.b, r > 0.98 ? 0 : 0.92);
+      p.setXYZ(i, x + px * rx * k, 0.06, z - py * rz * k);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 4));
+    return g;
+  };
+  const puddleGeos = [pool(0, 0, 1.5, 2.8, 0), pool(-1.35, 2.3, 0.45, 0.8, 2), pool(1.2, -2.6, 0.4, 0.6, 4)];
+  const puddleMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const digger = fitCar(repaint(models['cars/tractor-shovel'], '#f7b719'), 3, 5.6);
 
   let bikeS = 0;
@@ -176,7 +188,7 @@ export function makeActors(scene, models, people) {
     if (o.kind === 'ped') return makePed(crowd[o.tint]);
     if (o.kind === 'cone') return single(cone);
     if (o.kind === 'barrier') return single(barrierGeo);
-    if (o.kind === 'puddle') { const p = single(puddleGeo, puddleMat); p.obj.castShadow = false; p.obj.renderOrder = 1; p.obj.add(new THREE.Mesh(rim, rimMat), new THREE.Mesh(ripple, rimMat)); return p; }
+    if (o.kind === 'puddle') { const p = single(puddleGeos[0], puddleMat); p.obj.castShadow = false; p.obj.renderOrder = 1; p.obj.add(...puddleGeos.slice(1).map((g) => new THREE.Mesh(g, puddleMat))); return p; }
     return single(digger);
   };
   const keyOf = (o) => (o.kind === 'car' ? `${o.type}${o.tint}` : o.kind === 'ped' ? `ped${o.tint}` : o.kind);
