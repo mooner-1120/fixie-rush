@@ -63,7 +63,18 @@ export function makeFx(scene, camera) {
   lines.frustumCulled = false;
   camera.add(lines);
 
+  // 빗줄기: 카메라 앞 상자 안에서 떨어지고 되돌아온다
+  const DROPS = 420;
+  const rp = new Float32Array(DROPS * 6);
+  const drops = Array.from({ length: DROPS }, () => [(Math.random() - 0.5) * 22, Math.random() * 12, -Math.random() * 24]);
+  const rGeo = new THREE.BufferGeometry();
+  rGeo.setAttribute('position', new THREE.BufferAttribute(rp, 3));
+  const rain = new THREE.LineSegments(rGeo, new THREE.LineBasicMaterial({ color: '#dfe8f5', transparent: true, opacity: 0.42, depthWrite: false, fog: false }));
+  rain.frustumCulled = false;
+  camera.add(rain);
+
   return {
+    rain(on) { rain.visible = on; },
     spawn,
     // 뒷바퀴 접지점 두 점(왼쪽, 오른쪽)을 이어 붙인다. null이면 끊는다.
     mark(l, r) {
@@ -85,6 +96,16 @@ export function makeFx(scene, camera) {
         if (q.life <= 0) pos[i * 3 + 1] = -999;
       });
       for (const k of ['position', 'tint', 'size']) geo.attributes[k].needsUpdate = true;
+      if (rain.visible) {
+        drops.forEach((d, i) => {
+          d[1] = (d[1] - dt * 19 + 12) % 12;
+          d[2] = d[2] + dt * speed;
+          if (d[2] > 0) d[2] -= 24;
+          const k = speed * 0.022;
+          rp.set([d[0], d[1] - 6, d[2], d[0], d[1] - 5.55, d[2] - k], i * 6);
+        });
+        rGeo.attributes.position.needsUpdate = true;
+      }
       const amt = Math.max(0, (speed - 13) / 9);
       lMat.opacity = Math.min(0.4, amt * (sprinting ? 0.55 : 0.26));
       lines.visible = amt > 0;

@@ -37,6 +37,7 @@ export function initAudio() {
   loop('wind', 'bandpass', 500, 0.6);
   loop('chain', 'bandpass', 3200, 6);
   loop('skid', 'bandpass', 1500, 3.5);
+  loop('rain', 'highpass', 2600, 0.4);
   loop('traffic', 'lowpass', 160, 0.7);
 }
 
@@ -114,7 +115,7 @@ let nextT = 0;
 let stepN = 0;
 const shift = [0, -4, -2, -5];
 
-export function updateAudio({ v = 0, skidding = false, playing = false, combo = 0, sprinting = false, urgent = false, resisting = false, calm = false }) {
+export function updateAudio({ v = 0, skidding = false, playing = false, combo = 0, sprinting = false, urgent = false, resisting = false, rain = false, calm = false }) {
   if (!ctx || ctx.state !== 'running') return;
   const t = ctx.currentTime;
   const set = (p, val) => p.setTargetAtTime(val, t, 0.06);
@@ -125,6 +126,7 @@ export function updateAudio({ v = 0, skidding = false, playing = false, combo = 
   set(loops.chain.src.playbackRate, 0.6 + k);
   set(loops.skid.g.gain, skidding ? 0.12 + k * 0.4 : resisting ? 0.07 + Math.sin(t * 30) * 0.05 : 0);
   set(loops.skid.f.frequency, skidding ? 900 + k * 1300 : 420);
+  set(loops.rain.g.gain, rain ? 0.09 : 0);
   set(loops.traffic.g.gain, playing ? 0.22 : 0.08);
   set(musicBus.gain, playing ? 0.55 : 0);
   if (!playing) { nextT = 0; stepN = 0; return; }

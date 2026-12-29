@@ -186,6 +186,28 @@ export function fitCar(g, w, len) {
   return out;
 }
 
+// 멀리 있는 차에 쓰는 간단한 모양: 정점을 격자에 모아 겹친 면을 없앤다
+export function simplify(g, cell = 0.3) {
+  const p = g.attributes.position;
+  const k = g.attributes.color;
+  const b = new Builder();
+  const snap = (i) => [p.getX(i), p.getY(i), p.getZ(i)].map((a) => Math.round(a / cell) * cell);
+  const ids = g.index ? g.index.array : Array.from({ length: p.count }, (_, i) => i);
+  const seen = new Set();
+  for (let i = 0; i < ids.length; i += 3) {
+    const q = [0, 1, 2].map((j) => snap(ids[i + j]));
+    const s = q.map(String);
+    const key = s.join();
+    if (s[0] === s[1] || s[1] === s[2] || s[0] === s[2] || seen.has(key)) continue;
+    seen.add(key);
+    const t = new THREE.BufferGeometry();
+    t.setAttribute('position', new THREE.Float32BufferAttribute(q.flat(), 3));
+    t.computeVertexNormals();
+    b.add(t, c.fromBufferAttribute(k, ids[i]).clone());
+  }
+  return b.build();
+}
+
 export function canvasTexture(w, h, draw) {
   if (typeof document === 'undefined') return null; // node 테스트
   const cv = document.createElement('canvas');

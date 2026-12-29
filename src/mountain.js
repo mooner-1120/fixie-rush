@@ -8,7 +8,7 @@ const STEP = 2;
 const CHUNK = 60;
 const VIEW = 8;          // 앞쪽으로 유지하는 구간 수
 const EDGE = MODES.downhill.curb;
-const NATURE = ['tree-pine-tall-a', 'tree-pine-tall-c', 'tree-pine-default-a', 'tree-pine-round-c', 'tree-oak-fall', 'tree-default-fall', 'tree-fat-fall', 'rock-large-a', 'rock-tall-a', 'rock-tall-c'].map((k) => `nature/${k}`);
+const NATURE = ['tree-pine-tall-a', 'tree-pine-tall-c', 'tree-pine-default-a', 'tree-pine-round-c', 'tree-oak-fall', 'tree-fat-fall', 'rock-large-a', 'rock-large-c', 'rock-large-e', 'rock-tall-a'].map((k) => `nature/${k}`);
 export const MOUNTAIN_MODELS = NATURE;
 
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -98,8 +98,8 @@ export function buildMountain(scene, models, seed) {
     return out;
   };
   const pines = NATURE.slice(0, 4).flatMap((n) => ['#2f6b4a', '#3c7a4c', '#28594a'].map((k) => recolor(models[n], k, (c) => c.g > c.r)));
-  const maples = NATURE.slice(4, 7).flatMap((n) => ['#ff6a2a', '#f03a24', '#ffb01f', '#ff8f1c'].map((k) => recolor(models[n], k, (c) => c.b < 0.2)));
-  const rocks = NATURE.slice(7).map((n) => recolor(models[n], '#a79c94', () => true));
+  const maples = NATURE.slice(4, 6).flatMap((n) => ['#ff6a2a', '#f03a24', '#ffb01f', '#ff8f1c'].map((k) => recolor(models[n], k, (c) => c.b < 0.2)));
+  const rocks = NATURE.slice(6).map((n) => recolor(models[n], '#a79c94', () => true));
 
   // 어느 쪽이 산비탈이고 어느 쪽이 골짜기인지: +1이면 오른쪽이 산
   const hillSide = (s) => Math.max(-1, Math.min(1, Math.sin(s * 0.0062 + 0.6) * 1.9));

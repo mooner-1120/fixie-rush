@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.js';
-import { createGame, step, multiplier, gearStats, LEN, TIME_LIMIT, STUN, CROSSINGS, GEARS } from './sim.js';
+import { createGame, step, multiplier, gearStats, LEN, ORDERS, STUN, CROSSINGS, GEARS } from './sim.js';
 import { loadModels } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS } from './world.js';
 import { buildMountain, MOUNTAIN_MODELS } from './mountain.js';
@@ -7,7 +7,7 @@ import { makeActors, ACTOR_MODELS } from './actors.js';
 import { makeBike } from './bike.js';
 import { makeFx } from './fx.js';
 import { initAudio, setMuted, updateAudio, sfx } from './audio.js';
-import { load, save, record, ITEMS, rule, unlocked } from './garage.js';
+import { load, save, record, ITEMS, rule, unlocked, orderOpen } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
 const DT = 1 / 60;
@@ -98,7 +98,7 @@ function newGame(keepRoad) {
   const seed = seedOverride ?? (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : Math.floor(Math.random() * 1e9));
   useStage(seed);
   endT = freeze = noticeT = 0;
-  game = createGame({ mode: store.mode, seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample });
+  game = createGame({ mode: store.mode, order: store.order, seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample });
   document.body.dataset.free = game.free ? store.mode : '';
   camX = game.bike.x;
   vis = { lean: 0, yaw: 0, steer: 0 };
@@ -120,8 +120,6 @@ function renderGarage() {
     return label;
   }));
   showCourse();
-  $('slipLimit').textContent = `1.8km, ${fmt(TIME_LIMIT).replace('.0', '')} 안에`;
-  $('slipBest').textContent = store.best ? `${fmt(store.best)}, ${store.bestScore.toLocaleString()}점` : '아직 없음';
   for (const fs of document.querySelectorAll('fieldset[data-kind]')) {
     const { kind } = fs.dataset;
     const box = fs.querySelector('.opts');
@@ -145,7 +143,20 @@ function showCourse() {
   $('slipNo').textContent = text ? '' : `${store.wins + 1}번째 배달`;
   $('sprintKey').textContent = text ? '댄싱' : '댄싱, 체력 소모';
   gearNote();
-  $('slipRows').hidden = !!text;
+  $('orders').replaceChildren(...ORDERS.map((o, i) => {
+    const ok = orderOpen(store, i);
+    const label = document.createElement('label');
+    const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'order', checked: store.order === i, disabled: !ok });
+    input.onchange = () => { store.order = i; save(store); initAudio(); sfx.click(); newGame(); showCourse(); $('orders').children[i].firstChild.focus(); };
+    label.append(input, Object.assign(document.createElement('span'), { textContent: ok ? o.name : `${o.name}, ${ORDERS[i - 1].name} 완료` }));
+    return label;
+  }));
+  const job = ORDERS[store.order];
+  const rec = store.orders[job.id];
+  $('slipItem').textContent = job.item;
+  $('slipLimit').textContent = `1.8km, ${fmt(job.time).replace('.0', '')} 안에`;
+  $('slipBest').textContent = rec ? `${fmt(rec.time)}, ${rec.score.toLocaleString()}점` : '아직 없음';
+  $('orderBox').hidden = $('slipRows').hidden = !!text;
   $('slipText').hidden = !text;
   $('slipText').textContent = text || '';
 }
@@ -192,7 +203,7 @@ function finishScreen() {
     d.append(Object.assign(document.createElement('dt'), { textContent: a }), Object.assign(document.createElement('dd'), { textContent: b }));
     return d;
   }));
-  $('resUnlock').textContent = rec.unlocks.length ? `차고에 새로 들어왔습니다: ${rec.unlocks.map((u) => u.name).join(', ')}` : '';
+  $('resUnlock').textContent = [rec.order && `${rec.order.name} 주문이 열렸습니다.`, rec.unlocks.length && `차고에 새로 들어왔습니다: ${rec.unlocks.map((u) => u.name).join(', ')}`].filter(Boolean).join(' ');
   $('stamp').textContent = won ? game.grade : '';
   show('result');
   if (won) setTimeout(() => screen === 'result' && sfx.stamp(), 900);
@@ -421,15 +432,21 @@ function tick(dt) {
     fx.spawn(p, [(Math.random() - 0.5) * 2, -0.9, (Math.random() - 0.5) * 2], Math.random() < 0.5 ? '#ffc21a' : '#f39a1c', { life: 5, size: -0.2, alpha: 1 });
   }
 
-  world.update(b.s, path.loop);
-  actors.update(game, path, clock, dt, screen === 'result' || screen === 'title' ? 11 : 0);
+  const dusk = duskNow();
+  const wet = !!game.job.rain && !game.free;
+  world.update(b.s, path.loop, dusk);
+  fx.rain(wet);
+  if (wet && b.v > 5 && Math.random() < dt * 30) fx.spawn(path.point(b.s - 0.5, b.x, 0.08), [(Math.random() - 0.5) * 1.2, 1.6, (Math.random() - 0.5) * 1.2], '#dfe8f5', { life: 0.35, size: 0.12, g: 6, alpha: 0.5 });
+  actors.update(game, path, clock, dt, screen === 'result' || screen === 'title' ? 11 : 0, wet ? 1 : dusk);
   world.lights.forEach((set, i) => set(game.lights[i].state));
   placeCamera(dt);
   fx.update(dt, screen === 'play' ? b.v : 0, b.sprinting);
-  updateAudio({ v: b.v, skidding: b.skidding && screen === 'play', playing: screen === 'play', combo: game.combo, sprinting: b.sprinting, resisting: input.resist && b.v > 3, urgent: !game.free && game.time < 20, calm: game.free });
+  updateAudio({ v: b.v, skidding: b.skidding && screen === 'play', playing: screen === 'play', combo: game.combo, sprinting: b.sprinting, resisting: input.resist && b.v > 3, urgent: !game.free && game.time < 20, calm: game.free, rain: wet });
 }
 
-const DUSK = Object.fromEntries(Object.entries({ far0: '#ffffff', far1: '#8d6a94', fog: '#c98a86', sun0: '#ffe2b8', sun1: '#ff9a62', hemi0: '#dcebfa', hemi1: '#a99ad6' }).map(([k, v]) => [k, new THREE.Color(v)]));
+// 끝없는 코스는 달릴수록 해가 기울고, 배달은 주문마다 시간이 정해져 있다
+const duskNow = () => (game.free ? (1 - Math.cos(game.bike.s / 1000)) / 2 : game.job.dusk);
+const DUSK = Object.fromEntries(Object.entries({ wet: '#8b93a3', far0: '#ffffff', far1: '#8d6a94', fog: '#c98a86', sun0: '#ffe2b8', sun1: '#ff9a62', hemi0: '#dcebfa', hemi1: '#a99ad6' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const look = new THREE.Vector3();
 function placeCamera(dt) {
   const b = game.bike;
@@ -470,13 +487,15 @@ function placeCamera(dt) {
   if (Math.abs(camera.fov - camFov) > 0.01) { camera.fov = camFov; camera.updateProjectionMatrix(); }
   world.sky.position.copy(camera.position);
   // 끝없는 코스는 달리는 동안 해가 졌다가 다시 뜬다
-  const dusk = game.free ? (1 - Math.cos(b.s / 1000)) / 2 : 0;
+  const dusk = duskNow();
+  const wet = !!game.job.rain && !game.free;
+  world.sky.userData.rain.value = wet ? 1 : 0;
   world.sky.userData.dusk.value = dusk;
   world.sky.userData.far.material.color.copy(DUSK.far0).lerp(DUSK.far1, dusk);
   world.day ||= world.fog.color.clone();
-  world.fog.color.copy(world.day).lerp(DUSK.fog, dusk);
+  world.fog.color.copy(world.day).lerp(wet ? DUSK.wet : DUSK.fog, wet ? 0.85 : dusk);
   sunLight.color.copy(DUSK.sun0).lerp(DUSK.sun1, dusk);
-  sunLight.intensity = 2.7 - dusk * 0.7;
+  sunLight.intensity = wet ? 0.7 : 2.7 - dusk * 0.7;
   hemi.color.copy(DUSK.hemi0).lerp(DUSK.hemi1, dusk);
   hemi.intensity = 2.1 - dusk * 0.5;
   const c = path.point(b.s + 26, 0, 0);

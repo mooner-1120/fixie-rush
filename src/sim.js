@@ -12,6 +12,12 @@ export const MODES = {
   cruise: { free: true, lanes: LANES, curb: CURB, same: 13, oncoming: 10, reach: 330 },
   downhill: { free: true, lanes: [1.85], curb: 4.3, same: 1, oncoming: 3, reach: 480, skid: 0.62, vmax: 1.12, pull: 1, rush: 0.034 },
 };
+// 배달 주문. 앞 주문을 끝내면 다음 주문이 열린다. busy는 차 간격, grip은 접지력 배율이다.
+export const ORDERS = [
+  { id: 'noon', name: '점심', item: '을지 냉면 2, 만두 1', time: TIME_LIMIT, busy: 1, grip: 1, dusk: 0 },
+  { id: 'evening', name: '퇴근길', item: '김치찜 3, 공깃밥 4', time: 150, busy: 0.84, grip: 1, dusk: 0.9 },
+  { id: 'rain', name: '빗길', item: '파전 2, 막걸리잔 4', time: 155, busy: 0.95, grip: 0.72, dusk: 0.3, rain: true },
+];
 export const SPRINT_FLOOR = 8;
 
 export const GEARS = [
@@ -86,7 +92,7 @@ export function stepBike(b, input, dt, st, env = {}) {
   // 스키드 중에는 옆으로 더 크게 흐르고, 고속에서는 조향이 둔해진다.
   // 멈춰 서도 1.4m/s로는 옆걸음칠 수 있어야 정체 뒤에 갇히지 않는다.
   const latMax = b.skidding ? Math.min(9, b.v * 0.95) : clamp(b.v * 0.6, 1.4, 5.6);
-  const resp = b.skidding ? 34 : 28 - 13 * clamp(b.v / 20, 0, 1);
+  const resp = (b.skidding ? 34 : 28 - 13 * clamp(b.v / 20, 0, 1)) * (st.grip || 1); // 젖은 길에서는 방향이 늦게 바뀐다
   b.vx = approach(b.vx, steer * latMax, resp * dt);
   b.x += (b.vx - (env.curv || 0) * b.v * b.v * (0.35 + (env.rush || 0) * Math.max(0, b.v - 15))) * dt;
 
@@ -122,7 +128,7 @@ function buildCourse(rand) {
   return { parked, statics };
 }
 
-function buildTraffic(rand) {
+function buildTraffic(rand, busy) {
   const cars = [];
   const pick = () => {
     const r = rand();
@@ -140,8 +146,8 @@ function buildTraffic(rand) {
     return CARS[type].len;
   };
   for (const lane of [0, 1]) {
-    for (let s = 60 + lane * 30; s < LEN + 300; s += (s < 260 ? 44 : 27) + rand() * 28) s += add(lane, 1, s, (7.2 + rand() * 2.4 + (lane ? 0 : 0.8)) * (s < 140 ? 0.6 : 1)); // 첫 차는 느려서 금방 따라잡는다
-    for (let s = 90 + lane * 30; s < LEN + 1600; s += (s < 420 ? 56 : 30) + rand() * 42) s += add(lane, -1, s, 9 + rand() * 2.5);
+    for (let s = 60 + lane * 30; s < LEN + 300; s += ((s < 260 ? 44 : 27) + rand() * 28) * busy) s += add(lane, 1, s, (7.2 + rand() * 2.4 + (lane ? 0 : 0.8)) * (s < 140 ? 0.6 : 1)); // 첫 차는 느려서 금방 따라잡는다
+    for (let s = 90 + lane * 30; s < LEN + 1600; s += ((s < 420 ? 56 : 30) + rand() * 42) * busy) s += add(lane, -1, s, 9 + rand() * 2.5);
   }
   return cars;
 }
@@ -168,21 +174,23 @@ function cruiseParked(rand) {
   return buildCourse(rand).parked.filter((c) => c.pull === undefined).map((c) => ({ ...c, opens: 0 }));
 }
 
-export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), mode = 'delivery' } = {}) {
+export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), mode = 'delivery', order = 0 } = {}) {
+  const job = mode === 'delivery' ? ORDERS[order] : ORDERS[0];
   const rand = rng(seed);
   const rules = MODES[mode];
   const course = rules.free ? { parked: mode === 'cruise' ? cruiseParked(rand) : [], statics: [] } : buildCourse(rand);
   const { parked, statics } = course;
   const stats = gearStats(gear);
-  stats.skid *= rules.skid || 1;
+  stats.grip = job.grip;
+  stats.skid *= (rules.skid || 1) * job.grip;
   stats.vmax *= rules.vmax || 1;
   return {
-    rand, env, stats, mode: rules, free: !!rules.free,
+    rand, env, stats, mode: rules, job, free: !!rules.free,
     bike: { s: 0, x: mode === 'downhill' ? 1.85 : 3.4, v: 0, vx: 0, hp: 100, crank: 0, stun: 0, ghost: 0, boost: 0, skidTime: 0, skidding: false, sprinting: false, acc: 0 },
-    cars: rules.free ? [] : buildTraffic(rand), parked, statics, peds: [], cross: [],
+    cars: rules.free ? [] : buildTraffic(rand, job.busy), parked, statics, peds: [], cross: [],
     lights: CROSSINGS.map((c) => ({ ...c, state: 'green', t: 0, next: [0, 1] })),
     jay: rules.free ? [] : [...JAYWALK],
-    time: TIME_LIMIT, elapsed: 0, state: 'ready', reason: '',
+    time: job.time, elapsed: 0, state: 'ready', reason: '',
     score: 0, stale: 0, nearX: 99, combo: 0, comboT: 0, maxCombo: 0, near: 0, hits: 0, skidBest: 0, topSpeed: 0,
     events: [],
   };

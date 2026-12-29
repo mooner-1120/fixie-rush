@@ -1,6 +1,6 @@
 // 도로 경로와 도심 풍경
 import * as THREE from '../vendor/three.js';
-import { Builder, flatMaterial, mat, canvasTexture } from './geo.js';
+import { shadowBlob, Builder, flatMaterial, mat, canvasTexture } from './geo.js';
 import { LEN, CURB, CROSSINGS, ZONES, rng } from './sim.js';
 
 const STEP = 2;
@@ -188,12 +188,16 @@ function tintWalls(g, hex) {
     c.fromBufferAttribute(a, i).getHSL(hsl);
     if (hsl.l > 0.45) a.setXYZ(i, c.r * t.r, c.g * t.g, c.b * t.b);
   }
+  // 길에서 절대 보이지 않는 뒷면을 덜어 낸다
+  const nor = out.attributes.normal;
+  const idx = [...out.index.array];
+  out.setIndex(idx.filter((_, i) => nor.getZ(idx[i - (i % 3)]) > -0.5));
   return out;
 }
 
 const LOW = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'].map((k) => `city/building-${k}`);
 const HIGH = ['building-m', 'building-n', 'building-skyscraper-a', 'building-skyscraper-b', 'building-skyscraper-c', 'building-skyscraper-d', 'building-skyscraper-e'].map((k) => `city/${k}`);
-const TREES = ['oak', 'default', 'fat'].map((k) => `nature/tree-${k}-fall`);
+const TREES = ['oak', 'fat'].map((k) => `nature/tree-${k}-fall`);
 export const WORLD_MODELS = [...LOW, ...HIGH, ...TREES, 'city/detail-parasol-a', 'city/detail-awning-wide', 'roads/light-curved', 'roads/electricity-pole-single', 'roads/dumpster'];
 
 const MOUNTAIN = [[-1.0, 0.05], [-0.8, 0.1], [-0.62, 0.075], [-0.45, 0.15], [-0.3, 0.12], [-0.16, 0.19], [-0.05, 0.225], [0.07, 0.17], [0.2, 0.12], [0.36, 0.16], [0.5, 0.1], [0.7, 0.13], [0.86, 0.07], [1.0, 0.05]];
@@ -204,16 +208,17 @@ export function buildSky(scene, sun, city = true) {
     new THREE.SphereGeometry(480, 32, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { sun: { value: sun }, dusk: { value: 0 } },
+      uniforms: { sun: { value: sun }, dusk: { value: 0 }, rain: { value: 0 } },
       vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-      fragmentShader: `varying vec3 d; uniform vec3 sun; uniform float dusk;
+      fragmentShader: `varying vec3 d; uniform vec3 sun; uniform float dusk; uniform float rain;
         void main(){
           vec3 n = normalize(d); float h = max(n.y, 0.);
           vec3 c = mix(vec3(1., .80, .60), vec3(.55, .78, .93), smoothstep(0., .22, h));
           c = mix(c, vec3(.20, .47, .80), smoothstep(.18, .85, h));
           vec3 d1 = mix(vec3(1., .56, .36), vec3(.62, .42, .62), smoothstep(0., .25, h));
           c = mix(c, mix(d1, vec3(.16, .19, .42), smoothstep(.15, .8, h)), dusk);
-          float g = max(dot(n, sun), 0.);
+          c = mix(c, mix(vec3(.50, .54, .62), vec3(.30, .34, .44), smoothstep(0., .5, h)) * (1. - dusk * .5), rain);
+          float g = max(dot(n, sun), 0.) * (1. - rain);
           c += vec3(1., .72, .38) * (pow(g, 9.) * .28 + pow(g, 350.) * 1.4);
           float w = sin(n.x * 7. + n.z * 3.) * .5 + sin(n.x * 17. - n.z * 11.) * .25 + sin(n.y * 38. + n.x * 5.) * .55;
           c = mix(c, vec3(1., .95, .88), smoothstep(.55, 1.15, w) * smoothstep(.06, .2, h) * (1. - smoothstep(.42, .7, h)) * .55);
@@ -242,7 +247,7 @@ export function buildSky(scene, sun, city = true) {
   }
   const far = new THREE.Mesh(b.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
   sky.add(far);
-  sky.userData = { dusk: dome.material.uniforms.dusk, far };
+  sky.userData = { dusk: dome.material.uniforms.dusk, rain: dome.material.uniforms.rain, far };
   sky.traverse((o) => { o.frustumCulled = false; o.renderOrder = -1; });
   scene.add(sky);
   return sky;
@@ -270,6 +275,7 @@ export function buildWorld(scene, models, path) {
   }
 
   const signTex = signAtlas();
+  // 해가 지면 간판과 가게가 켜진다
   const signMat = new THREE.MeshLambertMaterial({ map: signTex, vertexColors: true, emissive: '#ffffff', emissiveMap: signTex, emissiveIntensity: 0.22 });
 
   // 건물, 벽 색 조합을 미리 만들어 둔다
@@ -400,7 +406,7 @@ export function buildWorld(scene, models, path) {
     for (let s = -84; s < S1; s += 12.5, i++) {
       if (crossAt(s, 13)) continue;
       const { b } = chunk(s);
-      const t = Math.floor(rand() * 3);
+      const t = Math.floor(rand() * 2);
       const g = leaf[Math.floor(rand() * 4)][t];
       const sc = 4.6 + rand() * 1.6;
       b.at(path.matrix(s, side * 11, 0.1)).box(0, 0.05, 0, 1.3, 0.05, 1.3, dirt);
@@ -483,13 +489,27 @@ export function buildWorld(scene, models, path) {
     return (state) => lamps.forEach((l, i) => l.material.color.copy(l.userData.on).multiplyScalar(['red', 'yellow', 'green'][i] === state ? 1 : 0.13));
   });
 
+  // 가로등 불빛이 도로에 떨어진 자리
+  const glowB = new Builder();
+  for (let s = 12.5 - 84 + 6 + 75; s < LEN; s += 37.5) for (const d of [-1, 1]) if (!crossAt(s, 13)) {
+    const q = [path.point(s - 6, d * 6.5 - 5, 0.052), path.point(s - 6, d * 6.5 + 5, 0.052), path.point(s + 6, d * 6.5 + 5, 0.052), path.point(s + 6, d * 6.5 - 5, 0.052)];
+    glowB.at(new THREE.Matrix4()).quad(...q, '#ffb45e');
+  }
+  const glowMat = new THREE.MeshBasicMaterial({ color: '#ffb45e', alphaMap: shadowBlob.alphaMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const glow = new THREE.Mesh(glowB.build(), glowMat);
+  tile.add(glow);
+
   // 지오메트리를 공유하는 복사본 둘을 자전거 위치에 맞춰 옮겨 놓는다
   const next = tile.clone();
   scene.add(next);
   const put = (t, k) => { const p = path.lap(k); t.position.set(p.x, p.y, p.z); t.rotation.y = -p.h; };
-  function update(s, loop) {
+  function update(s, loop, dusk = 0) {
+    signMat.emissiveIntensity = 0.22 + dusk * 0.95;
+    glow.visible = dusk > 0.35;
+    glowMat.opacity = Math.max(0, dusk - 0.35) * 0.9;
     rest.visible = !loop;
     next.visible = loop;
+    next.children.at(-1).visible = glow.visible;
     const k = loop ? Math.max(0, Math.floor(s / LEN)) : 0;
     const back = loop && k > 0 && s - k * LEN < 100; // 막 넘어온 직후에는 지나온 구간을 남겨 둔다
     put(tile, k);

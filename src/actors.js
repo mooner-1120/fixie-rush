@@ -1,6 +1,6 @@
 // 시뮬레이션 물체(차, 보행자, 공사 장비)를 화면에 그린다. 보이는 것만 풀에서 꺼내 쓴다.
 import * as THREE from '../vendor/three.js';
-import { Builder, flatMaterial, mat, repaint, fitCar, canvasTexture, shadowBlob } from './geo.js';
+import { Builder, flatMaterial, mat, repaint, fitCar, simplify, canvasTexture, shadowBlob } from './geo.js';
 import { CARS } from './sim.js';
 
 const VARIANTS = {
@@ -60,7 +60,9 @@ function surface(geo, w, y, dir) {
   return z;
 }
 
+const lods = new Map();
 function makeCar(geo, type, color) {
+  if (!lods.has(geo)) lods.set(geo, simplify(geo));
   const g = new THREE.Group();
   const { w, len } = CARS[type];
   const body = new THREE.Mesh(geo, flatMaterial);
@@ -92,7 +94,7 @@ function makeCar(geo, type, color) {
   const hole = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.05, 0.95), basic('#14151d'));
   hole.position.set(-w / 2 - 0.005, 0.85, -0.5);
   g.add(hole);
-  return { obj: g, tail, beam, blinks, door, hole, alert };
+  return { obj: g, body, near: geo, far: lods.get(geo), tail, beam, blinks, door, hole, alert };
 }
 
 const COATS = ['#e4572e', '#2e86ab', '#f2c14e', '#6b4c9a', '#3f8f5f', '#f4f5f7'];
@@ -138,6 +140,7 @@ export function makeActors(scene, models) {
   const digger = fitCar(repaint(models['cars/tractor-shovel'], '#f7b719'), 3, 5.6);
 
   let bikeS = 0;
+  let dark = false; // 해가 지면 차들이 전조등을 켠다
   const pools = {};
   const shown = new Map();
   const make = (o, key) => {
@@ -167,8 +170,11 @@ export function makeActors(scene, models) {
       path.place(e.obj, o.s, o.x, 0, yaw);
       if (o.dir < 0 && !o.crossing) e.obj.rotation.x *= -1;
       const on = Math.sin(time * 14) > 0;
-      e.tail.visible = !!(o.braking || o.alert);
-      e.beam.visible = o.pull > 0 || (o.flash > 0 && Math.sin(time * 26) > -0.2);
+      const dist = Math.abs(o.s - bikeS);
+      e.body.geometry = dist > 48 ? e.far : e.near;
+      e.body.castShadow = dist < 48;
+      e.tail.visible = !!(o.braking || o.alert) || (dark && !o.parked);
+      e.beam.visible = (dark && !o.parked) || o.pull > 0 || (o.flash > 0 && Math.sin(time * 26) > -0.2);
       e.alert(!!o.alert || (o.pull > 0 && o.s > bikeS) || o.flash > 1, time, o.s - bikeS);
       e.blinks.forEach((l, i) => { l.visible = on && ((o.blink || 0) * o.dir === (i ? 1 : -1) || !!o.opened || (o.pull > 0 && !i)); });
       e.door.visible = e.hole.visible = !!o.opened;
@@ -188,11 +194,12 @@ export function makeActors(scene, models) {
 
   return {
     // clear: 결과 화면처럼 카메라가 옆에 올 때 자전거 주변을 비운다
-    update(g, road, time, dt, clear = 0) {
+    update(g, road, time, dt, clear = 0, dusk = 0) {
+      dark = dusk > 0.45;
       path = road;
       bikeS = g.bike.s;
       const s0 = g.bike.s - 22;
-      const s1 = g.bike.s + 230;
+      const s1 = g.bike.s + 210;
       // 카메라를 덮는 차는 그리지 않는다
       const inCamera = (o) => o.kind === 'car' && Math.abs(o.s - g.bike.s + 4) < o.len / 2 + 1.2 && Math.abs(o.x - g.bike.x) < o.w / 2 + 0.45;
       for (const list of [g.cars, g.parked, g.statics, g.peds, g.cross]) for (const o of list) if (o.s > s0 && o.s < s1 && Math.abs(o.s - g.bike.s) >= clear && !inCamera(o)) draw(o, s0, time, dt);
