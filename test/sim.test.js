@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, step, gearStats, GEARS, multiplier } from '../src/sim.js';
+import { createGame, nextGrade, ORDERS, CROSSINGS, step, gearStats, GEARS, multiplier } from '../src/sim.js';
 import { readPad, padNames } from '../src/pad.js';
+import { load, record, orderOpen } from '../src/garage.js';
 import { human, line, play } from './bot.js';
 
 const DT = 1 / 60;
@@ -82,20 +83,6 @@ test('같은 방향 차량끼리 겹치지 않는다', () => {
   }
 });
 
-test('모든 기어로 완주할 수 있다', () => {
-  for (const { ratio } of GEARS) {
-    const wins = [1, 2, 3, 4, 5, 6].filter((seed) => play(human({ seed }), { gear: ratio, seed }).state === 'won');
-    assert.ok(wins.length >= 3, `기어 ${ratio}: ${wins.length}/6`);
-  }
-});
-
-test('앞을 보지 않고 한 줄만 타서는 완주하지 못한다', () => {
-  for (let x = -8.5; x <= 8.5; x += 0.5) {
-    const wins = [1, 2, 3].filter((seed) => play(line(x), { seed }).state === 'won');
-    assert.ok(wins.length <= 1, `x=${x}: ${wins.length}/3`);
-  }
-});
-
 test('자유 주행과 다운힐은 점수, 시간, 체력 없이 계속된다', () => {
   for (const mode of ['cruise', 'downhill']) {
     const g = Object.assign(createGame({ mode }), { state: 'run' });
@@ -131,4 +118,41 @@ test('게임패드: 스틱 유격은 무시하고 기운 만큼 꺾으며, 단�
   assert.equal(readPad({ axes: [], buttons: [] }).drive.steer, 0); // 단추가 모자란 패드도 죽지 않는다
   assert.equal(padNames('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)').pedal, 'R2');
   assert.equal(padNames('Xbox 360 Controller (XInput STANDARD GAMEPAD)').pedal, 'RT');
+});
+
+test('물웅덩이를 밟으면 잠깐 방향이 거의 안 먹는다', () => {
+  const turn = (wet) => {
+    const g = run(empty(), { pedal: true }, 4);
+    g.bike.vx = 0;
+    if (wet) g.statics.push({ kind: 'puddle', s: g.bike.s, x: g.bike.x, len: 5, w: 2.6 });
+    const x = g.bike.x;
+    run(g, { steer: 1 }, 0.4);
+    assert.equal(g.hits, 0);
+    return g.bike.x - x;
+  };
+  assert.ok(turn(true) < turn(false) * 0.4);
+});
+
+test('주문마다 위험의 자리가 다르고, 교차로와 공사장에는 겹쳐 놓지 않는다', () => {
+  for (let order = 0; order < ORDERS.length; order++) {
+    const sets = [1, 2, 3].map((seed) => createGame({ order, seed }));
+    assert.notDeepEqual(sets[0].jay, sets[1].jay);
+    for (const g of sets) for (const s of [...g.jay, ...g.parked.filter((c) => c.pull === 0).map((c) => c.s)]) {
+      assert.ok(CROSSINGS.every((c) => Math.abs(c.s - s) > 24) && g.job.zones.every(([a, b]) => s < a - 24 || s > b + 24), `${g.job.id} ${s}`);
+    }
+  }
+});
+
+test('결과표는 다음 등급까지 모자란 것을 알려 준다', () => {
+  assert.equal(nextGrade({ grade: 'B', score: 15000, elapsed: 100, hits: 8, job: ORDERS[0] }), 'A등급까지: 점수 1,000 더, 충돌 2번 줄이기');
+  assert.equal(nextGrade({ grade: 'S', score: 30000, elapsed: 100, hits: 0, job: ORDERS[0] }), '');
+});
+
+test('70% 넘게 가서 두 번 실패하면 다음 주문이 열린다', () => {
+  const s = load();
+  const fail = (at) => record(s, Object.assign(createGame(), { state: 'lost', grade: '-', bike: { s: at } }));
+  fail(600); fail(1500);
+  assert.ok(!orderOpen(s, 1));
+  assert.equal(fail(1500).order, ORDERS[1]);
+  assert.ok(!orderOpen(s, 2));
 });

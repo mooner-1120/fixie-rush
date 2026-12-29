@@ -1,7 +1,7 @@
 // 도로 경로와 도심 풍경
 import * as THREE from '../vendor/three.js';
 import { shadowBlob, Builder, flatMaterial, mat, canvasTexture } from './geo.js';
-import { LEN, CURB, CROSSINGS, ZONES, rng } from './sim.js';
+import { LEN, CURB, CROSSINGS, ORDERS, rng } from './sim.js';
 
 const STEP = 2;
 const BACK = 120;
@@ -446,12 +446,12 @@ export function buildWorld(scene, models, path) {
   }
 
   // 공사 구간 바닥
-  const dirtB = new Builder();
-  for (const z of ZONES) {
-    const b = dirtB;
-    b.at(new THREE.Matrix4());
-    for (let s = z.s0 + 3; s < z.s1 - 1; s += 6) b.quad(path.point(s, 4.1, 0.03), path.point(s, 8.9, 0.03), path.point(Math.min(z.s1 - 1, s + 6), 8.9, 0.03), path.point(Math.min(z.s1 - 1, s + 6), 4.1, 0.03), '#8d6a4b');
-  }
+  const zoneFloor = ORDERS.map((job) => {
+    const b = new Builder().at(new THREE.Matrix4());
+    for (const [s0, s1] of job.zones)
+      for (let s = s0 + 3; s < s1 - 1; s += 6) b.quad(path.point(s, 4.1, 0.03), path.point(s, 8.9, 0.03), path.point(Math.min(s1 - 1, s + 6), 8.9, 0.03), path.point(Math.min(s1 - 1, s + 6), 4.1, 0.03), '#8d6a4b');
+    return new THREE.Mesh(b.build(), flatMaterial);
+  });
 
   // 배달지 아치
   const fin = chunk(LEN).b;
@@ -465,8 +465,7 @@ export function buildWorld(scene, models, path) {
     : new THREE.MeshLambertMaterial({ color: '#0b5fb0' }))));
   banner.geometry.groups.forEach((g) => { g.materialIndex = g.materialIndex === 4 ? 4 : 0; });
   path.place(banner, LEN, 0, 6.6);
-  const zones = new THREE.Mesh(dirtB.build(), flatMaterial);
-  rest.add(banner, zones);
+  rest.add(banner, ...zoneFloor);
 
   for (const [k, { b, back, signs }] of chunks) {
     const parent = k < 0 ? scene : k < LEN / 90 ? tile : rest;
@@ -523,7 +522,8 @@ export function buildWorld(scene, models, path) {
   const next = tile.clone();
   scene.add(next);
   const put = (t, k) => { const p = path.lap(k); t.position.set(p.x, p.y, p.z); t.rotation.y = -p.h; };
-  function update(s, loop, dusk = 0, rain = false) {
+  function update(s, loop, dusk = 0, rain = false, job = ORDERS[0]) {
+    zoneFloor.forEach((d, i) => { d.visible = ORDERS[i] === job; });
     wet.visible = rain;
     roadMat.color.set(rain ? '#7d8798' : '#ffffff');
     if (rain) dusk = Math.max(dusk, 0.6);

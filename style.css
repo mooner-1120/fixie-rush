@@ -131,3 +131,5 @@ body[data-screen=title]:active { cursor: grabbing; }
 #garage { cursor: default; }
 body:is([data-tab=bike], [data-tab=rider]) #title h1 { font-size: min(11vh, 6.2vw); }
 #count.end { place-items: end center; padding: 0 0 70px; font-size: 120px; }
+#nextGrade { margin-top: 10px; color: var(--stamp); font-size: 16px; }
+#nextGrade:empty { display: none; }

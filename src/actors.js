@@ -136,6 +136,11 @@ export function makeActors(scene, models, people) {
   for (let i = 0; i < 6; i++) barrier.box(-2 + i * 0.8, 1.05, 0, 0.4, 0.5, 0.1, '#e8571e');
   for (const x of [-2, 2]) barrier.at(mat(x, 0.75, 0, 0, 5)).add(models['roads/construction-light']);
   const barrierGeo = barrier.build();
+  // 하늘이 비친 물웅덩이. 가장자리가 울퉁불퉁한 납작한 판이다.
+  const puddleGeo = new THREE.CircleGeometry(1, 18);
+  for (let i = 1, p = puddleGeo.attributes.position; i < p.count; i++) { const k = 1 + 0.13 * Math.sin(((i - 1) % 18) * 2.1) + 0.08 * Math.sin(((i - 1) % 18) * 0.9); p.setXY(i, p.getX(i) * 1.4 * k, p.getY(i) * 2.7 * k); }
+  puddleGeo.rotateX(-Math.PI / 2).translate(0, 0.06, 0);
+  const puddleMat = new THREE.MeshBasicMaterial({ color: '#8fb0dc', transparent: true, opacity: 0.42, depthWrite: false });
   const digger = fitCar(repaint(models['cars/tractor-shovel'], '#f7b719'), 3, 5.6);
 
   let bikeS = 0;
@@ -147,6 +152,7 @@ export function makeActors(scene, models, people) {
     if (o.kind === 'ped') return makePed(crowd[o.tint]);
     if (o.kind === 'cone') return single(cone);
     if (o.kind === 'barrier') return single(barrierGeo);
+    if (o.kind === 'puddle') { const p = single(puddleGeo, puddleMat); p.obj.castShadow = false; p.obj.renderOrder = 1; return p; }
     return single(digger);
   };
   const keyOf = (o) => (o.kind === 'car' ? `${o.type}${o.tint}` : o.kind === 'ped' ? `ped${o.tint}` : o.kind);

@@ -99,6 +99,7 @@ export const sfx = {
   horn(dist) { const vol = 0.16 / (1 + dist * 0.06); for (const f of [370, 466]) tone(f, 0.42, { type: 'sawtooth', vol, attack: 0.02 }); },
   door() { tone(1500, 0.05, { type: 'square', vol: 0.1 }); burst(0.12, { freq: 500, vol: 0.4, at: 0.03 }); },
   warn() { tone(980, 0.09, { type: 'square', vol: 0.09 }); tone(980, 0.09, { type: 'square', vol: 0.09, at: 0.13 }); },
+  splash() { burst(0.45, { freq: 2600, to: 500, vol: 0.35 }); },
   boost() { burst(0.4, { freq: 400, to: 1800, vol: 0.25 }); },
   tick(go) { tone(go ? 1046 : 523, go ? 0.5 : 0.14, { type: 'triangle', vol: 0.3 }); },
   click() { tone(660, 0.05, { type: 'triangle', vol: 0.15 }); },

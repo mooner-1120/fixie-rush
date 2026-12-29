@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.js';
-import { createGame, step, multiplier, gearStats, LEN, ORDERS, STUN, CROSSINGS, GEARS } from './sim.js';
+import { createGame, step, multiplier, gearStats, nextGrade, LEN, ORDERS, STUN, CROSSINGS, GEARS } from './sim.js';
 import { loadModels, loadBike, loadPeople, flatMaterial } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS } from './world.js';
 import { buildMountain, MOUNTAIN_MODELS } from './mountain.js';
@@ -171,8 +171,9 @@ function showCourse() {
   const job = ORDERS[store.order];
   const rec = store.orders[job.id];
   $('slipItem').textContent = job.item;
+  $('slipNote').textContent = job.note;
   $('slipLimit').textContent = `1.8km, ${fmt(job.time).replace('.0', '')} 안에`;
-  $('slipBest').textContent = rec ? `${fmt(rec.time)}, ${rec.score.toLocaleString()}점` : '아직 없음';
+  $('slipBest').textContent = rec ? `${fmt(rec.time)}, ${rec.score.toLocaleString()}점${rec.grade ? `, ${rec.grade}등급` : ''}` : '아직 없음';
   $('orderBox').hidden = $('slipRows').hidden = !!text;
   $('slipText').hidden = !text;
   $('slipText').textContent = text || '';
@@ -218,6 +219,8 @@ function toGarage() {
 
 // ---------- 진행 ----------
 function start() {
+  clearTimeout(countTimer);
+  km = 0;
   if (Object.keys(tryOn).length) { tryOn = {}; $('tryNote').textContent = ''; mountBike(); }
   if (document.activeElement) document.activeElement.blur();
   initAudio();
@@ -256,6 +259,7 @@ function finishScreen() {
   }));
   $('resUnlock').textContent = [rec.order && `${rec.order.name} 주문이 열렸습니다.`, rec.unlocks.length && `차고에 새로 들어왔습니다: ${rec.unlocks.map((u) => u.name).join(', ')}`].filter(Boolean).join(' ');
   $('again').firstChild.textContent = rec.order ? `다음 주문: ${rec.order.name} ` : '다시 배달하기 ';
+  $('nextGrade').textContent = won ? nextGrade(game) : '';
   $('stamp').textContent = won ? game.grade : '';
   show('result');
   if (won) setTimeout(() => screen === 'result' && sfx.stamp(), 900);
@@ -478,12 +482,16 @@ function handle(e) {
     case 'door': sfx.door(); notice(`${e.car.dir > 0 ? '오른쪽' : '왼쪽'} 차 문 열림`, 1.4, 1); break;
     case 'warn': sfx.warn(); notice(e.text, 1.8, 2); break;
     case 'boost': sfx.boost(); break;
+    case 'splash':
+      sfx.splash(); shake = Math.max(shake, 0.15); pop('미끄러짐', 'bad');
+      for (let i = 0; i < 26; i++) fx.spawn([x, 0.1 + y - 0.5, z], [(Math.random() - 0.5) * 5, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 5], '#dfe8f5', { life: 0.6, size: 0.14, g: 9, alpha: 0.8 });
+      break;
     case 'win':
       sfx.win(); endT = 2.6;
       noticeT = 0; $('notice').className = $('hint').className = '';
       $('count').className = 'end';
       $('count').textContent = '배달 도착!';
-      setTimeout(() => { $('count').textContent = ''; }, 2300);
+      countTimer = setTimeout(() => { $('count').textContent = ''; }, 2300);
       for (let i = 0; i < 110; i++) fx.spawn(path.point(b.s + 2 + Math.random() * 14, (Math.random() - 0.5) * 14, 2 + Math.random() * 6), [(Math.random() - 0.5) * 5, 1 + Math.random() * 3, (Math.random() - 0.5) * 5], ['#ffc21a', '#ff8f1c', '#ffffff', '#0b5fb0'][i % 4], { life: 3.4, size: -0.3, g: 2.2, alpha: 1 });
       break;
     case 'lose': sfx.lose(); endT = 1.5; notice(e.reason, 3, 9); break;
@@ -494,6 +502,8 @@ function handle(e) {
 let lastCount = '';
 let curbT = 0;
 let warned = null;
+let km = 0;
+let countTimer = 0;
 const NONE = { steer: 0, pedal: false, resist: false, skid: false, sprint: false };
 
 function tick(dt) {
@@ -505,7 +515,7 @@ function tick(dt) {
     if (game.state === 'ready') {
       countT -= dt;
       const label = countT > 0.5 ? String(Math.ceil((countT - 0.5) / 0.63)) : '출발';
-      if (label !== lastCount) { lastCount = label; $('count').textContent = label; sfx.tick(label === '출발'); if (label === '출발') { game.state = 'run'; setTimeout(() => { $('count').textContent = ''; }, 550); } }
+      if (label !== lastCount) { lastCount = label; $('count').textContent = label; sfx.tick(label === '출발'); if (label === '출발') { game.state = 'run'; countTimer = setTimeout(() => { $('count').textContent = ''; }, 550); } }
     }
     if (game.state === 'run') {
       input = readInput();
@@ -560,7 +570,8 @@ function tick(dt) {
 
   const dusk = duskNow();
   const wet = !!game.job.rain && !game.free;
-  world.update(b.s, path.loop, dusk, wet);
+  world.update(b.s, path.loop, dusk, wet, game.free ? null : game.job);
+  if (store.mode === 'cruise' && screen === 'play' && Math.floor(b.s / 1000) > km) { km++; notice(`${km}km 달렸습니다`, 2.2); }
   fx.rain(wet);
   if (wet && b.v > 5 && Math.random() < dt * 30) fx.spawn(path.point(b.s - 0.5, b.x, 0.08), [(Math.random() - 0.5) * 1.2, 1.6, (Math.random() - 0.5) * 1.2], '#dfe8f5', { life: 0.35, size: 0.12, g: 6, alpha: 0.5 });
   actors.update(game, path, clock, dt, screen === 'result' || screen === 'title' ? 11 : 0, wet ? 1 : dusk);
