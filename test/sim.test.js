@@ -89,9 +89,9 @@ test('모든 기어로 완주할 수 있다', () => {
 });
 
 test('앞을 보지 않고 한 줄만 타서는 완주하지 못한다', () => {
-  for (const x of [0, 3.4, 6.5]) {
-    const wins = [1, 2, 3, 4, 5, 6].filter((seed) => play(line(x, true), { seed }).state === 'won');
-    assert.ok(wins.length <= 1, `x=${x}: ${wins.length}/6`);
+  for (let x = -8.5; x <= 8.5; x += 0.5) {
+    const wins = [1, 2, 3].filter((seed) => play(line(x), { seed }).state === 'won');
+    assert.ok(wins.length <= 1, `x=${x}: ${wins.length}/3`);
   }
 });
 
@@ -106,4 +106,16 @@ test('자유 주행과 다운힐은 점수, 시간, 체력 없이 계속된다',
     assert.ok(g.bike.s > 2200, `${mode}: ${g.bike.s}`);
     assert.ok(g.cars.some((c) => c.s > g.bike.s), '차가 앞쪽에 계속 나타난다');
   }
+});
+
+test('산길 급커브: 최고 속도로 버티면 밀리고, 스키드로 돌면 버틴다', () => {
+  const run = (skid) => {
+    const g = Object.assign(createGame({ mode: 'downhill', env: () => ({ curv: 1 / 30, slope: -0.1 }) }), { state: 'run' });
+    g.cars = [{ kind: 'car', dir: -1, lane: 0, s: 1e9, fresh: true }];
+    g.bike.v = 21; g.bike.x = 0;
+    for (let i = 0; i < 60; i++) step(g, { steer: 1, pedal: !skid, resist: false, skid, sprint: false }, DT);
+    return g.bike.x;
+  };
+  assert.ok(run(false) < -2, `${run(false)}`);
+  assert.ok(run(true) > run(false) + 2, `${run(true)}`);
 });

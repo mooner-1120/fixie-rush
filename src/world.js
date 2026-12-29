@@ -196,7 +196,7 @@ const HIGH = ['building-m', 'building-n', 'building-skyscraper-a', 'building-sky
 const TREES = ['oak', 'default', 'fat'].map((k) => `nature/tree-${k}-fall`);
 export const WORLD_MODELS = [...LOW, ...HIGH, ...TREES, 'city/detail-parasol-a', 'city/detail-awning-wide', 'roads/light-curved', 'roads/electricity-pole-single', 'roads/dumpster'];
 
-const MOUNTAIN = [[-1.0, 0.055], [-0.8, 0.1], [-0.62, 0.075], [-0.45, 0.15], [-0.3, 0.12], [-0.16, 0.19], [-0.05, 0.225], [0.07, 0.17], [0.2, 0.12], [0.36, 0.16], [0.5, 0.1], [0.7, 0.13], [0.86, 0.07], [1.0, 0.05]];
+const MOUNTAIN = [[-1.0, 0.05], [-0.8, 0.1], [-0.62, 0.075], [-0.45, 0.15], [-0.3, 0.12], [-0.16, 0.19], [-0.05, 0.225], [0.07, 0.17], [0.2, 0.12], [0.36, 0.16], [0.5, 0.1], [0.7, 0.13], [0.86, 0.07], [1.0, 0.05]];
 
 export function buildSky(scene, sun, city = true) {
   const sky = new THREE.Group();
@@ -204,13 +204,15 @@ export function buildSky(scene, sun, city = true) {
     new THREE.SphereGeometry(480, 32, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { sun: { value: sun } },
+      uniforms: { sun: { value: sun }, dusk: { value: 0 } },
       vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-      fragmentShader: `varying vec3 d; uniform vec3 sun;
+      fragmentShader: `varying vec3 d; uniform vec3 sun; uniform float dusk;
         void main(){
           vec3 n = normalize(d); float h = max(n.y, 0.);
           vec3 c = mix(vec3(1., .80, .60), vec3(.55, .78, .93), smoothstep(0., .22, h));
           c = mix(c, vec3(.20, .47, .80), smoothstep(.18, .85, h));
+          vec3 d1 = mix(vec3(1., .56, .36), vec3(.62, .42, .62), smoothstep(0., .25, h));
+          c = mix(c, mix(d1, vec3(.16, .19, .42), smoothstep(.15, .8, h)), dusk);
           float g = max(dot(n, sun), 0.);
           c += vec3(1., .72, .38) * (pow(g, 9.) * .28 + pow(g, 350.) * 1.4);
           float w = sin(n.x * 7. + n.z * 3.) * .5 + sin(n.x * 17. - n.z * 11.) * .25 + sin(n.y * 38. + n.x * 5.) * .55;
@@ -224,20 +226,23 @@ export function buildSky(scene, sun, city = true) {
   const b = new Builder();
   const R = 440;
   const at = (a, y, r = R) => [Math.sin(a) * r, y, -Math.cos(a) * r];
-  for (const [layer, color, rise] of [[0, '#b9b3c4', 1.25], [1, '#8f9bb8', 0.85]]) for (let i = 0; i < MOUNTAIN.length - 1; i++) {
+  // 한 바퀴를 두르도록 능선을 앞뒤로 두 번 놓는다
+  for (const turn of [0, Math.PI]) for (const [layer, color, rise] of [[0, '#b9b3c4', 1.25], [1, '#8f9bb8', 0.85]]) for (let i = 0; i < MOUNTAIN.length - 1; i++) {
     const [a0, h0] = MOUNTAIN[layer ? MOUNTAIN.length - 1 - i : i];
     const [a1, h1] = MOUNTAIN[layer ? MOUNTAIN.length - 2 - i : i + 1];
     const r = R - layer * 25; // 두 능선이 같은 거리에서 겹쳐 깨지지 않게 한다
-    b.quad(at(a0 * 1.7, -60, r), at(a1 * 1.7, -60, r), at(a1 * 1.7, h1 * R * rise, r), at(a0 * 1.7, h0 * R * rise, r), color);
+    const p = (a, y) => at(a * (Math.PI / 2) + turn, y, r);
+    b.quad(p(a0, -60), p(a1, -60), p(a1, h1 * R * rise), p(a0, h0 * R * rise), color);
   }
   if (city) {
   const top = 0.225 * R * 1.25;
-  const ta = -0.05 * 1.7;
+  const ta = -0.05 * (Math.PI / 2);
   const tm = mat(...at(ta, top - 6), -ta);
   b.at(tm).box(0, 0, 0, 5, 40, 4, '#9a93aa', 0.6, 0.6).box(0, 38, 0, 15, 9, 10, '#8d86a0', 0.8, 0.8).box(0, 47, 0, 2, 34, 2, '#b86f63', 0.4, 0.4);
   }
   const far = new THREE.Mesh(b.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
   sky.add(far);
+  sky.userData = { dusk: dome.material.uniforms.dusk, far };
   sky.traverse((o) => { o.frustumCulled = false; o.renderOrder = -1; });
   scene.add(sky);
   return sky;
@@ -247,6 +252,7 @@ export function buildWorld(scene, models, path) {
   const root = new THREE.Group();
   scene.add(root);
   scene = root;
+  const end = path.lap(1);
   const rand = rng(21);
   const pick = (a) => a[Math.floor(rand() * a.length)];
   const sun = new THREE.Vector3(0.42, 0.78, -0.4).normalize();
@@ -487,6 +493,7 @@ export function buildWorld(scene, models, path) {
     const k = loop ? Math.max(0, Math.floor(s / LEN)) : 0;
     const back = loop && k > 0 && s - k * LEN < 100; // 막 넘어온 직후에는 지나온 구간을 남겨 둔다
     put(tile, k);
+    sky.userData.far.rotation.y = loop ? -end.h * (s / LEN) : 0; // 바퀴마다 길이 조금씩 돌아도 남산이 앞에 남는다
     if (loop) put(next, back ? k - 1 : k + 1);
     // 안개 너머 구간은 그리지 않는다
     const cull = (group, base) => { for (const o of group.children) if (o.userData.k !== undefined) { const d = base + o.userData.k * 90 - s; o.visible = d > -200 && d < 330; } };

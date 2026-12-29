@@ -10,7 +10,7 @@ export const CURB = 9.2;
 export const MODES = {
   delivery: { lanes: LANES, curb: CURB },
   cruise: { free: true, lanes: LANES, curb: CURB, same: 13, oncoming: 10, reach: 330 },
-  downhill: { free: true, lanes: [1.85], curb: 4.3, same: 1, oncoming: 3, reach: 480, skid: 0.62, vmax: 1.12 },
+  downhill: { free: true, lanes: [1.85], curb: 4.3, same: 1, oncoming: 3, reach: 480, skid: 0.62, vmax: 1.12, pull: 1, rush: 0.034 },
 };
 export const SPRINT_FLOOR = 8;
 
@@ -88,7 +88,7 @@ export function stepBike(b, input, dt, st, env = {}) {
   const latMax = b.skidding ? Math.min(9, b.v * 0.95) : clamp(b.v * 0.6, 1.4, 5.6);
   const resp = b.skidding ? 34 : 28 - 13 * clamp(b.v / 20, 0, 1);
   b.vx = approach(b.vx, steer * latMax, resp * dt);
-  b.x += (b.vx - (env.curv || 0) * b.v * b.v * 0.35) * dt;
+  b.x += (b.vx - (env.curv || 0) * b.v * b.v * (0.35 + (env.rush || 0) * Math.max(0, b.v - 15))) * dt;
 
   b.skidTime = b.skidding ? b.skidTime + dt : 0;
   // 고정기어: 바퀴가 도는 만큼 페달이 돈다. 스키드 때만 둘 다 잠긴다.
@@ -107,7 +107,7 @@ function buildCourse(rand) {
       if (nearCross(s, 24) || (side > 0 && (nearZone(s, 14) || nearJay(s))) || rand() < 0.32) continue;
       const type = ['sedan', 'taxi', 'suv', 'truck', 'sedan'][Math.floor(rand() * 5)];
       const c = { kind: 'car', parked: true, type, ...CARS[type], s, x: side * PARK_X, v: 0, vx: 0, dir: side, tint: Math.floor(rand() * 8), door: 0 };
-      if (side > 0 && s > 170 && rand() < 0.2) c.opens = 1.5 + rand() * 0.5;
+      if (s > 170 && rand() < 0.2) c.opens = 1.5 + rand() * 0.5;
       parked.push(c);
     }
   }
@@ -133,12 +133,14 @@ function buildTraffic(rand) {
     // 안쪽 차로에는 중앙선에 바짝 붙거나 넘어오는 차가 섞여 있다
     let off = (rand() - 0.5) * 0.5;
     const over = dir < 0 && lane === 0 && rand() < 0.3;
+    // 반대편 차는 차로 안에서 제각각 치우쳐 달린다. 차 사이의 한 줄만 타고 역주행하지 못하게 한다.
+    if (dir < 0) off = rand() * (lane ? 1.5 : 1.2) - 0.9;
     if (type === 'bus') off = 0;
     cars.push({ kind: 'car', type, ...CARS[type], s, x: dir * LANES[lane] + off, off, over, lane, dir, v: v0, v0, vx: 0, tint: Math.floor(rand() * 8), door: 0, blink: 0, swerve: dir > 0 && type !== 'bus' && rand() < 0.3 });
     return CARS[type].len;
   };
   for (const lane of [0, 1]) {
-    for (let s = 60 + lane * 30; s < LEN + 300; s += (s < 260 ? 44 : 27) + rand() * 28) s += add(lane, 1, s, 7.2 + rand() * 2.4 + (lane ? 0 : 0.8));
+    for (let s = 60 + lane * 30; s < LEN + 300; s += (s < 260 ? 44 : 27) + rand() * 28) s += add(lane, 1, s, (7.2 + rand() * 2.4 + (lane ? 0 : 0.8)) * (s < 140 ? 0.6 : 1)); // 첫 차는 느려서 금방 따라잡는다
     for (let s = 90 + lane * 30; s < LEN + 1600; s += (s < 420 ? 56 : 30) + rand() * 42) s += add(lane, -1, s, 9 + rand() * 2.5);
   }
   return cars;
@@ -347,17 +349,25 @@ function stepPeds(g, dt) {
     else p.x += p.vx * dt;
   }
   g.peds = g.peds.filter((p) => Math.abs(p.x) < 16 && p.s > b.s - 40);
+  let left = false;
   for (const c of g.parked) {
     const d = c.s - b.s;
     c.alert = c.opens && !c.opened && d > 0 && d < Math.max(20, b.v * (c.opens + 0.9));
-    if (c.pull !== undefined && d > -2 && (c.pull > 0 || d < Math.max(24, b.v * 2.1))) {
+    if (c.pull !== undefined && (c.pull > 0 || (d > -2 && d < Math.max(24, b.v * 2.1)))) {
       if (!c.pull) emit(g, 'warn', { text: '오른쪽에서 트럭 출차' });
       c.pull = Math.min(1, c.pull + dt / 1.5);
+      const clear = c.hold > 2.6 || !g.cars.some((o) => o.dir > 0 && o.x > 3 && o.s > c.s - 5 && o.s < c.s + 9); // 옆에 차가 있으면 기다린다
+      if (c.pull === 1) c.hold = clear ? (c.hold || 0) + dt : Math.min(2.6, (c.hold || 0) + dt);
       const e = Math.max(0, c.pull - 0.25) / 0.75; // 처음 0.4초는 깜빡이만 켠다
-      c.x = PARK_X - 3.4 * e * e * (3 - 2 * e);
-      c.yaw = Math.sin(Math.min(1, e * 1.4) * Math.PI / 2);
+      const go = clamp(((c.hold || 0) - 2.6) / 1.3, 0, 1); // 잠시 막고 섰다가 차로로 들어가 떠난다
+      c.x = PARK_X - 3.4 * e * e * (3 - 2 * e) + (LANES[1] - PARK_X + 3.4) * go;
+      c.yaw = Math.sin(Math.min(1, e * 1.4) * Math.PI / 2) * (1 - go);
       c.w = 1.8 + 3.3 * c.yaw;
       c.len = 5.1 - 3.3 * c.yaw;
+    }
+    if (c.hold > 3.9) {
+      g.cars.push(Object.assign(c, { parked: false, pull: undefined, hold: 0, yaw: 0, off: 0, lane: 1, v0: 8, blink: 0 }));
+      left = true;
     }
     if (!c.opens) continue;
     if (!c.opened && d > 0 && d < Math.max(12, b.v * c.opens)) {
@@ -366,13 +376,14 @@ function stepPeds(g, dt) {
     }
     if (c.opened) c.door = Math.min(1, c.door + dt * 2.6);
   }
+  if (left) g.parked = g.parked.filter((c) => c.parked);
 }
 
 export const STUN = 0.95;
 const HALF_W = 0.32;
 const HALF_L = 0.75;
 // 문은 앞좌석 옆에서 차도 쪽으로 1m 튀어나온 별도 충돌체
-export const doorBox = (c) => ({ kind: 'door', s: c.s + 0.5, x: c.x - c.w / 2 - 0.62 * c.door, len: 0.9, w: 1.25 * c.door, v: 0, vx: 0 });
+export const doorBox = (c) => ({ kind: 'door', s: c.s + 0.5 * c.dir, x: c.x - c.dir * (c.w / 2 + 0.62 * c.door), len: 0.9, w: 1.25 * c.door, v: 0, vx: 0 });
 
 function hit(g, o, edge) {
   const b = g.bike;
@@ -388,9 +399,10 @@ function hit(g, o, edge) {
   const rel = Math.abs(b.v - along) + Math.abs(o.vx || 0) * 0.4;
   const side = Math.sign(b.x - o.x) || 1;
   g.hits++;
+  b.hurt = 1.5; // 부딪힌 뒤 1.5초는 체력이 차지 않는다
   breakCombo(g);
   if (edge < 0.28 && o.kind !== 'ped') {
-    b.hp -= 4;
+    b.hp -= 4 + Math.max(0, g.hits - 9) * 1.2; // 막 긁고 다니는 주행은 버티지 못한다
     b.v *= 0.8;
     b.vx = side * 3;
     b.ghost = 0.5;
@@ -429,14 +441,14 @@ function collide(g) {
     // 스쳐 지나간 순간 근접 판정. 주차된 차는 문이 열릴 때만 인정한다.
     if (o.ahead && ds <= 0 && !o.touched && (!o.parked || o.pull > 0) && o.kind !== 'cone' && gapX > 0 && gapX < 1.1 && b.v > 6 && b.ghost <= 0) {
       const tight = gapX < 0.5;
-      // 한 줄만 타고 가면 세 번째부터 콤보가 늘지 않고 점수도 준다. 좌우로 파고들어야 한다.
+      // 한 줄만 타고 가면 세 번째부터 콤보도 점수도 없다. 좌우로 파고들어야 한다.
       if (Math.abs(b.x - g.nearX) > 0.9) { g.stale = 0; g.nearX = b.x; } else g.stale++;
       const fresh = g.stale < 2;
       if (fresh) addCombo(g); else g.comboT = Math.max(g.comboT, 2.5);
-      g.near++;
+      if (fresh) g.near++;
       if (tight && fresh) b.hp = Math.min(100, b.hp + 1);
       const head = o.kind === 'car' && o.dir < 0 && !o.crossing && b.x < -0.4;
-      gain(g, (tight ? 200 : 100) * (head ? 1.5 : 1) * (fresh ? 1 : 0.4), !fresh ? '같은 줄 근접' : o.pull ? '트럭 회피' : o.kind === 'door' ? '문 회피' : o.kind === 'ped' ? '보행자 회피' : head ? '역주행 근접' : tight ? '초근접' : '근접', tight && fresh);
+      if (fresh) gain(g, (tight ? 200 : 100) * (head ? 1.5 : 1), o.pull ? '트럭 회피' : o.kind === 'door' ? '문 회피' : o.kind === 'ped' ? '보행자 회피' : head ? '역주행 근접' : tight ? '초근접' : '근접', tight);
       emit(g, 'near', { side: Math.sign(o.x - b.x), tight, combo: g.combo });
     }
     o.ahead = ds > 0;
@@ -467,7 +479,7 @@ function finish(g, win, reason) {
     g.score += g.bonus.time + g.bonus.hp;
   }
   const { score, elapsed, hits } = g;
-  g.grade = !win ? '-' : score >= 40000 && elapsed <= 125 && hits <= 2 ? 'S' : score >= 20000 && hits <= 5 ? 'A' : score >= 9000 ? 'B' : 'C';
+  g.grade = !win ? '-' : score >= 26000 && elapsed <= 128 && hits <= 3 ? 'S' : score >= 17000 && hits <= 5 ? 'A' : score >= 9000 && hits <= 12 ? 'B' : 'C';
   emit(g, win ? 'win' : 'lose', { reason });
 }
 
@@ -484,7 +496,8 @@ export function step(g, input, dt) {
   g.elapsed += dt;
   if (!g.free) g.time -= dt;
   const wasSkid = b.skidTime;
-  stepBike(b, input, dt, g.stats, g.env(b.s));
+  // 산길: 경사가 제대로 끌어당기고(pull), 15m/s를 넘으면 커브에서 훨씬 세게 밀린다(rush)
+  stepBike(b, input, dt, g.stats, { ...g.env(b.s), pull: g.mode.pull, rush: g.mode.rush });
   g.topSpeed = Math.max(g.topSpeed, b.v);
 
   if (b.stun > 0) {
@@ -495,20 +508,18 @@ export function step(g, input, dt) {
   if (Math.abs(b.x) > g.mode.curb - 0.45) {
     b.x = Math.sign(b.x) * (g.mode.curb - 0.45);
     b.vx = 0;
+    if (g.mode.rush && b.v > 6) { b.vx = -Math.sign(b.x) * 2.4; b.v *= 0.88; } // 가드레일에 튕긴다
     if (b.v > 6) { b.v -= 7 * dt; emit(g, 'curb'); }
   }
 
   if (b.skidTime > 0) {
     if (b.skidTime < 0.05) b.skidPays = false;
     b.skidPays ||= hazardAhead(g);
-    const tick = (t) => Math.floor(t / 0.25);
-    if (!g.free && b.skidPays && b.skidTime > 0.5 && tick(b.skidTime) > tick(wasSkid)) {
-      g.score += Math.round(40 * multiplier(g.combo));
+    // 되풀이해서 버는 요령을 막으려고 6초에 한 번만 준다
+    if (b.skidPays && wasSkid < 0.7 && b.skidTime >= 0.7 && g.elapsed > (g.skidPaid || 0)) {
+      g.skidPaid = g.elapsed + 6;
       if (g.combo) g.comboT = 5;
-    }
-    if (b.skidPays && wasSkid < 0.9 && b.skidTime >= 0.9) {
-      addCombo(g);
-      gain(g, 250, '긴 스키드', true);
+      gain(g, 150, '위기 스키드', true);
     }
     g.skidBest = Math.max(g.skidBest, b.skidTime);
   } else if (wasSkid > 0.4) {
@@ -516,7 +527,8 @@ export function step(g, input, dt) {
     emit(g, 'boost');
   }
 
-  b.hp = b.sprinting ? Math.max(SPRINT_FLOOR, b.hp - 8 * dt) : Math.min(100, b.hp + (input.resist && b.v > 5 && !b.stun ? 6 : 1.5) * dt);
+  b.hurt = Math.max(0, (b.hurt || 0) - dt);
+  b.hp = b.sprinting ? Math.max(SPRINT_FLOOR, b.hp - 8 * dt) : b.hurt > 0 ? b.hp : Math.min(100, b.hp + (input.resist && b.v > 5 && !b.stun ? 6 : 1.5) * dt);
   // 버티기는 숨을 고르는 동작: 체력이 빨리 차고 콤보가 천천히 줄어든다
   if (g.comboT > 0 && (g.comboT -= input.resist ? dt * 0.4 : dt) <= 0) breakCombo(g);
 

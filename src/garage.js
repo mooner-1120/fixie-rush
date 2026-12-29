@@ -13,8 +13,9 @@ export function load() {
     // 형이 다른 값은 버린다
     for (const k in s) if (raw?.[k] !== undefined && (s[k] === null || typeof raw[k] === typeof s[k])) s[k] = raw[k];
   } catch { /* 저장소를 못 쓰거나 값이 깨졌으면 새로 시작 */ }
+  if (!(s.best > 0)) s.best = null;
   if (!Object.hasOwn(MODES, s.mode)) s.mode = 'delivery';
-  for (const kind in ITEMS) if (!ITEMS[kind][s[kind]] || !unlocked(s, kind, s[kind])) s[kind] = fresh()[kind];
+  for (const kind in ITEMS) if (!Object.hasOwn(ITEMS[kind], s[kind]) || !unlocked(s, kind, s[kind])) s[kind] = fresh()[kind];
   return s;
 }
 export function save(s) {
@@ -26,9 +27,9 @@ const grade = (g) => ({ need: `${g}등급 배달`, ok: (s) => (RANK[s.grade] || 
 const time = (t) => ({ need: `${t}초 안에 배달`, ok: (s) => !!s.best && s.best <= t });
 const wins = (n) => ({ need: n === 1 ? '첫 배달 완료' : `배달 ${n}번 완료`, ok: (s) => s.wins >= n });
 const RULES = {
-  frame: { red: points(5000), blue: points(25000), mint: grade('A'), black: grade('S') },
-  wheel: { deep: points(12000), tri: time(125), disc: points(60000) },
-  gear: { g49: wins(1), g52: time(135) },
+  frame: { red: points(8000), blue: points(40000), mint: grade('A'), black: grade('S') },
+  wheel: { deep: points(20000), tri: time(122), disc: points(90000) },
+  gear: { g49: wins(1), g52: wins(3) },
 };
 export const ITEMS = { frame: FRAMES, wheel: WHEELS, gear: Object.fromEntries(GEARS.map((g) => [g.id, { ...g, name: g.label }])) };
 export const rule = (kind, id) => RULES[kind][id];

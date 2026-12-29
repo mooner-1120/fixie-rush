@@ -17,7 +17,7 @@
   <section id="title">
     <h1>픽시<br>질주</h1>
     <form class="slip" id="garage" onsubmit="return false">
-      <header><b>배달 전표</b><span id="slipNo"></span></header>
+      <header><b id="slipTitle">배달 전표</b><span id="slipNo"></span></header>
       <fieldset><legend>코스</legend><div class="opts" id="courses"></div></fieldset>
       <p id="slipText" hidden></p>
       <dl id="slipRows">
@@ -35,7 +35,7 @@
       <li><kbd>S</kbd>다리로 버티기</li>
       <li><kbd>A</kbd><kbd>D</kbd>좌우 조향</li>
       <li><kbd>Space</kbd>스키드</li>
-      <li><kbd>Shift</kbd>댄싱, 체력 소모</li>
+      <li><kbd>Shift</kbd><span id="sprintKey">댄싱, 체력 소모</span></li>
     </ul>
   </section>
 

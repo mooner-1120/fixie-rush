@@ -76,15 +76,17 @@ function roadTexture() {
   return t;
 }
 
+let roadMat;
+const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+
 export function buildMountain(scene, models, seed) {
+  roadMat ||= new THREE.MeshLambertMaterial({ map: roadTexture() });
   const root = new THREE.Group();
   scene.add(root);
   const path = makeMountainPath(seed);
   const sun = new THREE.Vector3(-0.5, 0.62, -0.45).normalize();
   const sky = buildSky(root, sun, false);
   const fog = new THREE.Fog('#ecd0ba', 60, 320);
-  const roadMat = new THREE.MeshLambertMaterial({ map: roadTexture() });
-  const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
   // 나무 색을 단풍 산에 맞춘다: 짙은 솔숲 사이로 붉고 노란 나무
   const recolor = (g, leaf, isLeaf) => {
@@ -103,22 +105,32 @@ export function buildMountain(scene, models, seed) {
   const hillSide = (s) => Math.max(-1, Math.min(1, Math.sin(s * 0.0062 + 0.6) * 1.9));
 
   // 월드 (x, z)에서 가장 가까운 도로 위치를 찾아 지형 높이를 정한다
-  function ground(px, pz, guess) {
-    let s = guess;
+  // 먼 곳은 가장 가까운 도로가 굽이 사이를 건너뛰어 절벽이 생긴다. 그래서 같은 z의 도로를 기준으로 부드럽게 섞는다.
+  function ground(px, pz, row) {
+    const near = nearGround(px, pz, row);
+    const w = smooth(Math.max(0, Math.min(1, (near.e - 10) / 34)));
+    if (!w) return near;
+    const p = path.sample(row);
+    const far = height(px, pz, p, row, (px - p.x) * 0.8);
+    return { y: near.y + (far.y - near.y) * w, e: near.e, k: near.k + (far.k - near.k) * w };
+  }
+  function nearGround(px, pz, row) {
+    let s = row + (px - path.sample(row).x) * Math.sin(path.sample(row).h);
     let p = path.sample(s);
     for (let i = 0; i < 5; i++) {
       const along = (px - p.x) * Math.sin(p.h) - (pz - p.z) * Math.cos(p.h);
       s += Math.max(-25, Math.min(25, along * 0.8));
       p = path.sample(s);
     }
-    const d = (px - p.x) * Math.cos(p.h) + (pz - p.z) * Math.sin(p.h);
+    return height(px, pz, p, s, (px - p.x) * Math.cos(p.h) + (pz - p.z) * Math.sin(p.h));
+  }
+  function height(px, pz, p, s, d) {
     const e = Math.max(0, Math.abs(d) - EDGE - 1.6);
     const k = hillSide(s) * Math.sign(d);
     const up = 46 * (1 - Math.exp(-e / 42)); // 멀어질수록 완만해져 굽이가 바뀌어도 절벽이 생기지 않는다
     const down = -36 * (1 - Math.exp(-e / 40));
-    const n = wave(px, pz) * Math.min(1, e / 10) * (1.2 + e * 0.035);
-    const y = p.y - 0.12 - Math.min(0.5, e) * 0.3 + (up * (k + 1)) / 2 + (down * (1 - k)) / 2 + n;
-    return { y, e, k };
+    const n = wave(px, pz) * Math.min(1, e / 10) * (1.2 + Math.min(e, 60) * 0.03);
+    return { y: p.y - 0.12 - Math.min(0.5, e) * 0.3 + (up * (k + 1)) / 2 + (down * (1 - k)) / 2 + n, e, k };
   }
 
   const COLS = [-280, -200, -140, -104, -78, -58, -44, -33, -25, -19, -14.5, -11, -8.5, -6.8, -5, 0, 5, 6.8, 8.5, 11, 14.5, 19, 25, 33, 44, 58, 78, 104, 140, 200, 280];
@@ -142,7 +154,7 @@ export function buildMountain(scene, models, seed) {
       const p = path.sample(s);
       COLS.forEach((dx) => {
         const px = p.x + dx;
-        const { y, e, k } = ground(px, p.z, s + dx * Math.sin(p.h));
+        const { y, e, k } = ground(px, p.z, s);
         pos.push(px, y, p.z);
         const steep = k > 0.2 ? Math.min(1, e / 7) * (1 - Math.min(1, Math.max(0, e - 9) / 8)) : 0;
         c.copy(GRASS).lerp(PAL[Math.abs(Math.round(px * 1.7 + p.z * 2.3)) % 4], Math.min(1, e / 6)).lerp(ROCK, steep * 0.75);
@@ -201,21 +213,41 @@ export function buildMountain(scene, models, seed) {
         b.quad(...(tip * k > 0 ? q : q.reverse()), '#1b1d2c');
       }
     }
-    // 나무와 바위
-    const plant = (list, sc, s, off, sink) => {
-      const [px, , pz] = path.point(s, off);
-      const h = ground(px, pz, s);
-      if (h.e < 1.2) return;
-      b.at(mat(px, h.y - sink, pz, rnd() * 6.3, sc, sc * (0.9 + rnd() * 0.3), sc)).add(list[Math.floor(rnd() * list.length)]);
+    // 나무와 바위. 높이는 화면에 보이는 지형 면에서 읽어야 뜨지 않는다.
+    const meshY = (px, pz) => {
+      const W = COLS.length;
+      const at = (r, k) => pos.slice((r * W + k) * 3, (r * W + k) * 3 + 3);
+      let r = 0;
+      while (r < rows - 1 && at(r + 1, 0)[2] > pz) r++;
+      const t = Math.max(0, Math.min(1, (pz - at(r, 0)[2]) / (at(r + 1, 0)[2] - at(r, 0)[2])));
+      const mid = (k, j) => at(r, k)[j] + (at(r + 1, k)[j] - at(r, k)[j]) * t;
+      let k = 0;
+      while (k < W - 2 && mid(k + 1, 0) < px) k++;
+      const u = Math.max(0, Math.min(1, (px - mid(k, 0)) / (mid(k + 1, 0) - mid(k, 0))));
+      return mid(k, 1) + (mid(k + 1, 1) - mid(k, 1)) * u;
     };
+    const plant = (list, sc, px, pz, foot) => {
+      const y = Math.min(...[[0, 0], [foot, 0], [-foot, 0], [0, foot], [0, -foot]].map(([a, c]) => meshY(px + a, pz + c)));
+      b.at(mat(px, y - 0.15, pz, rnd() * 6.3, sc, sc * (0.9 + rnd() * 0.3), sc)).add(list[Math.floor(rnd() * list.length)]);
+    };
+    const tree = (s, px, pz) => plant(rnd() < (Math.sin(s * 0.021 + Math.sign(px - path.sample(s).x)) > 0.1 ? 0.75 : 0.3) ? maples : pines, 5.5 + rnd() * 4.5, px, pz, 0.4);
+    const side = () => (rnd() < 0.5 ? 1 : -1);
     for (let n = 0; n < 46; n++) {
-      const d = rnd() < 0.5 ? 1 : -1;
-      const off = d * (EDGE + 4 + rnd() ** 1.7 * 74);
       const s = s0 + rnd() * CHUNK;
-      const grove = Math.sin(s * 0.021 + d) > 0.1;
-      plant(rnd() < (grove ? 0.75 : 0.3) ? maples : pines, 5.5 + rnd() * 4.5, s, off, 0.4);
+      const [px, , pz] = path.point(s, side() * (EDGE + 4 + rnd() ** 1.7 * 74));
+      if (nearGround(px, pz, s).e > 1.2) tree(s, px, pz);
     }
-    for (let n = 0; n < 7; n++) plant(rocks, 2 + rnd() * 3.4, s0 + rnd() * CHUNK, (rnd() < 0.5 ? 1 : -1) * (EDGE + 2.6 + rnd() * 9), 0.3);
+    for (let n = 0; n < 26; n++) {
+      const s = s0 + rnd() * CHUNK;
+      const p = path.sample(s);
+      tree(s, p.x + side() * (85 + rnd() * 150), p.z);
+    }
+    for (let n = 0; n < 7; n++) {
+      const sc = 2 + rnd() * 3.4;
+      const s = s0 + rnd() * CHUNK;
+      const [px, , pz] = path.point(s, side() * (EDGE + 3.4 + rnd() * 9));
+      if (nearGround(px, pz, s).e > 1.2) plant(rocks, sc, px, pz, sc * 0.45);
+    }
     const props = new THREE.Mesh(b.build(), flatMaterial);
     props.castShadow = props.receiveShadow = true;
     g.add(props);
@@ -228,14 +260,18 @@ export function buildMountain(scene, models, seed) {
     const at = Math.floor(s / CHUNK);
     const want = [];
     for (let i = at - 2; i <= at + VIEW; i++) if (!chunks.has(i)) want.push(i);
-    // 처음에는 한꺼번에, 달리는 중에는 한 프레임에 하나씩 만든다
-    for (const i of chunks.size ? want.slice(0, 1) : want) chunks.set(i, makeChunk(i));
+    // 출발점에 놓일 때는 한꺼번에, 달리는 중에는 한 프레임에 하나씩 만든다
+    for (const i of want.length > 3 ? want : want.slice(0, 1)) chunks.set(i, makeChunk(i));
     for (const [i, g] of chunks) if (i < at - 2 || i > at + VIEW) {
       root.remove(g);
       g.traverse((o) => o.geometry?.dispose());
       chunks.delete(i);
     }
   }
-  const dispose = () => root.traverse((o) => { o.geometry?.dispose(); });
-  return { root, fog, sky, sun, lights: [], path, update, dispose };
+  // 재질과 길 그림은 다음 산길이 다시 쓴다. 하늘 재질만 여기서 버린다.
+  const dispose = () => {
+    root.traverse((o) => o.geometry?.dispose());
+    sky.children.forEach((o) => o.material.dispose());
+  };
+  return { seed, root, fog, sky, sun, lights: [], path, update, dispose };
 }

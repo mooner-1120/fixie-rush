@@ -43,6 +43,7 @@ let clock = 0;
 let shake = 0;
 let countT = 0;
 let endT = 0;
+let rec; // 결승선을 넘는 순간 저장한 기록
 let camX = 3.4;
 let camFov = 62;
 let vis = { lean: 0, yaw: 0, steer: 0 };
@@ -78,7 +79,7 @@ function mountBike() {
 function useStage(seed) {
   const downhill = store.mode === 'downhill';
   const key = downhill ? 'mountain' : 'city';
-  if (downhill || !stages[key]) {
+  if (stages[key]?.seed !== (downhill ? seed : undefined) || !stages[key]) {
     const old = stages.mountain;
     if (downhill && old) { scene.remove(old.root); old.dispose(); }
     if (downhill) stages.mountain = buildMountain(scene, models, seed);
@@ -92,12 +93,12 @@ function useStage(seed) {
   world.update(0, path.loop);
 }
 
-function newGame() {
-  const seed = seedOverride ?? Math.floor(Math.random() * 1e9);
+// 산길은 차고에서 본 그 길을 달리고, 처음부터 다시 해도 같은 길이다. 새 산길은 차고에 돌아올 때 만든다.
+function newGame(keepRoad) {
+  const seed = seedOverride ?? (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : Math.floor(Math.random() * 1e9));
   useStage(seed);
   endT = freeze = noticeT = 0;
-  const pull = store.mode === 'downhill' ? 1 : undefined; // 산길에서는 경사가 제대로 끌어당긴다
-  game = createGame({ mode: store.mode, seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: (s) => ({ ...path.sample(s), pull }) });
+  game = createGame({ mode: store.mode, seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample });
   document.body.dataset.free = game.free ? store.mode : '';
   camX = game.bike.x;
   vis = { lean: 0, yaw: 0, steer: 0 };
@@ -106,9 +107,9 @@ function newGame() {
 
 // ---------- 차고 ----------
 const COURSES = {
-  delivery: { name: '배달' },
-  cruise: { name: '자유 주행', text: '점수도 시간도 없습니다. 은행나무 길을 원하는 만큼 달리세요. 길은 끝나지 않습니다.' },
-  downhill: { name: '산길 다운힐', text: '단풍 든 굽잇길을 끝없이 내려갑니다. 점수도 시간도 없습니다. 커브가 급하면 스키드로 도세요.' },
+  delivery: { name: '배달', title: '배달 전표' },
+  cruise: { name: '자유 주행', title: '오늘은 쉬는 날', text: '점수도 시간도 없습니다. 은행나무 길을 원하는 만큼 달리세요. 달리다 보면 해가 집니다.' },
+  downhill: { name: '산길 다운힐', title: '산으로 가는 날', text: '단풍 든 굽잇길을 끝없이 내려갑니다. 점수도 시간도 없습니다. 빠르게 들어간 커브는 스키드로 도세요.' },
 };
 function renderGarage() {
   $('courses').replaceChildren(...Object.entries(COURSES).map(([id, c]) => {
@@ -119,7 +120,6 @@ function renderGarage() {
     return label;
   }));
   showCourse();
-  $('slipNo').textContent = `${store.wins + 1}번째 배달`;
   $('slipLimit').textContent = `1.8km, ${fmt(TIME_LIMIT).replace('.0', '')} 안에`;
   $('slipBest').textContent = store.best ? `${fmt(store.best)}, ${store.bestScore.toLocaleString()}점` : '아직 없음';
   for (const fs of document.querySelectorAll('fieldset[data-kind]')) {
@@ -140,7 +140,11 @@ function renderGarage() {
   gearNote();
 }
 function showCourse() {
-  const { text } = COURSES[store.mode];
+  const { text, title } = COURSES[store.mode];
+  $('slipTitle').textContent = title;
+  $('slipNo').textContent = text ? '' : `${store.wins + 1}번째 배달`;
+  $('sprintKey').textContent = text ? '댄싱' : '댄싱, 체력 소모';
+  gearNote();
   $('slipRows').hidden = !!text;
   $('slipText').hidden = !text;
   $('slipText').textContent = text || '';
@@ -149,7 +153,7 @@ function gearNote() {
   const s = gearStats(GEARS.find((g) => g.id === store.gear).ratio);
   const base = gearStats(GEARS[1].ratio);
   const pct = (v) => `${Math.round(v * 100)}`;
-  $('gearNote').textContent = `최고 ${Math.round(s.vmax * 3.6)}km/h${s.ratio === base.ratio ? '' : `, 48×17 대비 가속 ${pct(s.accel / base.accel)}%, 제동 ${pct(s.skid / base.skid)}%`}`;
+  $('gearNote').textContent = store.mode === 'downhill' ? '내리막에서는 어떤 기어든 평지보다 빨라집니다' : `최고 ${Math.round(s.vmax * 3.6)}km/h${s.ratio === base.ratio ? '' : `, 48×17 대비 가속 ${pct(s.accel / base.accel)}%, 제동 ${pct(s.skid / base.skid)}%`}`;
 }
 function toGarage() {
   newGame();
@@ -161,7 +165,7 @@ function toGarage() {
 function start() {
   if (document.activeElement) document.activeElement.blur();
   initAudio();
-  newGame();
+  newGame(true);
   countT = 2.4;
   $('score').textContent = '0';
   $('pops').replaceChildren();
@@ -174,7 +178,6 @@ function resume() { document.activeElement?.blur(); freeze = 0.8; notice('다시
 
 function finishScreen() {
   const won = game.state === 'won';
-  const rec = record(store, game);
   $('resTitle').textContent = won ? '배달 완료' : '배달 실패';
   document.querySelector('.receipt').classList.toggle('fail', !won);
   $('resNo').textContent = won ? '' : `${Math.floor((game.bike.s / LEN) * 100)}% 지점`;
@@ -199,6 +202,7 @@ function finishScreen() {
 const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat) toggleMute();
+  if (screen === 'pause' && GAME_KEYS.includes(e.code)) keys.add(e.code); // 누른 채로 돌아오면 이어서 달린다
   if (screen === 'play') {
     if (GAME_KEYS.includes(e.code)) { e.preventDefault(); keys.add(e.code); }
     if (e.repeat) return;
@@ -269,7 +273,8 @@ const HINTS = [
   { id: 'resist', key: 'S', text: '다리로 버티면 체력이 차고 콤보가 오래갑니다', when: (g) => g.bike.s > 390, done: (i) => i.resist || game.bike.s > 500 },
 ];
 const FREE_HINTS = {
-  cruise: [{ id: 'cruise', key: 'W', text: '마음껏 달리세요. Esc를 누르면 멈춥니다', when: () => true, done: () => game.bike.s > 90 }],
+  cruise: [{ id: 'cruise', key: 'W', text: '마음껏 달리세요. Esc를 누르면 멈춥니다', when: () => true, done: () => game.bike.s > 90 },
+    { id: 'cruise2', key: 'Shift', text: '일어서서 밟으면 더 빨라집니다. 지치지 않습니다', when: (g) => g.bike.s > 90, done: () => game.bike.sprinting || game.bike.s > 500 }],
   downhill: [
     { id: 'down1', key: 'A D', text: '커브에서는 바깥으로 밀립니다. 안쪽으로 꺾으세요', when: () => true, done: () => game.bike.s > 160 },
     { id: 'down2', key: 'Space', text: '급커브는 방향키와 함께 눌러 미끄러지며 도세요', when: (g) => g.bike.s > 160, done: () => game.skidBest > 0.5 || game.bike.s > 420 },
@@ -311,6 +316,7 @@ function hud(input, dt) {
 }
 
 function handle(e) {
+  if (e.type === 'win' || e.type === 'lose') rec = record(store, game);
   const b = game.bike;
   const [x, y, z] = path.point(b.s, b.x, 0.5);
   const sparks = (n, hex) => { for (let i = 0; i < n; i++) fx.spawn([x, y, z], [(Math.random() - 0.5) * 7, Math.random() * 5, (Math.random() - 0.5) * 7], hex, { life: 0.5, size: 0.07, g: 12, alpha: 1 }); };
@@ -322,14 +328,19 @@ function handle(e) {
       b.fallSide = Math.sign(b.pushX - b.x) || 1;
       for (let i = 0; i < 9; i++) fx.spawn([x, y - 0.3, z], [(Math.random() - 0.5) * 4, Math.random() * 1.6, (Math.random() - 0.5) * 4], '#d9cfc4', { life: 0.8, size: 0.4, grow: 1.6, alpha: 0.5 });
       if (e.kind !== 'ped') pop({ car: '차량 충돌', door: '차 문 충돌', barrier: '공사장 충돌', digger: '공사장 충돌' }[e.kind], 'bad');
-      if (!reduced) $('flash').animate([{ opacity: 0.85 }, { opacity: 0 }], 600);
+      if (!reduced) $('flash').animate([{ opacity: game.free ? 0.3 : 0.85 }, { opacity: 0 }], 600);
       break;
     case 'scrape': sfx.scrape(); shake = Math.max(shake, 0.3); sparks(12, '#ffd27a'); pop('긁힘', 'bad'); break;
+    case 'curb':
+      if (clock < curbT) break;
+      curbT = clock + 0.22;
+      sfx.scrape(); shake = Math.max(shake, 0.28); sparks(game.mode.rush ? 22 : 6, '#ffd27a');
+      break;
     case 'cone': sfx.cone(); shake = Math.max(shake, 0.18); break;
     case 'penalty': pop(`${e.label} ${e.pts.toLocaleString()}`, 'bad'); break;
     case 'comboLost': pop(`콤보 ${e.combo} 끊김`); break;
     case 'honk': sfx.horn(Math.abs(e.car.s - b.s)); break;
-    case 'door': sfx.door(); notice('오른쪽 차 문 열림', 1.4, 1); break;
+    case 'door': sfx.door(); notice(`${e.car.dir > 0 ? '오른쪽' : '왼쪽'} 차 문 열림`, 1.4, 1); break;
     case 'warn': sfx.warn(); notice(e.text, 1.8, 2); break;
     case 'boost': sfx.boost(); break;
     case 'win':
@@ -344,6 +355,7 @@ function handle(e) {
 
 // ---------- 한 프레임 ----------
 let lastCount = '';
+let curbT = 0;
 let warned = null;
 const NONE = { steer: 0, pedal: false, resist: false, skid: false, sprint: false };
 
@@ -417,6 +429,7 @@ function tick(dt) {
   updateAudio({ v: b.v, skidding: b.skidding && screen === 'play', playing: screen === 'play', combo: game.combo, sprinting: b.sprinting, resisting: input.resist && b.v > 3, urgent: !game.free && game.time < 20, calm: game.free });
 }
 
+const DUSK = Object.fromEntries(Object.entries({ far0: '#ffffff', far1: '#8d6a94', fog: '#c98a86', sun0: '#ffe2b8', sun1: '#ff9a62', hemi0: '#dcebfa', hemi1: '#a99ad6' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const look = new THREE.Vector3();
 function placeCamera(dt) {
   const b = game.bike;
@@ -456,6 +469,16 @@ function placeCamera(dt) {
   camFov += (wantFov - camFov) * (screen === 'play' ? 1 - Math.exp(-dt * 4) : 1);
   if (Math.abs(camera.fov - camFov) > 0.01) { camera.fov = camFov; camera.updateProjectionMatrix(); }
   world.sky.position.copy(camera.position);
+  // 끝없는 코스는 달리는 동안 해가 졌다가 다시 뜬다
+  const dusk = game.free ? (1 - Math.cos(b.s / 1000)) / 2 : 0;
+  world.sky.userData.dusk.value = dusk;
+  world.sky.userData.far.material.color.copy(DUSK.far0).lerp(DUSK.far1, dusk);
+  world.day ||= world.fog.color.clone();
+  world.fog.color.copy(world.day).lerp(DUSK.fog, dusk);
+  sunLight.color.copy(DUSK.sun0).lerp(DUSK.sun1, dusk);
+  sunLight.intensity = 2.7 - dusk * 0.7;
+  hemi.color.copy(DUSK.hemi0).lerp(DUSK.hemi1, dusk);
+  hemi.intensity = 2.1 - dusk * 0.5;
   const c = path.point(b.s + 26, 0, 0);
   sunLight.target.position.set(...c);
   sunLight.position.copy(sunLight.target.position).addScaledVector(world.sun, 95);
