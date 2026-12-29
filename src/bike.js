@@ -102,9 +102,6 @@ function makeWheel(kind, skin, tireColor) {
   } else {
     const d = new THREE.Mesh(dish([[0.02, 0.06], [0.11, 0.045], [0.125, 0.03], [0.21, 0.027], [0.225, 0.012], [R - 0.03, 0.006]]), skin);
     g.add(d);
-    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.062), lam('#ffffff'));
-    mark.position.y = 0.17;
-    g.add(mark);
   }
   g.rotation.y = Math.PI / 2; // 바퀴 축을 x로
   const spin = new THREE.Group();
@@ -309,6 +306,7 @@ export function makeBike(look, kit, people) {
     // 앞으로 고꾸라졌다가 옆으로 눕고, 끝에 다시 일어선다
     const fall = p.crash ? Math.sin(Math.PI * Math.min(1, p.crash) ** 0.7) : 0;
     const buck = p.crash ? Math.max(0, 1 - p.crash * 2.6) : 0;
+    const down = p.crash && p.v < 0.3; // 넘어진 채 멈췄으면 팔을 늘어뜨리고 고개를 숙인다
     const won = p.rest === 'win' ? state.rest : 0;
     const slump = p.rest === 'fail' ? state.rest : 0;
     front.rotation.x -= (p.v / R) * dt;
@@ -329,7 +327,7 @@ export function makeBike(look, kit, people) {
     torso.quaternion.setFromUnitVectors(UP, dir.subVectors(pt.sh, pt.hip).normalize());
     hips.quaternion.copy(torso.quaternion).slerp(REST, 0.6); // 안장에 닿는 골반은 덜 숙인다
     head.position.set(pt.sh.x, pt.sh.y + 0.2, pt.sh.z - 0.1);
-    head.rotation.set(-0.05 + tuck * 2 - slump * 0.9 + won * 0.2 + fall * 0.5, -p.steer * 0.35, p.lean * 0.6);
+    head.rotation.set(-0.05 + tuck * 2 - slump * 0.9 + won * 0.2 + fall * (down ? -0.7 : 0.5), -p.steer * 0.35, p.lean * 0.6);
     setLimb(neck, pt.a.copy(pt.sh).setY(pt.sh.y - 0.04), pt.b.copy(head.position).setY(head.position.y - 0.02));
     dir.subVectors(pt.sh, pt.hip).normalize();
     bag.position.addVectors(pt.hip, pt.sh).multiplyScalar(0.5).add(pt.a.set(0, -dir.z * 0.28, dir.y * 0.28));
@@ -354,7 +352,7 @@ export function makeBike(look, kit, people) {
       const sd = i ? 1 : -1;
       pt.a.set(pt.sh.x + sd * 0.205, pt.sh.y - 0.055, pt.sh.z + 0.02);
       pt.b.set(sd * GRIP.x * Math.cos(steer.rotation.y), GRIP.y + 0.02, GRIP.z - sd * GRIP.x * Math.sin(steer.rotation.y));
-      pt.b.lerp(pt.e.set(sd * 0.62, pt.sh.y + 0.18 + Math.sin(p.t * 25 + i * 2) * 0.12, pt.sh.z - 0.2), Math.min(1, fall * 1.5));
+      pt.b.lerp(pt.e.set(sd * (down ? 0.34 : 0.62), pt.sh.y + (down ? -0.42 : 0.18 + Math.sin(p.t * 25 + i * 2) * 0.12), pt.sh.z - 0.2), Math.min(1, fall * 1.5));
       if (i) pt.b.lerp(pt.e.set(0.46, pt.sh.y + 0.56 + Math.sin(p.t * 7) * 0.05, pt.sh.z - 0.05), won);
       joint(pt.a, pt.b, 0.32, 0.32, pt.e.set(sd * 0.7, -0.7, 0.2), pt.knee);
       setLimb(l.upper, pt.a, pt.knee);

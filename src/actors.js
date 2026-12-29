@@ -156,7 +156,7 @@ export function makeActors(scene, models, people) {
   for (const x of [-2, 2]) barrier.at(mat(x, 0.75, 0, 0, 5)).add(models['roads/construction-light']);
   const barrierGeo = barrier.build();
   // 하늘이 비친 물웅덩이. 가장자리는 젖은 길로 번지고, 비스듬한 밝은 띠로 하늘을 비춘다.
-  const SKY = new THREE.Color('#b4c9e6');
+  const SKY = new THREE.Color('#8797ae');
   const pool = (x, z, rx, rz, turn) => {
     const g = new THREE.RingGeometry(0, 1, 48, 24);
     const p = g.attributes.position;
@@ -167,9 +167,9 @@ export function makeActors(scene, models, people) {
       const r = Math.hypot(px, py);
       const t = Math.atan2(py, px);
       const k = 1 + 0.13 * Math.sin(2 * t + turn) + 0.1 * Math.sin(3 * t + 1 + turn) + 0.04 * Math.sin(7 * t);
-      water.set('#3a4d69').lerp(SKY, Math.abs(px * 0.7 + py - 0.25) < 0.13 || Math.abs(px * 0.7 + py + 0.12) < 0.05 ? 0.85 : 0.38);
-      if (r > 0.88) water.set('#20242e');
-      c.push(water.r, water.g, water.b, r > 0.98 ? 0 : 0.92);
+      water.set('#3a4d69').lerp(SKY, Math.abs(px * 0.7 + py - 0.25) < 0.13 || Math.abs(px * 0.7 + py + 0.12) < 0.05 ? 0.75 : 0.25);
+      if (r > 0.94) water.set('#2a303d');
+      c.push(water.r, water.g, water.b, Math.min(0.85, (1 - r) * 5));
       p.setXYZ(i, x + px * rx * k, 0.06, z - py * rz * k);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(c, 4));
@@ -244,7 +244,7 @@ export function makeActors(scene, models, people) {
       // 카메라를 덮는 차는 그리지 않는다
       // 도착해서 카메라가 오른쪽으로 돌아 나올 때는 그 자리를 비운다
       const aside = (o) => g.state === 'won' && o.kind === 'car' && !o.parked && o.dir < 0 && Math.abs(o.s - g.bike.s) < 26 || g.state === 'won' && o.kind === 'car' && o.x > g.bike.x + 1.4 && o.x < g.bike.x + 12 && Math.abs(o.s - g.bike.s - 1) < o.len / 2 + 9;
-      const inCamera = (o) => aside(o) || (o.kind === 'car' && Math.abs(o.s - g.bike.s + 4) < o.len / 2 + 1.2 && Math.abs(o.x - g.bike.x) < o.w / 2 + (o.dir < 0 && !o.parked ? 1.5 : o.type === 'bus' ? 1 : 0.5)) || (o.kind === 'ped' && o.s < g.bike.s - 0.8 && Math.abs(o.x - g.bike.x) < 1.6);
+      const inCamera = (o) => aside(o) || (o.kind === 'car' && Math.abs(o.s - g.bike.s + 4) < o.len / 2 + 1.2 && Math.abs(o.x - g.bike.x) < o.w / 2 + (o.dir < 0 && !o.parked ? (o.s < g.bike.s + 1 ? 2.6 : 1.5) : o.type === 'bus' ? 1 : 0.5)) || (o.kind === 'ped' && o.s < g.bike.s - 0.8 && Math.abs(o.x - g.bike.x) < 1.6);
       for (const list of [g.cars, g.parked, g.statics, g.peds, g.cross]) for (const o of list) if (o.s > s0 && o.s < s1 && Math.abs(o.s - g.bike.s) >= clear && !inCamera(o)) draw(o, s0, time, dt);
       for (const [o, e] of shown) if (e.seen !== time) { e.obj.visible = false; pools[e.key].push(e); shown.delete(o); }
     },

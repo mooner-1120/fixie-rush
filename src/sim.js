@@ -150,7 +150,7 @@ function buildCourse(rand, job) {
   }
   for (const s of pulls) parked.push({ kind: 'car', parked: true, pull: 0, type: 'truck', ...CARS.truck, s, x: PARK_X, v: 0, vx: 0, dir: 1, tint: Math.floor(rand() * 8), door: 0, yaw: 0 });
   for (const s of stops) {
-    parked.push({ kind: 'car', parked: true, type: 'bus', ...CARS.bus, s, x: 7.6, v: 0, vx: 0, dir: 1, tint: Math.floor(rand() * 8), door: 0, braking: true });
+    parked.push({ kind: 'car', parked: true, type: 'bus', ...CARS.bus, s, x: 7.9, v: 0, vx: 0, dir: 1, tint: rand() < 0.5 ? 2 : 5, door: 0, braking: true }); // 달리는 파란 버스와 한 덩어리로 보이지 않게 초록이나 빨강으로
     jay.push(s + 7.4); // 버스 앞머리에 가려 있다가 나온다
   }
   jay.sort((a, b) => a - b);

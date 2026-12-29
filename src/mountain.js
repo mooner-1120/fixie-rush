@@ -86,7 +86,7 @@ export function buildMountain(scene, models, seed) {
   const path = makeMountainPath(seed);
   const sun = new THREE.Vector3(-0.5, 0.62, -0.45).normalize();
   const sky = buildSky(root, sun, false);
-  const fog = new THREE.Fog('#ecd0ba', 60, 320);
+  const fog = new THREE.Fog('#b3aabf', 70, 285);
 
   // 나무 색을 단풍 산에 맞춘다: 짙은 솔숲 사이로 붉고 노란 나무
   const recolor = (g, leaf, isLeaf) => {
@@ -145,7 +145,7 @@ export function buildMountain(scene, models, seed) {
     return { y: p.y - 0.12 - Math.min(0.5, e) * 0.3 + (up * (k + 1)) / 2 + (down * (1 - k)) / 2 + n, e, k };
   }
 
-  const COLS = [-280, -200, -140, -104, -78, -58, -44, -33, -25, -19, -14.5, -11, -8.5, -6.8, -5, 0, 5, 6.8, 8.5, 11, 14.5, 19, 25, 33, 44, 58, 78, 104, 140, 200, 280];
+  const COLS = [-430, -280, -200, -140, -104, -78, -58, -44, -33, -25, -19, -14.5, -11, -8.5, -6.8, -5, 0, 5, 6.8, 8.5, 11, 14.5, 19, 25, 33, 44, 58, 78, 104, 140, 200, 280, 430];
   const PAL = ['#b58a4e', '#a8763f', '#8c7a45', '#c98f45'].map((c) => new THREE.Color(c));
   const ROCK = new THREE.Color('#9b8f88');
   const GRASS = new THREE.Color('#a59352');
@@ -167,7 +167,7 @@ export function buildMountain(scene, models, seed) {
       COLS.forEach((dx) => {
         const px = p.x + dx;
         const { y, e, k } = ground(px, p.z, s);
-        pos.push(px, y, p.z);
+        pos.push(px, Math.abs(dx) > 400 ? y - 90 : y, p.z); // 맨 바깥은 아래로 꺾어 지형이 끊긴 자리를 감춘다
         const steep = k > 0.2 ? Math.min(1, e / 7) * (1 - Math.min(1, Math.max(0, e - 9) / 8)) : 0;
         c.copy(GRASS).lerp(PAL[Math.abs(Math.round(px * 1.7 + p.z * 2.3)) % 4], Math.min(1, e / 6)).lerp(ROCK, steep * 0.75);
         col.push(c.r, c.g, c.b);
