@@ -162,6 +162,13 @@ export async function loadPeople() {
       const hex = (i) => `#${c.fromBufferAttribute(g.attributes.color, i).getHexString()}`;
       if (key === 'arm_left') Object.assign(out.colors, { sleeve: hex(lo), hand: hex(hi) });
       if (key === 'leg_left') Object.assign(out.colors, { pants: hex(lo), shoe: hex(hi) });
+      if (key === 'head') { // 귀가 가장 옆으로 나온 살색이다. 장갑 낀 손과 달리 목 색으로 쓸 수 있다.
+        g.computeBoundingBox();
+        const edge = g.boundingBox.max.x * 0.9;
+        const n = {};
+        for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) > edge) n[hex(i)] = (n[hex(i)] || 0) + 1;
+        out.colors.skin = Object.entries(n).sort((x, y) => y[1] - x[1])[0][0];
+      }
       g.rotateY(Math.PI);
       g.computeVertexNormals();
       out[key] = g;

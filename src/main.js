@@ -39,6 +39,7 @@ scene.add(hemi, sunLight, sunLight.target);
 let world; // 지금 보이는 무대
 let actors;
 let bike;
+let tryOn = {}; // 아직 열리지 않은 휠을 차고에서만 걸쳐 본다
 let game;
 let screen = 'loading';
 let clock = 0;
@@ -76,7 +77,7 @@ function mountBike() {
     scene.remove(bike.root);
     bike.root.traverse((o) => { if (o.material !== flatMaterial) for (const m of [o.material].flat()) m?.map?.dispose(); });
   }
-  bike = makeBike(store, kit, people);
+  bike = makeBike({ ...store, ...tryOn }, kit, people);
   scene.add(bike.root);
 }
 
@@ -131,14 +132,21 @@ function renderGarage() {
     box.replaceChildren(...Object.entries(ITEMS[kind]).map(([id, item]) => {
       const ok = unlocked(store, kind, id);
       const label = document.createElement('label');
-      const input = Object.assign(document.createElement('input'), { type: 'radio', name: kind, value: id, checked: store[kind] === id, disabled: !ok });
+      const input = Object.assign(document.createElement('input'), { type: 'radio', name: kind, value: id, checked: store[kind] === id, disabled: !ok && kind === 'gear' });
       const span = document.createElement('span');
       if (item.color || item.img) { // 색과 얼굴은 그림만 보여 주고 이름은 읽어 주기용으로 단다
         span.className = item.img ? 'face' : 'dot';
         span.style.background = item.img ? `center / cover url(${item.img})` : item.color;
         input.ariaLabel = label.title = item.name;
       } else span.append(ok ? item.name : `${item.name}, ${rule(kind, id).need}`);
-      input.onchange = () => { store[kind] = id; save(store); initAudio(); sfx.click(); gearNote(); if (kind !== 'gear') mountBike(); };
+      if (!ok) span.classList.add('locked');
+      input.onchange = () => {
+        tryOn = ok ? {} : { [kind]: id };
+        if (ok) { store[kind] = id; save(store); }
+        $('tryNote').textContent = ok ? '' : `미리보기입니다. ${rule(kind, id).need} 조건을 채우면 달 수 있습니다.`;
+        initAudio(); sfx.click(); gearNote();
+        if (kind !== 'gear') mountBike();
+      };
       label.append(input, span);
       return label;
     }));
@@ -188,7 +196,13 @@ function drawFaces() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   resize();
 }
-for (const t of document.querySelectorAll('input[name=tab]')) t.onchange = () => { document.body.dataset.tab = t.value; };
+for (const t of document.querySelectorAll('input[name=tab]')) t.onchange = () => { document.body.dataset.tab = t.value; spin = 0; };
+// 차고에서 끌어서 자전거를 돌려 본다
+let spin = 0;
+let dragX = null;
+addEventListener('pointerdown', (e) => { if (screen === 'title' && !e.target.closest('.slip, button')) dragX = e.clientX; });
+addEventListener('pointermove', (e) => { if (dragX !== null) { spin -= (e.clientX - dragX) * 0.008; dragX = e.clientX; } });
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { dragX = null; });
 function gearNote() {
   const s = gearStats(GEARS.find((g) => g.id === store.gear).ratio);
   const base = gearStats(GEARS[1].ratio);
@@ -203,6 +217,7 @@ function toGarage() {
 
 // ---------- 진행 ----------
 function start() {
+  if (Object.keys(tryOn).length) { tryOn = {}; $('tryNote').textContent = ''; mountBike(); }
   if (document.activeElement) document.activeElement.blur();
   initAudio();
   newGame(true);
@@ -211,7 +226,13 @@ function start() {
   $('pops').replaceChildren();
   $('hint').className = $('notice').className = '';
   lastCount = '';
+  $('count').className = '';
   show('play');
+}
+// 새 주문이 막 열렸으면 결과 화면의 큰 단추는 그 주문으로 이어진다
+function startNext() {
+  if (screen === 'result' && rec?.order) { store.order = ORDERS.indexOf(rec.order); save(store); }
+  start();
 }
 function pause() { if (screen === 'play' && game.state !== 'won' && game.state !== 'lost') { show('pause'); $('resume').focus(); } }
 function resume() { document.activeElement?.blur(); freeze = 0.8; notice('다시 달립니다', 0.8); show('play'); }
@@ -233,6 +254,7 @@ function finishScreen() {
     return d;
   }));
   $('resUnlock').textContent = [rec.order && `${rec.order.name} 주문이 열렸습니다.`, rec.unlocks.length && `차고에 새로 들어왔습니다: ${rec.unlocks.map((u) => u.name).join(', ')}`].filter(Boolean).join(' ');
+  $('again').firstChild.textContent = rec.order ? `다음 주문: ${rec.order.name} ` : '다시 배달하기 ';
   $('stamp').textContent = won ? game.grade : '';
   show('result');
   if (won) setTimeout(() => screen === 'result' && sfx.stamp(), 900);
@@ -254,14 +276,14 @@ addEventListener('keydown', (e) => {
     if (e.code === 'KeyR') start();
   } else if (e.code === 'Enter' && (screen === 'title' || screen === 'result') && !(e.target instanceof HTMLButtonElement)) {
     e.preventDefault();
-    start();
+    startNext();
   }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { if (bot) return; keys.clear(); pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !bot) pause(); });
 $('start').onclick = start;
-$('again').onclick = start;
+$('again').onclick = startNext;
 $('retry').onclick = start;
 $('resume').onclick = resume;
 $('quit').onclick = toGarage;
@@ -385,6 +407,8 @@ function handle(e) {
     case 'boost': sfx.boost(); break;
     case 'win':
       sfx.win(); endT = 2.6;
+      noticeT = 0; $('notice').className = $('hint').className = '';
+      $('count').className = 'end';
       $('count').textContent = '배달 도착!';
       setTimeout(() => { $('count').textContent = ''; }, 2300);
       for (let i = 0; i < 110; i++) fx.spawn(path.point(b.s + 2 + Math.random() * 14, (Math.random() - 0.5) * 14, 2 + Math.random() * 6), [(Math.random() - 0.5) * 5, 1 + Math.random() * 3, (Math.random() - 0.5) * 5], ['#ffc21a', '#ff8f1c', '#ffffff', '#0b5fb0'][i % 4], { life: 3.4, size: -0.3, g: 2.2, alpha: 1 });
@@ -463,7 +487,7 @@ function tick(dt) {
 
   const dusk = duskNow();
   const wet = !!game.job.rain && !game.free;
-  world.update(b.s, path.loop, dusk);
+  world.update(b.s, path.loop, dusk, wet);
   fx.rain(wet);
   if (wet && b.v > 5 && Math.random() < dt * 30) fx.spawn(path.point(b.s - 0.5, b.x, 0.08), [(Math.random() - 0.5) * 1.2, 1.6, (Math.random() - 0.5) * 1.2], '#dfe8f5', { life: 0.35, size: 0.12, g: 6, alpha: 0.5 });
   actors.update(game, path, clock, dt, screen === 'result' || screen === 'title' ? 11 : 0, wet ? 1 : dusk);
@@ -482,7 +506,7 @@ function placeCamera(dt) {
   let wantFov = 50;
   if (screen === 'title' || screen === 'result') {
     // 자전거를 옆에서 보여 준다. 전표가 가리는 쪽 반대편에 놓는다.
-    const a = screen === 'title' ? 0.95 + Math.sin(clock * 0.22) * 0.28 : 2.5 + Math.sin(clock * 0.2) * 0.2;
+    const a = screen === 'title' ? (document.body.dataset.tab === 'rider' ? 2.35 : 0.95) + spin + Math.sin(clock * 0.22) * 0.28 : 2.5 + Math.sin(clock * 0.2) * 0.2;
     const tab = screen === 'title' ? document.body.dataset.tab : '';
     const r = tab === 'rider' ? 2.7 : tab === 'bike' ? 3 : 3.5;
     camera.position.set(...path.point(b.s - Math.cos(a) * r, b.x + Math.sin(a) * r, 1.25));
@@ -527,7 +551,7 @@ function placeCamera(dt) {
   sunLight.color.copy(DUSK.sun0).lerp(DUSK.sun1, dusk);
   sunLight.intensity = wet ? 0.7 : 2.7 - dusk * 0.7;
   hemi.color.copy(DUSK.hemi0).lerp(DUSK.hemi1, dusk);
-  hemi.intensity = 2.1 - dusk * 0.5;
+  hemi.intensity = 2.5 - dusk * 0.7;
   const c = path.point(b.s + 26, 0, 0);
   sunLight.target.position.set(...c);
   sunLight.position.copy(sunLight.target.position).addScaledVector(world.sun, 95);

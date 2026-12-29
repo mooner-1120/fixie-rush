@@ -47,7 +47,7 @@ legend { color: #54678c; padding: 0; }
 body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[data-tab=rider] [data-for=rider] { display: block; }
 .opts input:checked + span:not(.dot, .face) { border-color: var(--sign); background: var(--sign); color: #fff; }
 .opts input:focus-visible + span { outline: 3px solid var(--ginkgo); outline-offset: 2px; }
-.opts input:disabled + span { color: #62708c; border-style: dashed; font-size: 13px; padding: 4px 7px; }
+.opts :is(input:disabled + span, .locked) { color: #62708c; border-style: dashed; font-size: 13px; padding: 4px 7px; }
 .opts input:disabled { cursor: not-allowed; }
 [hidden] { display: none !important; }
 #slipText { padding: 9px 0 4px; }
@@ -123,3 +123,10 @@ body[data-screen=title] #mute { bottom: 92px; right: 32px; }
 body:is([data-screen=pause], [data-screen=result]) #mute { right: auto; left: 24px; bottom: 104px; }
 
 @media (prefers-reduced-motion: reduce) { .receipt, #stamp, .hp.fill .bar { animation: none; } }
+#tryNote { font-size: 13px; color: #54678c; }
+#tryNote:empty { display: none; }
+body[data-screen=title] { cursor: grab; }
+body[data-screen=title]:active { cursor: grabbing; }
+#garage { cursor: default; }
+body:is([data-tab=bike], [data-tab=rider]) #title h1 { font-size: min(11vh, 6.2vw); }
+#count.end { place-items: end center; padding: 0 0 70px; font-size: 120px; }

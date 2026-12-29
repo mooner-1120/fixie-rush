@@ -111,7 +111,7 @@ function makePed(who) {
     return m;
   };
   part('torso');
-  part('head');
+  part('head').scale.setScalar(0.86);
   const legs = [part('leg_left'), part('leg_right')];
   const arms = [part('arm_left'), part('arm_right')];
   arms.forEach((a) => { a.rotation.order = 'XYZ'; a.rotation.z = -Math.sign(a.position.x) * 1.15; });
@@ -200,7 +200,7 @@ export function makeActors(scene, models, people) {
       const s0 = g.bike.s - 22;
       const s1 = g.bike.s + 210;
       // 카메라를 덮는 차는 그리지 않는다
-      const inCamera = (o) => (o.kind === 'car' && Math.abs(o.s - g.bike.s + 4) < o.len / 2 + 1.2 && Math.abs(o.x - g.bike.x) < o.w / 2 + 0.45) || (o.kind === 'ped' && o.s < g.bike.s - 0.8 && Math.abs(o.x - g.bike.x) < 1.6);
+      const inCamera = (o) => (o.kind === 'car' && Math.abs(o.s - g.bike.s + 4) < o.len / 2 + 1.2 && Math.abs(o.x - g.bike.x) < o.w / 2 + (o.type === 'bus' ? 1 : 0.5)) || (o.kind === 'ped' && o.s < g.bike.s - 0.8 && Math.abs(o.x - g.bike.x) < 1.6);
       for (const list of [g.cars, g.parked, g.statics, g.peds, g.cross]) for (const o of list) if (o.s > s0 && o.s < s1 && Math.abs(o.s - g.bike.s) >= clear && !inCamera(o)) draw(o, s0, time, dt);
       for (const [o, e] of shown) if (e.seen !== time) { e.obj.visible = false; pools[e.key].push(e); shown.delete(o); }
     },

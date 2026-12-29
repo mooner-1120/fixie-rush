@@ -286,9 +286,19 @@ export function buildWorld(scene, models, path) {
     const a = g.attributes.color;
     const c = new THREE.Color();
     const to = new THREE.Color(hex);
-    for (let i = 0; i < a.count; i++) { c.fromBufferAttribute(a, i); if (c.b < 0.2) a.setXYZ(i, to.r * 1.35, to.g * 1.35, to.b * 1.35); }
-    return g;
-  }));
+    const crown = [];
+    for (let i = 0; i < a.count; i++) { c.fromBufferAttribute(a, i); if (c.b < 0.2) { crown[i] = true; a.setXYZ(i, to.r * 1.35, to.g * 1.35, to.b * 1.35); } }
+    // 잎 덩어리만 떼어 작게 덧붙여 나무마다 실루엣을 다르게 한다
+    const puff = g.clone();
+    puff.setIndex([...g.index.array].filter((_, i, all) => crown[all[i - (i % 3)]]));
+    puff.computeBoundingBox();
+    const y0 = puff.boundingBox.getCenter(new THREE.Vector3()).y;
+    const lump = (x, y, z, s) => mat(x, y0 + y - y0 * s, z, x * 9, s);
+    return [
+      new Builder().add(g).add(puff, undefined, lump(0.17, -0.03, 0.08, 0.66)).add(puff, undefined, lump(-0.15, 0.09, -0.1, 0.62)).build(),
+      new Builder().add(g).add(puff, undefined, lump(0.05, 0.2, 0.02, 0.6)).add(puff, undefined, lump(-0.18, -0.06, 0.07, 0.55)).build(),
+    ];
+  }).flat());
 
   const chunks = new Map();
   const chunk = (s) => {
@@ -406,7 +416,7 @@ export function buildWorld(scene, models, path) {
     for (let s = -84; s < S1; s += 12.5, i++) {
       if (crossAt(s, 13)) continue;
       const { b } = chunk(s);
-      const t = Math.floor(rand() * 2);
+      const t = Math.floor(rand() * 4);
       const g = leaf[Math.floor(rand() * 4)][t];
       const sc = 4.6 + rand() * 1.6;
       b.at(path.matrix(s, side * 11, 0.1)).box(0, 0.05, 0, 1.3, 0.05, 1.3, dirt);
@@ -499,17 +509,31 @@ export function buildWorld(scene, models, path) {
   const glow = new THREE.Mesh(glowB.build(), glowMat);
   tile.add(glow);
 
+  // 젖은 길: 가게 불빛이 길게 번지고 군데군데 물이 고인다
+  const wetB = new Builder().at(new THREE.Matrix4());
+  const smear = (s, x, ds, dx, color) => wetB.quad(path.point(s - ds, x - dx, 0.056), path.point(s - ds, x + dx, 0.056), path.point(s + ds, x + dx, 0.056), path.point(s + ds, x - dx, 0.056), color);
+  for (let s = 6; s < LEN - 6; s += 5.5) for (const d of [-1, 1]) if (!crossAt(s, 12)) {
+    smear(s, d * (6.4 + rand()), 1.1 + rand(), 3.4 + rand() * 2, pick(['#ff9a5a', '#ffd9a0', '#ff5a4a', '#6fa8ff', '#ffc84a', '#7fe0b0']));
+    if (rand() < 0.4) smear(s + rand() * 5, (rand() - 0.5) * 14, 1 + rand() * 2.2, 0.6 + rand() * 0.9, '#8fa3c0');
+  }
+  const wet = new THREE.Mesh(wetB.build(), new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: shadowBlob.alphaMap, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+  tile.add(wet);
+
   // 지오메트리를 공유하는 복사본 둘을 자전거 위치에 맞춰 옮겨 놓는다
   const next = tile.clone();
   scene.add(next);
   const put = (t, k) => { const p = path.lap(k); t.position.set(p.x, p.y, p.z); t.rotation.y = -p.h; };
-  function update(s, loop, dusk = 0) {
+  function update(s, loop, dusk = 0, rain = false) {
+    wet.visible = rain;
+    roadMat.color.set(rain ? '#7d8798' : '#ffffff');
+    if (rain) dusk = Math.max(dusk, 0.6);
     signMat.emissiveIntensity = 0.22 + dusk * 0.95;
     glow.visible = dusk > 0.35;
     glowMat.opacity = Math.max(0, dusk - 0.35) * 0.9;
     rest.visible = !loop;
     next.visible = loop;
-    next.children.at(-1).visible = glow.visible;
+    next.children.at(-1).visible = false; // 비는 배달에만 온다
+    next.children.at(-2).visible = glow.visible;
     const k = loop ? Math.max(0, Math.floor(s / LEN)) : 0;
     const back = loop && k > 0 && s - k * LEN < 100; // 막 넘어온 직후에는 지나온 구간을 남겨 둔다
     put(tile, k);

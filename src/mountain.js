@@ -234,7 +234,7 @@ export function buildMountain(scene, models, seed) {
     const side = () => (rnd() < 0.5 ? 1 : -1);
     for (let n = 0; n < 46; n++) {
       const s = s0 + rnd() * CHUNK;
-      const [px, , pz] = path.point(s, side() * (EDGE + 4 + rnd() ** 1.7 * 74));
+      const [px, , pz] = path.point(s, side() * (EDGE + 6.5 + rnd() ** 1.7 * 74));
       if (nearGround(px, pz, s).e > 1.2) tree(s, px, pz);
     }
     for (let n = 0; n < 26; n++) {
