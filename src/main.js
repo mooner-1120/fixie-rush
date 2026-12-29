@@ -313,7 +313,7 @@ function tick(dt) {
   vis.yaw += ((b.v > 1 ? Math.atan2(b.vx, Math.max(4, b.v)) : 0) + drift - vis.yaw) * k;
   bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, crash: b.stun > 0, t: clock }, dt);
   path.place(bike.root, b.s, b.x, 0, -vis.yaw);
-  bike.root.visible = b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 38) > -0.4;
+  bike.root.visible = game.state !== 'run' || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 38) > -0.4;
 
   // 스키드 연기와 자국
   if (b.skidding && b.v > 1) {

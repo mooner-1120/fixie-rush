@@ -78,6 +78,29 @@ function signAtlas() {
       x.font = `88px "Do Hyeon"`;
       x.fillText(name, px + 256, py + 70, 470);
     });
+    // 상점 유리문 4종: 따뜻한 실내, 진열대, 출입문
+    for (let i = 0; i < 4; i++) {
+      const px = i * 512;
+      const g = x.createLinearGradient(0, 1536, 0, 2048);
+      g.addColorStop(0, ['#fff1c9', '#e8f6ff', '#ffe0ae', '#f3ffe9'][i]);
+      g.addColorStop(1, ['#e9a75c', '#8fb9d4', '#d9824a', '#9cc58c'][i]);
+      x.fillStyle = g;
+      x.fillRect(px, 1536, 512, 512);
+      for (let k = 0; k < 3; k++) {
+        x.fillStyle = 'rgba(70,45,40,.55)';
+        x.fillRect(px + 20, 1690 + k * 100, 290, 10);
+        for (let j = 0; j < 9; j++) { x.fillStyle = SIGN_COLORS[(i + j * 3 + k) % 8][0]; const h = 34 + ((j * 7 + k * 5 + i) % 5) * 8; x.fillRect(px + 28 + j * 31, 1690 + k * 100 - h, 23, h); }
+      }
+      x.strokeStyle = '#343846';
+      x.lineWidth = 16;
+      x.strokeRect(px + 8, 1544, 496, 500);
+      x.strokeRect(px + 330, 1544, 174, 500);
+      x.fillStyle = '#343846';
+      x.fillRect(px + 160, 1544, 9, 500);
+      x.fillRect(px + 350, 1780, 12, 90);
+      x.fillStyle = 'rgba(255,255,255,.28)';
+      x.beginPath(); x.moveTo(px + 60, 2040); x.lineTo(px + 230, 1550); x.lineTo(px + 290, 1550); x.lineTo(px + 120, 2040); x.fill();
+    }
     BLADES.forEach((name, i) => {
       const [bg, fg] = SIGN_COLORS[(i * 5 + 1) % 8];
       const px = i * 128;
@@ -91,6 +114,7 @@ function signAtlas() {
   });
 }
 const shopUV = (i) => { const u = (i % 4) / 4; const r = Math.floor(i / 4); return [u + 0.002, 1 - (r + 1) / 16 + 0.002, u + 0.248, 1 - r / 16 - 0.002]; };
+const frontUV = (i) => [i / 4 + 0.001, 0.001, (i + 1) / 4 - 0.001, 0.249];
 const bladeUV = (i) => [i / 16 + 0.001, 0.252, (i + 1) / 16 - 0.001, 0.498];
 
 function roadTexture() {
@@ -309,6 +333,8 @@ export function buildWorld(scene, models, path) {
         signs.quad([x - bw / 2, y, zf + 0.06], [x + bw / 2, y, zf + 0.06], [x + bw / 2, y + bh, zf + 0.06], [x - bw / 2, y + bh, zf + 0.06], '#ffffff', uv);
       };
       const bw = Math.min(w * 0.82, 7.4);
+      const fw = Math.min(w * 0.4, 4.4);
+      for (const x of [-w * 0.22, w * 0.22]) board(x, 0.12, fw, 2.75, frontUV(Math.floor(rand() * 4)));
       board(0, 3.05, bw, bw / 4.6, shopUV(Math.floor(rand() * SHOPS.length)));
       if (h > 9 && rand() < 0.6) board((rand() - 0.5) * (w - 5.4), 6.9, 4.8, 1.15, shopUV(Math.floor(rand() * SHOPS.length)));
       // 다가오는 쪽에서 보이는 돌출 간판
