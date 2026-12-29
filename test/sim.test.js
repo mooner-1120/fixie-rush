@@ -173,6 +173,30 @@ test('스키드를 톡톡 끊어 누르는 것은 페달만 밟는 것보다 느
   assert.equal(g.combo, 1);
 });
 
+test('옆으로 미끄러져 피하면 들어올 때보다 빨라지고 점수를 더 받는다', () => {
+  const g = run(empty(), { pedal: true }, 5);
+  const v = g.bike.v;
+  g.statics.push({ kind: 'barrier', s: g.bike.s + 4.8, x: g.bike.x - 0.7, len: 1, w: 1 });
+  run(g, { skid: true, steer: -1 }, 0.55);
+  let top = 0;
+  for (let i = 0; i < 120; i++) { step(g, { ...idle, pedal: true }, DT); top = Math.max(top, g.bike.v); }
+  assert.equal(g.crashes, 0);
+  assert.equal(g.slides, 1);
+  assert.ok(top > v, `${top} > ${v}`);
+});
+
+test('한 줄로만 달리며 거듭 부딪히면 피해가 줄지 않는다', () => {
+  const g = run(empty(), { pedal: true }, 3);
+  const loss = [];
+  for (let i = 0; i < 4; i++) {
+    g.bike.hp = 100; g.bike.x = 3.4; g.bike.ghost = 0; g.bike.v = 10;
+    g.statics = [{ kind: 'barrier', s: g.bike.s + 2, x: 3.4, len: 1, w: 1 }];
+    for (let k = 0; k < 30 && g.crashes === i; k++) step(g, idle, DT);
+    loss.push(100 - g.bike.hp);
+  }
+  assert.ok(loss[2] < loss[0] && loss[3] >= 19, loss.join());
+});
+
 test('오늘의 배달은 날짜마다 다르고 같은 날에는 같다', () => {
   assert.deepEqual(dailyOrder(20270101), dailyOrder(20270101));
   assert.notDeepEqual(dailyOrder(20270101), dailyOrder(20270102));

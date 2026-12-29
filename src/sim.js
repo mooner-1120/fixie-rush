@@ -15,13 +15,13 @@ export const MODES = {
 // town은 달리는 거리(world.js의 TOWNS), crossings 교차로, crowds 양쪽 단체 횡단, seams 차선 보수.
 // zones 공사 구간, jay 무단횡단, pulls 트럭 출차, stops 정류장에 선 버스, puddles 물웅덩이. 구간 말고는 판마다 자리가 조금씩 바뀐다.
 export const ORDERS = [
-  { id: 'noon', name: '점심', item: '을지 냉면 2, 만두 1', note: '출차 트럭이 많습니다', time: 150, busy: 1.12, grip: 1, dusk: 0, grades: { S: [18000, 0.86, 1], A: [13000, 1, 3], B: [8000, 1, 6] },
+  { id: 'noon', name: '점심', item: '을지 냉면 2, 만두 1', note: '출차 트럭이 많습니다', combo: 10, time: 160, busy: 1.12, grip: 1, dusk: 0, grades: { S: [18000, 0.81, 1], A: [13000, 1, 3], B: [8000, 1, 6] },
     town: 0, crossings: [{ s: 330, cars: 0, peds: 5 }, { s: 700, cars: 2.6, peds: 4 }, { s: 1110, cars: 2.2, peds: 6 }, { s: 1520, cars: 1.9, peds: 6 }], crowds: [860], seams: [250, 1230],
     zones: [[1290, 1350]], jay: [500, 780, 1210, 1590], pulls: [420, 580, 930, 1030, 1430, 1680], stops: [], puddles: [] },
-  { id: 'evening', name: '퇴근길', item: '김치찜 3, 공깃밥 4', note: '버스 앞에서 사람이 뛰어나옵니다', time: 168, busy: 0.95, grip: 1, dusk: 0.9, grades: { S: [18000, 0.81, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
+  { id: 'evening', name: '퇴근길', item: '김치찜 3, 공깃밥 4', note: '버스 앞에서 사람이 뛰어나옵니다', combo: 12, time: 168, busy: 0.95, grip: 1, dusk: 0.9, grades: { S: [18000, 0.81, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
     town: 1, crossings: [{ s: 290, cars: 0, peds: 5 }, { s: 620, cars: 2.4, peds: 5 }, { s: 1060, cars: 0, peds: 6 }, { s: 1500, cars: 1.9, peds: 6 }], crowds: [700, 1420], seams: [380, 1160],
     zones: [[840, 890]], jay: [540, 1410], pulls: [1230, 1690], stops: [440, 770, 990, 1340, 1610], puddles: [] },
-  { id: 'rain', name: '빗길', item: '파전 2, 막걸리잔 4', note: '물웅덩이를 밟으면 방향이 안 먹습니다', time: 168, busy: 0.95, grip: 0.72, dusk: 0.3, rain: true, grades: { S: [14000, 0.83, 3], A: [10000, 1, 5], B: [6000, 1, 8] },
+  { id: 'rain', name: '빗길', item: '파전 2, 막걸리잔 4', note: '물웅덩이를 밟으면 방향이 안 먹습니다', combo: 14, time: 168, busy: 0.95, grip: 0.72, dusk: 0.3, rain: true, grades: { S: [14000, 0.83, 3], A: [10000, 1, 5], B: [6000, 1, 8] },
     town: 2, crossings: [{ s: 360, cars: 0, peds: 5 }, { s: 820, cars: 2.4, peds: 4 }, { s: 1120, cars: 0, peds: 6 }, { s: 1560, cars: 2.2, peds: 5 }], crowds: [700, 1460], seams: [230, 960],
     zones: [[480, 540], [1290, 1350]], jay: [750, 1000, 1650], pulls: [620, 1210, 1440], stops: [890], puddles: [260, 400, 590, 750, 830, 960, 1050, 1180, 1250, 1400, 1470, 1580, 1660, 1720] },
 ];
@@ -34,7 +34,7 @@ export function dailyOrder(day) {
   return {
     id: 'daily', name: '오늘의 배달', day, seed: day, town, crossings, zones,
     item: ['떡볶이 2, 튀김 1', '비빔밥 3', '칼국수 2, 겉절이', '제육 4, 계란말이', '설렁탕 2, 깍두기'][Math.floor(r() * 5)],
-    note: '오늘만 나오는 길입니다', time: 168, busy: 0.95 + r() * 0.12, grip: rain ? 0.72 : 1, dusk: rain ? 0.3 : r() < 0.5 ? 0.9 : 0, rain,
+    note: '오늘만 나오는 길입니다', combo: 12, time: 168, busy: 0.95 + r() * 0.12, grip: rain ? 0.72 : 1, dusk: rain ? 0.3 : r() < 0.5 ? 0.9 : 0, rain,
     grades: { S: [18000, 0.81, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
     crowds: some([560, 860, 1230, 1440], 0.5), seams: [250, 1180],
     jay: some([470, 780, 1230, 1620], 0.6), pulls: some([420, 580, 930, 1030, 1430, 1680], 0.6), stops: some([440, 770, 990, 1340, 1610], 0.5),
@@ -44,7 +44,7 @@ export function dailyOrder(day) {
 // 주문마다 하나씩 받는 도장
 export const GOALS = [
   { id: 'clean', name: '충돌 1번 이하', ok: (g) => g.crashes <= 1 },
-  { id: 'combo', name: '콤보 14', ok: (g) => g.maxCombo >= 14 },
+  { id: 'combo', name: '콤보', ok: (g) => g.maxCombo >= g.job.combo },
   { id: 'slide', name: '스키드 회피 2번', ok: (g) => g.slides >= 2 },
 ];
 export const SPRINT_FLOOR = 8;
@@ -467,6 +467,10 @@ function hit(g, o, edge) {
   } else {
     let dmg = o.kind === 'ped' ? 12 : o.kind === 'door' ? 15 : clamp(8 + rel * 0.6, 10, 24);
     dmg *= 1 - Math.min(0.4, g.crashes * 0.06); // 거듭 넘어진 초보가 체력으로 끝나지 않게 한다
+    // 한 줄로만 달리며 네 번 내리 부딪히면 봐주지 않는다. 앞을 안 보는 편이 유리해지지 않게 한다.
+    g.sameLine = Math.abs(b.x - (g.crashX ?? 99)) < 0.6 ? (g.sameLine || 0) + 1 : 0;
+    g.crashX = b.x;
+    if (g.sameLine > 2) dmg = Math.max(dmg, 20);
     b.hp -= dmg;
     b.stun = STUN;
     g.crashes++;
@@ -497,19 +501,25 @@ function collide(g) {
       hit(g, o, -gapX);
     }
     // 스쳐 지나간 순간 근접 판정. 주차된 차는 문이 열릴 때만 인정한다.
-    if (o.ahead && ds <= 0 && !o.touched && (!o.parked || o.pull > 0) && o.kind !== 'cone' && o.kind !== 'puddle' && gapX > 0 && gapX < 1.1 && b.v > 6 && b.ghost <= 0) {
+    if (o.ahead && ds <= 0 && !o.touched && (!o.parked || o.pull > 0) && o.kind !== 'cone' && o.kind !== 'puddle' && gapX > 0 && gapX < (g.elapsed < (g.slideTill || 0) ? 2.2 : 1.1) && b.v > 6 && b.ghost <= 0) { // 스키드는 옆으로 크게 밀리므로 더 넓게 인정한다
       const tight = gapX < 0.5;
       // 한 줄만 타고 가면 세 번째부터 콤보도 점수도 없다. 좌우로 파고들어야 한다.
       if (Math.abs(b.x - g.nearX) > 0.9) { g.stale = 0; g.nearX = b.x; } else g.stale++;
       const fresh = g.stale < 2;
-      // 위험 앞에서 0.3초 넘게, 옆으로 0.8m 넘게 미끄러지며 피하면 3초에 한 번까지 콤보가 하나 더 붙고 점수도 1.5배다
+      // 위험 앞에서 0.3초 넘게, 옆으로 0.8m 넘게 미끄러지며 피하면 3초에 한 번까지 콤보가 하나 더 붙고 300점을 더 준다
       const slide = fresh && g.elapsed < (g.slideTill || 0);
-      if (slide) { g.slideTill = 0; g.slideNext = g.elapsed + 3; b.slideUsed = true; g.slides++; addCombo(g); }
+      if (slide) { g.slideTill = 0; g.slideNext = g.elapsed + 3; b.slideUsed = true; g.slides++; addCombo(g);
+        // 제대로 미끄러져 피하면 들어올 때보다 빠르게 튀어 나가고 체력도 조금 돌아온다
+        b.skidFrom += 3;
+        b.hp = Math.min(100, b.hp + 8);
+        gain(g, 300, '스키드 회피', true);
+        if (!b.skidding) { b.boost = 1; b.boostBy = (Math.max(0, b.skidFrom - b.v) / 0.9) * 1.6; }
+      }
       if (fresh) addCombo(g); else g.comboT = Math.max(g.comboT, 2.5);
       if (fresh) g.near++;
       if (tight && fresh) b.hp = Math.min(100, b.hp + 1);
       const head = o.kind === 'car' && o.dir < 0 && !o.crossing && b.x < -0.4;
-      if (fresh) gain(g, (tight ? 200 : 100) * (head ? 1.5 : 1) * (slide ? 1.5 : 1), slide ? '스키드 회피' : o.pull ? '트럭 회피' : o.kind === 'door' ? '문 회피' : o.kind === 'ped' ? '보행자 회피' : head ? '역주행 근접' : tight ? '초근접' : '근접', tight);
+      if (fresh) gain(g, (tight ? 200 : 100) * (head ? 1.5 : 1) , o.pull ? '트럭 회피' : o.kind === 'door' ? '문 회피' : o.kind === 'ped' ? '보행자 회피' : head ? '역주행 근접' : tight ? '초근접' : '근접', tight);
       emit(g, 'near', { side: Math.sign(o.x - b.x), tight, combo: g.combo });
     }
     o.ahead = ds > 0;

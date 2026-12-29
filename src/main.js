@@ -213,7 +213,7 @@ function showCourse() {
   $('slipNote').textContent = job.day && store.streak.n > 1 ? `${job.note}. ${store.streak.n}일 연속 배달 중` : job.note;
   $('slipLimit').textContent = `1.8km, ${fmt(job.time).replace('.0', '')} 안에`;
   $('slipBest').textContent = rec ? `${fmt(rec.time)}, ${rec.score.toLocaleString()}점${rec.grade ? `, ${rec.grade}등급` : ''}` : '아직 없음';
-  $('slipStamps').replaceChildren(...GOALS.map((k) => Object.assign(document.createElement('span'), { textContent: k.name, className: store.stamps[`${job.id}-${k.id}`] ? 'got' : '' })));
+  $('slipStamps').replaceChildren(...GOALS.map((k) => Object.assign(document.createElement('span'), { textContent: k.id === 'combo' ? `${k.name} ${job.combo}` : k.name, className: store.stamps[`${job.id}-${k.id}`] ? 'got' : '' })));
   $('stampRow').hidden = !!text || !!job.day;
   $('orderBox').hidden = $('slipRows').hidden = !!text;
   $('slipText').hidden = !text;
@@ -303,7 +303,7 @@ function finishScreen() {
     d.append(Object.assign(document.createElement('dt'), { textContent: a }), Object.assign(document.createElement('dd'), { textContent: b }));
     return d;
   }));
-  $('resUnlock').textContent = [rec.stamps?.length && `도장을 받았습니다: ${rec.stamps.map((k) => k.name).join(', ')}.`, rec.order && `${rec.order.name} 주문이 열렸습니다.`, rec.unlocks.length && `차고에 새로 들어왔습니다: ${rec.unlocks.map((u) => u.name).join(', ')}`].filter(Boolean).join(' ');
+  $('resUnlock').textContent = [rec.stamps?.length && `도장을 받았습니다: ${rec.stamps.map((k) => (k.id === 'combo' ? `${k.name} ${game.job.combo}` : k.name)).join(', ')}.`, rec.order && `${rec.order.name} 주문이 열렸습니다.`, rec.unlocks.length && `차고에 새로 들어왔습니다: ${rec.unlocks.map((u) => u.name).join(', ')}`].filter(Boolean).join(' ');
   $('again').firstChild.textContent = rec.order ? `다음 주문: ${rec.order.name} ` : '다시 배달하기 ';
   $('nextGrade').textContent = won ? nextGrade(game) : '';
   $('stamp').textContent = won ? game.grade : '';
