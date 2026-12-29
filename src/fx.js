@@ -16,7 +16,8 @@ export function makeFx(scene, camera) {
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     vertexShader: `attribute vec4 tint; attribute float size; varying vec4 c; varying float leaf, a;
-      void main(){ c = tint; leaf = step(size, 0.); a = position.y * 2.3 + position.x; vec4 p = modelViewMatrix * vec4(position,1.); gl_PointSize = abs(size) * 700. / max(-p.z, .3); gl_Position = projectionMatrix * p; }`,
+      void main(){ c = tint; leaf = step(size, 0.); a = position.y * 2.3 + position.x; vec4 p = modelViewMatrix * vec4(position,1.); gl_PointSize = leaf > .5 && -p.z < 3.5 ? 0. : abs(size) * 700. / max(-p.z, .3); // 눈앞의 잎은 그리지 않는다
+      gl_Position = projectionMatrix * p; }`,
     fragmentShader: `varying vec4 c; varying float leaf, a; void main(){
       vec2 q = gl_PointCoord - .5; float d = length(q);
       if (leaf > .5) { // 은행잎: 회전하는 부채꼴

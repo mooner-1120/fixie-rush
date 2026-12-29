@@ -460,10 +460,10 @@ export function buildWorld(scene, models, path) {
     const x = -CURB + (i * CURB * 2) / 24;
     fin.at(new THREE.Matrix4()).quad(path.point(LEN + k, x, 0.05), path.point(LEN + k, x + (CURB * 2) / 24, 0.05), path.point(LEN + k + 1, x + (CURB * 2) / 24, 0.05), path.point(LEN + k + 1, x, 0.05), (i + k) % 2 ? '#f4f6fa' : '#23263a');
   }
-  const banner = new THREE.Mesh(new THREE.BoxGeometry(20, 2.3, 0.4), [0, 0, 0, 0, 1, 0].map((f) => (f
+  const banner = new THREE.Mesh(new THREE.BoxGeometry(20, 2.3, 0.4), [0, 0, 0, 0, 1, 1].map((f) => (f
     ? new THREE.MeshBasicMaterial({ map: canvasTexture(1024, 118, (x, w, h) => { x.fillStyle = '#0b5fb0'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 5; x.strokeRect(8, 8, w - 16, h - 16); x.fillStyle = '#fff'; x.font = '84px "Do Hyeon"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('배달 도착', w / 2, h / 2 + 6); }) })
     : new THREE.MeshLambertMaterial({ color: '#0b5fb0' }))));
-  banner.geometry.groups.forEach((g) => { g.materialIndex = g.materialIndex === 4 ? 4 : 0; });
+  banner.geometry.groups.forEach((g) => { g.materialIndex = g.materialIndex >= 4 ? 4 : 0; });
   path.place(banner, LEN, 0, 6.6);
   rest.add(banner, ...zoneFloor);
 

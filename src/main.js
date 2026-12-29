@@ -118,7 +118,7 @@ function newGame(keepRoad) {
 let ghost;
 let ghostRun = null;
 let trail = [];
-const ghostMat = new THREE.MeshBasicMaterial({ color: '#dff1ff', transparent: true, opacity: 0.34, depthWrite: false });
+const ghostMat = new THREE.MeshBasicMaterial({ color: '#2fe3ff', transparent: true, opacity: 0.5, depthWrite: false });
 function moveGhost(dt) {
   const b = game.bike;
   if (screen === 'play' && !game.free && game.state === 'run' && b.s >= trail.length * 5) trail.push([+game.elapsed.toFixed(2), +b.x.toFixed(2)]);
@@ -136,6 +136,9 @@ function moveGhost(dt) {
   if (on && !ghost) {
     ghost = makeBike(store, kit, people);
     ghost.root.traverse((o) => { o.castShadow = false; if (o.isMesh) o.material = ghostMat; });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 28).rotateX(-Math.PI / 2), ghostMat);
+    ring.position.y = 0.06;
+    ghost.root.add(ring);
     scene.add(ghost.root);
   }
   if (!ghost) return;
@@ -200,7 +203,7 @@ function showCourse() {
     const label = document.createElement('label');
     const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'order', checked: store.order === i, disabled: !ok });
     input.onchange = () => { store.order = i; save(store); initAudio(); sfx.click(); newGame(); showCourse(); $('orders').children[i].firstChild.focus(); };
-    label.append(input, Object.assign(document.createElement('span'), { textContent: ok ? o.name : `${o.name}, ${ORDERS[i - 1].name} 완료하면 열림` }));
+    label.append(input, Object.assign(document.createElement('span'), { textContent: ok ? o.name : orderOpen(store, i - 1) ? `${o.name}, ${ORDERS[i - 1].name} 완료하면 열림` : o.name }));
     return label;
   }));
   const job = ORDERS[store.order];
@@ -477,6 +480,10 @@ function hud(input, dt) {
   $('score').textContent = game.score.toLocaleString();
   const aim = game.free ? null : targetGrade(game);
   const goal = game.free ? '' : aim ? `${aim.id} 목표 ${aim.pts.toLocaleString()}점, 충돌 ${game.crashes}/${aim.crashes}` : '완주만 하면 C';
+  // 최고 기록이 이 자리를 지난 시각과 견준다
+  const mark = ghostRun?.[Math.floor(b.s / 5)];
+  if (mark && b.s > 60) { const d = game.elapsed - mark[0]; $('delta').textContent = `기록보다 ${Math.abs(d).toFixed(1)}초 ${d > 0 ? '늦음' : '빠름'}`; $('delta').className = d > 0 ? 'late' : ''; }
+  else $('delta').textContent = '';
   if (goal !== goalText) $('goal').textContent = goalText = goal;
   $('kmh').textContent = Math.round(b.v * 3.6);
   $('hp').style.width = `${b.hp}%`;
@@ -646,9 +653,10 @@ function placeCamera(dt) {
     // 자전거를 옆에서 보여 준다. 전표가 가리는 쪽 반대편에 놓는다.
     const a = screen === 'title' ? ({ rider: 2.35, bike: 1.45 }[document.body.dataset.tab] || 2.05) + spin + Math.sin(clock * 0.22) * 0.28 : 2.5 + Math.sin(clock * 0.2) * 0.2;
     const tab = screen === 'title' ? document.body.dataset.tab : '';
-    const r = tab === 'rider' ? 2.7 : tab === 'bike' ? 3.3 : 3.5;
+    const down = screen === 'result' && game.state === 'lost'; // 넘어진 채 끝나면 조금 물러나 낮게 본다
+    const r = tab === 'rider' ? 2.7 : tab === 'bike' ? 3.3 : down ? 4.9 : 3.5;
     camera.position.set(...path.point(b.s - Math.cos(a) * r, b.x + Math.sin(a) * r, 1.25));
-    look.set(...path.point(b.s, b.x, tab === 'rider' ? 1.2 : tab === 'bike' ? 0.72 : 0.9));
+    look.set(...path.point(b.s, b.x, tab === 'rider' ? 1.2 : tab === 'bike' ? 0.72 : down ? 0.5 : 0.9));
     camera.lookAt(look);
     const off = screen === 'title' ? -0.17 : 0.2;
     camera.setViewOffset(innerWidth, innerHeight, innerWidth * off, 0, innerWidth, innerHeight);

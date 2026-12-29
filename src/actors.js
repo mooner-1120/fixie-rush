@@ -154,8 +154,8 @@ export function makeActors(scene, models, people) {
   const rim = new THREE.RingGeometry(0.93, 1.04, 18);
   const ripple = new THREE.RingGeometry(0.3, 0.36, 18).translate(0.18, 0.1, 0);
   for (const g of [rim, ripple]) { g.scale(1.4, 2.7, 1); g.rotateX(-Math.PI / 2).translate(0, 0.066, 0); }
-  const rimMat = new THREE.MeshBasicMaterial({ color: '#eaf4ff', transparent: true, opacity: 0.75, depthWrite: false });
-  const puddleMat = new THREE.MeshBasicMaterial({ color: '#8fb0dc', transparent: true, opacity: 0.5, depthWrite: false });
+  const rimMat = new THREE.MeshBasicMaterial({ color: '#bcd6f2', transparent: true, opacity: 0.45, depthWrite: false });
+  const puddleMat = new THREE.MeshBasicMaterial({ color: '#6f97cc', transparent: true, opacity: 0.55, depthWrite: false });
   const digger = fitCar(repaint(models['cars/tractor-shovel'], '#f7b719'), 3, 5.6);
 
   let bikeS = 0;

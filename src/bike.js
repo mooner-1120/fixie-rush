@@ -27,12 +27,30 @@ function limb(r0, r1, material) {
   m.castShadow = true;
   return m;
 }
+// 보행자와 같은 각진 팔다리. over만큼 양 끝을 늘려 관절에서 두 토막이 맞물리게 한다.
+function slab(w0, d0, w1, d1, material, over) {
+  const g = new THREE.BoxGeometry(1, 1, 1);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const top = p.getY(i) > 0; p.setX(i, p.getX(i) * (top ? w1 : w0)); p.setZ(i, p.getZ(i) * (top ? d1 : d0)); }
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, material);
+  m.userData.over = over;
+  return m;
+}
+const basis = new THREE.Matrix4();
+const bx = new THREE.Vector3();
+const bz = new THREE.Vector3();
 function setLimb(m, a, b) {
   dir.subVectors(b, a);
   const l = dir.length();
   m.position.addVectors(a, b).multiplyScalar(0.5);
-  m.scale.set(1, l, 1);
-  m.quaternion.setFromUnitVectors(UP, dir.divideScalar(l));
+  m.scale.set(1, l + (m.userData.over || 0), 1);
+  dir.divideScalar(l);
+  // 넓은 면이 늘 옆을 보게 x축을 좌우에 맞춘다
+  bz.crossVectors(bx.set(1, 0, 0), dir).normalize();
+  if (bz.lengthSq() < 0.5) bz.set(0, 0, 1);
+  bx.crossVectors(dir, bz);
+  m.quaternion.setFromRotationMatrix(basis.makeBasis(bx, dir, bz));
 }
 const tube = (parent, a, b, r, material) => { const m = limb(r, r, material); setLimb(m, a, b); parent.add(m); return m; };
 const ball = (parent, p, r, material) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), material); m.position.copy(p); m.castShadow = true; parent.add(m); return m; };
@@ -151,14 +169,37 @@ export function makeBike(look, kit, people) {
   const glove = lam(who.colors.hand);
   const jacket = lam(who.colors.sleeve);
   const pants = lam(who.colors.pants);
-  const shoes = lam(who.colors.shoe);
+  // 신발이 살색으로 잡힌 캐릭터에게는 운동화를 신긴다
+  const tint = new THREE.Color(who.colors.shoe);
+  const face = new THREE.Color(who.colors.skin);
+  const bare = Math.hypot(tint.r - face.r, tint.g - face.g, tint.b - face.b) < 0.3;
+  const shoes = lam(bare ? '#eef1f5' : who.colors.shoe);
   const rider = new THREE.Group();
   lean.add(rider);
   const block = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-  const legs = [0, 1].map(() => ({ thigh: limb(0.09, 0.115, pants), shin: limb(0.076, 0.088, pants), foot: block(0.145, 0.11, 0.29, shoes), knee: new THREE.Mesh(new THREE.IcosahedronGeometry(0.092, 1), pants) }));
-  const arms = [0, 1].map(() => ({ upper: limb(0.07, 0.085, jacket), fore: limb(0.062, 0.07, jacket), cuff: limb(0.072, 0.072, jacket), hand: block(0.1, 0.15, 0.115, glove), elbow: new THREE.Mesh(new THREE.IcosahedronGeometry(0.073, 1), jacket), shoulder: new THREE.Mesh(new THREE.IcosahedronGeometry(0.098, 1), jacket) }));
+  const fist = () => {
+    const g = new THREE.Group();
+    const palm = block(0.1, 0.055, 0.125, glove); // 바 위에 얹은 손등
+    palm.position.set(0, 0.03, 0.012);
+    const fingers = block(0.094, 0.085, 0.04, glove); // 바 앞으로 감아 내린 손가락
+    fingers.position.set(0, -0.012, -0.045);
+    const thumb = block(0.032, 0.07, 0.034, glove);
+    thumb.position.set(0, -0.015, 0.03);
+    g.add(palm, fingers, thumb);
+    g.traverse((o) => { o.castShadow = true; });
+    return g;
+  };
+  const legs = [0, 1].map(() => {
+    const foot = new THREE.Group();
+    const sole = block(0.142, 0.035, 0.3, bare ? lam('#c9ced6') : lam('#e9ebef'));
+    sole.position.y = -0.045;
+    foot.add(block(0.135, 0.075, 0.28, shoes), sole);
+    foot.traverse((o) => { o.castShadow = true; });
+    return { thigh: slab(0.15, 0.17, 0.175, 0.2, pants, 0.1), shin: slab(0.125, 0.13, 0.15, 0.16, pants, 0.07), foot };
+  });
+  const arms = [0, 1].map(() => ({ upper: slab(0.115, 0.12, 0.145, 0.16, jacket, 0.09), fore: slab(0.1, 0.1, 0.115, 0.12, jacket, 0.05), hand: fist() }));
   for (const l of [...legs, ...arms]) for (const k in l) { l[k].castShadow = true; rider.add(l[k]); }
-  const hips = block(0.35, 0.21, 0.28, pants);
+  const hips = block(0.35, 0.2, 0.29, pants);
   hips.castShadow = true;
   rider.add(hips);
   // 몸통을 늘릴 때 허리 아래(치마, 옷자락)까지 늘어나지 않게 줄여 둔다
@@ -166,7 +207,7 @@ export function makeBike(look, kit, people) {
   const ty = torsoGeo.attributes.position;
   for (let i = 0; i < ty.count; i++) if (ty.getY(i) < 0) ty.setY(i, ty.getY(i) * 0.3);
   const torso = new THREE.Mesh(torsoGeo, flatMaterial);
-  torso.scale.set(1.48, 2.9, 1.25);
+  torso.scale.set(1.62, 2.75, 1.4);
   torso.castShadow = true;
   rider.add(torso);
   const head = new THREE.Group();
@@ -189,18 +230,23 @@ export function makeBike(look, kit, people) {
   face3d.castShadow = true;
   face3d.position.y = -0.1;
   head.add(face3d);
-  const neck = limb(0.1, 0.095, skin);
+  const neck = slab(0.17, 0.16, 0.16, 0.15, skin, 0.05);
   rider.add(neck);
   if (look.helmet !== 'none') {
-    const shell = (r, m, ...cut) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, ...cut), m); o.scale.set(1.06, 1, 1.04); o.position.set(0, 0.045, -0.012); o.castShadow = true; head.add(o); };
+    const shell = (r, m, ...cut) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, ...cut), m); o.scale.set(1.06, 1, 1.04); o.position.set(0, 0.045, -0.012); o.rotation.x = 0.13; o.castShadow = true; head.add(o); };
     const helmet = lam(hex('helmet'));
     helmet.side = THREE.DoubleSide;
     shell(0.245, helmet, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5);
     const stripe = lam(look.helmet === 'white' ? '#e63329' : '#ffffff');
     for (const a of [Math.PI / 2, Math.PI * 1.5]) shell(0.251, stripe, 1, 5, a - 0.2, 0.4, 0, Math.PI * 0.47);
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.462, 0.16, 0.03), skins.trim);
-    strap.position.set(0, -0.02, 0.0);
-    head.add(strap);
+    for (const s of [0.75, 1.0]) for (const x of [-1, 1]) shell(0.249, skins.trim, 1, 4, (x > 0 ? Math.PI : 0) - 0.1 + (x > 0 ? 1 : -1) * (s - 1) * 1.6, 0.2, Math.PI * 0.14, Math.PI * 0.2); // 통풍구
+    // 귀 앞뒤에서 내려와 턱 밑에서 만나는 끈
+    for (const x of [-1, 1]) {
+      const chin = V(x * 0.17, -0.11, -0.12);
+      tube(head, V(x * 0.232, 0.05, -0.08), V(x * 0.228, -0.055, -0.04), 0.011, skins.trim);
+      tube(head, V(x * 0.232, 0.05, 0.05), V(x * 0.228, -0.055, -0.04), 0.011, skins.trim);
+      tube(head, V(x * 0.228, -0.055, -0.04), chin, 0.011, skins.trim);
+    }
   }
 
   // 배달 가방: 뒤에서 늘 보이는 얼굴 같은 부분
@@ -215,8 +261,12 @@ export function makeBike(look, kit, people) {
   bag.castShadow = true;
   rider.add(bag);
 
+  kit.frame.meshes.leather.computeBoundingBox();
+  const saddle = kit.frame.meshes.leather.boundingBox;
+  const SEAT = V(0, saddle.max.y + 0.09, saddle.min.z * 0.42 + saddle.max.z * 0.58); // 안장 위에 앉은 골반 중심
   const pt = { hip: V(0, 0, 0), sh: V(0, 0, 0), foot: V(0, 0, 0), knee: V(0, 0, 0), a: V(0, 0, 0), b: V(0, 0, 0), e: V(0, 0, 0) };
   const fwd = V(0, 0.35, -1);
+  const REST = new THREE.Quaternion();
   const state = { stand: 0, skid: 0, rest: 0, resist: 0 };
 
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.9).rotateX(-Math.PI / 2), shadowBlob);
@@ -246,14 +296,14 @@ export function makeBike(look, kit, people) {
     lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75;
     lean.position.y = Math.sin(buck * Math.PI) * 0.22;
 
-    pt.hip.set(-sway * 0.9, 1.16 - state.rest * 0.2 + state.stand * 0.13 + state.skid * 0.06 + fall * 0.3, 0.2 - state.stand * 0.14 - state.skid * 0.26 - fall * 0.2 + state.resist * 0.09);
+    pt.hip.set(-sway * 0.9, SEAT.y - state.rest * 0.05 + state.stand * 0.17 + state.skid * 0.11 + fall * 0.3, SEAT.z - state.rest * 0.05 - state.stand * 0.2 - state.skid * 0.32 - fall * 0.26 + state.resist * 0.05);
     const tuck = Math.min(1, p.v / 18) * (1 - state.stand) * 0.09;
-    pt.sh.set(-sway * 0.5, 1.48 - tuck * (1 - state.resist) + state.resist * (0.1 + Math.sin(p.crank * 2) * 0.02) + state.stand * 0.06 + fall * 0.16 + won * 0.1 - slump * 0.16, -0.14 - tuck + state.resist * 0.16 - state.stand * 0.08 - state.skid * 0.06 - fall * 0.22 + won * 0.16 - slump * 0.08);
-    hips.position.copy(pt.hip).y -= 0.03;
+    pt.sh.set(-sway * 0.5, 1.43 - tuck * (1 - state.resist) + state.resist * (0.14 + Math.sin(p.crank * 2) * 0.02) + state.stand * 0.06 + fall * 0.16 + won * 0.1 - slump * 0.16, -0.1 - tuck + state.resist * 0.2 - state.stand * 0.08 - state.skid * 0.06 - fall * 0.22 + won * 0.16 - slump * 0.08);
+    hips.position.copy(pt.hip);
     torso.position.copy(pt.hip);
     torso.quaternion.setFromUnitVectors(UP, dir.subVectors(pt.sh, pt.hip).normalize());
-    hips.quaternion.copy(torso.quaternion);
-    head.position.set(pt.sh.x, pt.sh.y + 0.25, pt.sh.z - 0.1);
+    hips.quaternion.copy(torso.quaternion).slerp(REST, 0.6); // 안장에 닿는 골반은 덜 숙인다
+    head.position.set(pt.sh.x, pt.sh.y + 0.2, pt.sh.z - 0.1);
     head.rotation.set(-0.05 + tuck * 2 - slump * 0.9 + won * 0.2 + fall * 0.5, -p.steer * 0.35, p.lean * 0.6);
     setLimb(neck, pt.a.copy(pt.sh).setY(pt.sh.y - 0.04), pt.b.copy(head.position).setY(head.position.y - 0.02));
     dir.subVectors(pt.sh, pt.hip).normalize();
@@ -272,27 +322,22 @@ export function makeBike(look, kit, people) {
       pt.knee.x += sd * 0.02;
       setLimb(l.thigh, pt.a, pt.knee);
       setLimb(l.shin, pt.knee, pt.foot);
-      l.knee.position.copy(pt.knee);
-      l.foot.position.set(pt.foot.x, pt.foot.y - 0.04, pt.foot.z - 0.05);
+      l.foot.position.set(pt.foot.x, pt.foot.y - 0.02, pt.foot.z - 0.055);
       l.foot.rotation.x = Math.sin(a) * 0.25;
     });
     arms.forEach((l, i) => {
       const sd = i ? 1 : -1;
-      pt.a.set(pt.sh.x + sd * 0.195, pt.sh.y - 0.05, pt.sh.z + 0.02);
+      pt.a.set(pt.sh.x + sd * 0.205, pt.sh.y - 0.055, pt.sh.z + 0.02);
       pt.b.set(sd * GRIP.x * Math.cos(steer.rotation.y), GRIP.y + 0.02, GRIP.z - sd * GRIP.x * Math.sin(steer.rotation.y));
       pt.b.lerp(pt.e.set(sd * 0.62, pt.sh.y + 0.18 + Math.sin(p.t * 25 + i * 2) * 0.12, pt.sh.z - 0.2), Math.min(1, fall * 1.5));
       if (!i) pt.b.lerp(pt.e.set(-0.3, pt.sh.y + 0.5 + Math.sin(p.t * 7) * 0.05, pt.sh.z - 0.05), won);
-      l.shoulder.position.copy(pt.a);
-      joint(pt.a, pt.b, 0.32, 0.32, pt.e.set(sd * 0.8, -0.6, 0.2), pt.knee);
+      joint(pt.a, pt.b, 0.32, 0.32, pt.e.set(sd * 0.7, -0.7, 0.2), pt.knee);
       setLimb(l.upper, pt.a, pt.knee);
-      // 팔뚝은 손목에서 끝나고, 손은 팔뚝과 같은 방향으로 바를 쥔다
       dir.subVectors(pt.b, pt.knee).normalize();
-      pt.e.copy(pt.b).addScaledVector(dir, -0.055);
-      setLimb(l.fore, pt.knee, pt.e);
-      setLimb(l.cuff, pt.e, pt.a.copy(pt.e).addScaledVector(dir, -0.045));
-      l.elbow.position.copy(pt.knee);
+      setLimb(l.fore, pt.knee, pt.e.copy(pt.b).addScaledVector(dir, -0.055));
       l.hand.position.copy(pt.b);
-      l.hand.quaternion.copy(l.fore.quaternion);
+      // 평소에는 바를 감아쥐고, 손을 놓으면 팔뚝을 따라간다
+      l.hand.quaternion.copy(steer.quaternion).slerp(l.fore.quaternion, Math.max(Math.min(1, fall * 1.5), i ? 0 : won));
     });
   }
   return { root, pose };
