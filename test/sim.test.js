@@ -1,19 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, step, gearStats, GEARS, LEN, multiplier } from '../src/sim.js';
-import { bot } from './bot.js';
+import { createGame, step, gearStats, GEARS, multiplier } from '../src/sim.js';
+import { human, line, play } from './bot.js';
 
 const DT = 1 / 60;
 const idle = { steer: 0, pedal: false, resist: false, skid: false, sprint: false };
 const started = (opt) => Object.assign(createGame(opt), { state: 'run' });
 const empty = (opt) => Object.assign(started(opt), { cars: [], parked: [], statics: [], jay: [], lights: [] });
 const run = (g, input, sec) => { for (let i = 0; i < sec / DT; i++) step(g, { ...idle, ...input }, DT); return g; };
-
-function play(opt, botOpt) {
-  const g = started(opt);
-  while (g.state === 'run') step(g, bot(g, botOpt), DT);
-  return g;
-}
 
 test('빈 도로에서 스키드가 버티기보다, 버티기가 관성보다 빨리 멈춘다', () => {
   const stop = (input) => { const g = run(empty(), { pedal: true }, 8); const s = g.bike.s; run(g, input, 1.2); return g.bike.s - s; };
@@ -76,8 +70,9 @@ test('시간 초과와 체력 소진은 실패', () => {
 
 test('같은 방향 차량끼리 겹치지 않는다', () => {
   const g = started();
+  const drive = human();
   for (let i = 0; g.state === 'run' && i < 60 * 130; i++) {
-    step(g, bot(g), DT);
+    step(g, drive(g), DT);
     if (i % 30) continue;
     for (const a of g.cars) for (const b of g.cars) {
       if (a === b || a.dir !== b.dir || Math.abs(a.x - b.x) > 1.5) continue;
@@ -86,11 +81,16 @@ test('같은 방향 차량끼리 겹치지 않는다', () => {
   }
 });
 
-test('모든 기어로 완주할 수 있고, 아무것도 피하지 않으면 실패한다', () => {
+test('모든 기어로 완주할 수 있다', () => {
   for (const { ratio } of GEARS) {
-    const wins = [1, 2, 3, 4, 5, 6].map((seed) => play({ gear: ratio, seed })).filter((g) => g.state === 'won');
+    const wins = [1, 2, 3, 4, 5, 6].filter((seed) => play(human({ seed }), { gear: ratio, seed }).state === 'won');
     assert.ok(wins.length >= 3, `기어 ${ratio}: ${wins.length}/6`);
   }
-  assert.equal(run(started(), { pedal: true }, 200).state, 'lost');
-  assert.ok(LEN > 0);
+});
+
+test('앞을 보지 않고 한 줄만 타서는 완주하지 못한다', () => {
+  for (const x of [0, 3.4, 6.5]) {
+    const wins = [1, 2, 3, 4, 5, 6].filter((seed) => play(line(x, true), { seed }).state === 'won');
+    assert.ok(wins.length <= 1, `x=${x}: ${wins.length}/6`);
+  }
 });

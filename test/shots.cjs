@@ -27,7 +27,7 @@ const server = http.createServer((q, r) => {
   if (errors.length) console.log('ERRORS', errors);
   const shot = (n) => page.screenshot({ path: path.join(out, `${n}.png`) });
   await shot('title');
-  await page.evaluate(async () => { const { bot } = await import('/test/bot.js'); window.fixie.drive(bot); window.fixie.start(); window.fixie.advance(2); });
+  await page.evaluate(async () => { const { human } = await import('/test/bot.js'); window.fixie.drive(human()); window.fixie.start(); window.fixie.advance(2); });
   let last = 0;
   for (const t of times) {
     const info = await page.evaluate((d) => { const f = window.fixie; f.advance(d); const g = f.game; return { t: +g.elapsed.toFixed(1), s: Math.round(g.bike.s), v: +g.bike.v.toFixed(1), hp: Math.round(g.bike.hp), combo: g.combo, score: g.score, state: g.state, calls: f.renderer.info.render.calls, tris: f.renderer.info.render.triangles }; }, t - last);

@@ -1,6 +1,6 @@
 // 시뮬레이션 물체(차, 보행자, 공사 장비)를 화면에 그린다. 보이는 것만 풀에서 꺼내 쓴다.
 import * as THREE from '../vendor/three.js';
-import { Builder, flatMaterial, mat, repaint, fitCar } from './geo.js';
+import { Builder, flatMaterial, mat, repaint, fitCar, canvasTexture, shadowBlob } from './geo.js';
 import { CARS } from './sim.js';
 
 const VARIANTS = {
@@ -31,28 +31,60 @@ function busGeometry(color) {
 
 const basic = (color) => new THREE.MeshBasicMaterial({ color });
 const lampMat = { off: basic('#7a1f22'), brake: basic('#ff3b2f'), blink: basic('#ffb020') };
-const lampGeo = new THREE.BoxGeometry(0.34, 0.16, 0.05);
+lampMat.head = basic('#fff3c4');
+const lampGeos = {};
+const pair = (w, h, d, gap) => (lampGeos[[w, h, gap]] ||= new Builder().box(-gap, -h / 2, 0, w, h, d, '#ffffff').box(gap, -h / 2, 0, w, h, d, '#ffffff').build());
 
-function makeCar(geo, type) {
+// 가려져도 보이는 노란 경고판
+const alertMat = new THREE.SpriteMaterial({ depthTest: false, transparent: true, fog: false, map: canvasTexture(128, 128, (x) => {
+  x.lineJoin = 'round'; x.lineWidth = 12; x.strokeStyle = '#1b2a4a'; x.fillStyle = '#ffd21f';
+  x.beginPath(); x.moveTo(64, 14); x.lineTo(118, 110); x.lineTo(10, 110); x.closePath(); x.fill(); x.stroke();
+  x.fillStyle = '#1b2a4a'; x.fillRect(57, 44, 14, 36); x.fillRect(57, 87, 14, 13);
+}) });
+function makeAlert(parent, y) {
+  const s = new THREE.Sprite(alertMat);
+  s.renderOrder = 10;
+  s.userData.y = y;
+  parent.add(s);
+  return (on, time) => {
+    s.visible = on;
+    if (on) { s.position.y = y; s.scale.setScalar(1.35 + Math.sin(time * 16) * 0.18); }
+  };
+}
+
+function makeCar(geo, type, color) {
   const g = new THREE.Group();
   const { w, len } = CARS[type];
   const body = new THREE.Mesh(geo, flatMaterial);
   body.castShadow = true;
   g.add(body);
   const y = type === 'bus' ? 0.95 : 0.78;
-  const lamps = [-1, 1].map((x) => { const m = new THREE.Mesh(lampGeo, lampMat.off); m.position.set(x * (w / 2 - 0.24), y, len / 2 + 0.02); g.add(m); return m; });
+  const tail = new THREE.Mesh(pair(0.34, 0.16, 0.05, w / 2 - 0.24), lampMat.off);
+  tail.position.set(0, y, len / 2 + 0.02);
+  const beam = new THREE.Mesh(pair(0.42, 0.3, 0.08, w / 2 - 0.3), lampMat.head);
+  beam.position.set(0, y, -len / 2 - 0.04);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.35, len * 1.18).rotateX(-Math.PI / 2), shadowBlob);
+  blob.position.y = 0.034;
+  g.add(tail, beam, blob);
+  const alert = makeAlert(g, type === 'truck' ? 3.6 : 3);
   const blinks = [-1, 1].map((x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.3), lampMat.blink); m.position.set(x * (w / 2 + 0.02), y + 0.1, len / 2 - 0.2); g.add(m); return m; });
   const door = new THREE.Group();
-  door.position.set(-w / 2, 0.45, -1.0);
-  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 1.0), new THREE.MeshLambertMaterial({ color: '#ff5a36' }));
+  door.position.set(-w / 2, 0.75, -1.0);
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 1.0), new THREE.MeshLambertMaterial({ color }));
   panel.position.z = 0.5;
   panel.castShadow = true;
   door.add(panel);
   const glass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.8), new THREE.MeshLambertMaterial({ color: '#bcdcf2' }));
   glass.position.set(0, 0.65, 0.55);
   door.add(glass);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.3, 0.09), basic('#ff2d1f'));
+  edge.position.set(0, 0.12, 1.02);
+  door.add(edge);
   g.add(door);
-  return { obj: g, lamps, blinks, door };
+  const hole = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.05, 0.95), basic('#14151d'));
+  hole.position.set(-w / 2 - 0.005, 0.85, -0.5);
+  g.add(hole);
+  return { obj: g, tail, beam, blinks, door, hole, alert };
 }
 
 const COATS = ['#e4572e', '#2e86ab', '#f2c14e', '#6b4c9a', '#3f8f5f', '#f4f5f7'];
@@ -75,15 +107,10 @@ function makePed(tint) {
   };
   const legs = [part(-0.11, 0.8, 0.17, 0.8, '#2d3550'), part(0.11, 0.8, 0.17, 0.8, '#2d3550')];
   const arms = [part(-0.28, 1.4, 0.12, 0.6, COATS[tint]), part(0.28, 1.4, 0.12, 0.6, COATS[tint])];
-  // 머리 위 경고 표시: 무단횡단하는 사람을 멀리서 알아보게 한다
-  const mark = new THREE.Group();
-  mark.add(new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.42, 6).rotateX(Math.PI), basic('#e63329')));
-  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), basic('#e63329'));
-  dot.position.y = -0.34;
-  mark.add(dot);
-  mark.position.y = 2.6;
-  g.add(mark);
-  return { obj: g, legs, arms, mark };
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2), shadowBlob);
+  blob.position.y = 0.034;
+  g.add(blob);
+  return { obj: g, legs, arms, alert: makeAlert(g, 2.7) };
 }
 
 export function makeActors(scene, models, path) {
@@ -104,7 +131,7 @@ export function makeActors(scene, models, path) {
   const pools = {};
   const shown = new Map();
   const make = (o, key) => {
-    if (o.kind === 'car') return makeCar(cars[o.type][o.tint], o.type);
+    if (o.kind === 'car') return makeCar(cars[o.type][o.tint], o.type, VARIANTS[o.type]?.[o.tint][1]);
     if (o.kind === 'ped') return makePed(o.tint);
     if (o.kind === 'cone') return single(cone);
     if (o.kind === 'barrier') return single(barrierGeo);
@@ -126,14 +153,15 @@ export function makeActors(scene, models, path) {
     e.seen = time;
     if (o.kind === 'car') {
       // 교차로를 가로지르는 차는 90도 돌려서 그린다
-      const yaw = o.crossing ? (o.dir > 0 ? -Math.PI / 2 : Math.PI / 2) : (o.dir < 0 ? Math.PI : 0) - (o.vx || 0) * 0.09;
+      const yaw = o.crossing ? (o.dir > 0 ? -Math.PI / 2 : Math.PI / 2) : (o.dir < 0 ? Math.PI : 0) - (o.vx || 0) * 0.09 + (o.yaw || 0) * 1.45;
       path.place(e.obj, o.s, o.x, 0, yaw);
       if (o.dir < 0 && !o.crossing) e.obj.rotation.x *= -1;
       const on = Math.sin(time * 14) > 0;
-      const lamp = o.braking || (o.parked && o.opens && !o.opened) ? lampMat.brake : lampMat.off;
-      e.lamps.forEach((l) => { l.material = lamp; });
-      e.blinks.forEach((l, i) => { l.visible = on && ((o.blink || 0) * o.dir === (i ? 1 : -1) || !!o.opened); });
-      e.door.visible = !!o.opened;
+      e.tail.material = o.braking || o.alert ? lampMat.brake : lampMat.off;
+      e.beam.visible = o.pull > 0 || (o.flash > 0 && Math.sin(time * 26) > -0.2);
+      e.alert(!!o.alert || (o.pull > 0 && o.pull < 1) || o.flash > 1, time);
+      e.blinks.forEach((l, i) => { l.visible = on && ((o.blink || 0) * o.dir === (i ? 1 : -1) || !!o.opened || (o.pull > 0 && !i)); });
+      e.door.visible = e.hole.visible = !!o.opened;
       e.door.rotation.y = -(o.door || 0) * 1.25;
     } else if (o.kind === 'ped') {
       path.place(e.obj, o.s, o.x, 0, -Math.sign(o.vx) * Math.PI / 2);
@@ -141,8 +169,7 @@ export function makeActors(scene, models, path) {
       e.legs[0].rotation.x = w; e.legs[1].rotation.x = -w;
       e.arms[0].rotation.x = -w; e.arms[1].rotation.x = w;
       e.obj.rotation.z = o.down > 0 ? Math.min(1, (3 - o.down) * 5) * 1.45 : 0;
-      e.mark.visible = o.runner && !(o.down > 0) && Math.abs(o.x) < 11;
-      e.mark.position.y = 2.6 + Math.abs(Math.sin(time * 10)) * 0.15;
+      e.alert(o.runner && !(o.down > 0) && Math.abs(o.x) < 11, time);
     } else {
       path.place(e.obj, o.s, o.x);
       if (o.kind === 'cone' && o.down) { o.fly = Math.min(1, (o.fly || 0) + dt * 2.2); e.obj.position.y += Math.sin(o.fly * Math.PI) * 1.4; e.obj.rotation.z = o.fly * 7.8; }
@@ -154,7 +181,9 @@ export function makeActors(scene, models, path) {
     update(g, time, dt, clear = 0) {
       const s0 = g.bike.s - 22;
       const s1 = g.bike.s + 230;
-      for (const list of [g.cars, g.parked, g.statics, g.peds, g.cross]) for (const o of list) if (o.s > s0 && o.s < s1 && Math.abs(o.s - g.bike.s) >= clear) draw(o, s0, time, dt);
+      // 카메라를 덮는 차는 그리지 않는다
+      const inCamera = (o) => o.kind === 'car' && Math.abs(o.s - g.bike.s + 4) < o.len / 2 + 1.2 && Math.abs(o.x - g.bike.x) < o.w / 2 + 0.45;
+      for (const list of [g.cars, g.parked, g.statics, g.peds, g.cross]) for (const o of list) if (o.s > s0 && o.s < s1 && Math.abs(o.s - g.bike.s) >= clear && !inCamera(o)) draw(o, s0, time, dt);
       for (const [o, e] of shown) if (e.seen !== time) { e.obj.visible = false; pools[e.key].push(e); shown.delete(o); }
     },
   };

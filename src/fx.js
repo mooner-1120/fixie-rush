@@ -15,9 +15,17 @@ export function makeFx(scene, camera) {
   geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    vertexShader: `attribute vec4 tint; attribute float size; varying vec4 c;
-      void main(){ c = tint; vec4 p = modelViewMatrix * vec4(position,1.); gl_PointSize = size * 700. / max(-p.z, .3); gl_Position = projectionMatrix * p; }`,
-    fragmentShader: `varying vec4 c; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(c.rgb, c.a * smoothstep(.5, .3, d)); }`,
+    vertexShader: `attribute vec4 tint; attribute float size; varying vec4 c; varying float leaf, a;
+      void main(){ c = tint; leaf = step(size, 0.); a = position.y * 2.3 + position.x; vec4 p = modelViewMatrix * vec4(position,1.); gl_PointSize = abs(size) * 700. / max(-p.z, .3); gl_Position = projectionMatrix * p; }`,
+    fragmentShader: `varying vec4 c; varying float leaf, a; void main(){
+      vec2 q = gl_PointCoord - .5; float d = length(q);
+      if (leaf > .5) { // 은행잎: 회전하는 부채꼴
+        q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q; q.x /= .35 + .65 * abs(cos(a * 1.7));
+        float r = length(q - vec2(0., -.38)); float w = abs(atan(q.x, q.y + .38));
+        if (r > .8 - .12 * (1. - smoothstep(0., .12, w)) || w > .75) discard;
+        d = 0.;
+      }
+      gl_FragColor = vec4(c.rgb, c.a * smoothstep(.5, .3, d)); }`,
   }));
   points.frustumCulled = false;
   scene.add(points);
@@ -44,13 +52,14 @@ export function makeFx(scene, camera) {
   let mi = 0;
   let last = null;
 
-  const N = 70;
-  const lp = new Float32Array(N * 6);
+  const N = 60;
+  const lp = new Float32Array(N * 12);
   const seeds = Array.from({ length: N }, () => [Math.random() * Math.PI * 2, 2.2 + Math.random() * 3.2, Math.random()]);
   const lGeo = new THREE.BufferGeometry();
   lGeo.setAttribute('position', new THREE.BufferAttribute(lp, 3));
-  const lMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, fog: false });
-  const lines = new THREE.LineSegments(lGeo, lMat);
+  lGeo.setIndex(Array.from({ length: N }, (_, i) => [0, 1, 2, 2, 1, 3].map((k) => i * 4 + k)).flat());
+  const lMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  const lines = new THREE.Mesh(lGeo, lMat);
   lines.frustumCulled = false;
   camera.add(lines);
 
@@ -77,7 +86,7 @@ export function makeFx(scene, camera) {
       });
       for (const k of ['position', 'tint', 'size']) geo.attributes[k].needsUpdate = true;
       const amt = Math.max(0, (speed - 13) / 9);
-      lMat.opacity = Math.min(0.55, amt * (sprinting ? 0.7 : 0.4));
+      lMat.opacity = Math.min(0.4, amt * (sprinting ? 0.55 : 0.26));
       lines.visible = amt > 0;
       for (let i = 0; i < N; i++) {
         const q = seeds[i];
@@ -85,7 +94,11 @@ export function makeFx(scene, camera) {
         const z = -34 + q[2] * 34;
         const x = Math.cos(q[0]) * q[1];
         const y = Math.sin(q[0]) * q[1];
-        lp.set([x, y, z, x, y, z - 1.2 - amt * 1.6], i * 6);
+        const w = 0.011 + amt * 0.008;
+        const ox = -Math.sin(q[0]) * w;
+        const oy = Math.cos(q[0]) * w;
+        const z2 = z - 1.6 - amt * 3;
+        lp.set([x - ox, y - oy, z, x + ox, y + oy, z, x, y, z2, x, y, z2], i * 12);
       }
       lGeo.attributes.position.needsUpdate = true;
     },

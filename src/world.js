@@ -229,7 +229,7 @@ function buildSky(scene, sun) {
 export function buildWorld(scene, models, path) {
   const rand = rng(21);
   const pick = (a) => a[Math.floor(rand() * a.length)];
-  const sun = new THREE.Vector3(0.62, 0.52, -0.42).normalize();
+  const sun = new THREE.Vector3(0.42, 0.78, -0.4).normalize();
   const sky = buildSky(scene, sun);
   scene.fog = new THREE.Fog('#f0cdb0', 90, 360);
 
@@ -248,14 +248,14 @@ export function buildWorld(scene, models, path) {
     const a = g.attributes.color;
     const c = new THREE.Color();
     const to = new THREE.Color(hex);
-    for (let i = 0; i < a.count; i++) { c.fromBufferAttribute(a, i); if (c.b < 0.2) a.setXYZ(i, to.r, to.g, to.b); }
+    for (let i = 0; i < a.count; i++) { c.fromBufferAttribute(a, i); if (c.b < 0.2) a.setXYZ(i, to.r * 1.35, to.g * 1.35, to.b * 1.35); }
     return g;
   }));
 
   const chunks = new Map();
   const chunk = (s) => {
     const k = Math.floor((s + BACK) / 90);
-    if (!chunks.has(k)) chunks.set(k, { b: new Builder(), signs: new Builder() });
+    if (!chunks.has(k)) chunks.set(k, { b: new Builder(), back: new Builder(), signs: new Builder() });
     return chunks.get(k);
   };
   const S1 = LEN + AHEAD - 40;
@@ -315,7 +315,7 @@ export function buildWorld(scene, models, path) {
       const mid = s + w / 2;
       const c = CROSSINGS.find((k) => mid + w / 2 > k.s - 11.5 && mid - w / 2 < k.s + 11.5);
       if (c) { s = c.s + 11.6; continue; }
-      const { b, signs } = chunk(mid);
+      const { b, back, signs } = chunk(mid);
       const face = 14.4;
       const yaw = side > 0 ? -Math.PI / 2 : Math.PI / 2;
       const m = path.matrix(mid, side * (face + depth / 2), 0.1, yaw);
@@ -323,7 +323,7 @@ export function buildWorld(scene, models, path) {
       const cz = (bb.max.z + bb.min.z) / 2;
       b.at(m.clone().multiply(mat(-cx * scale, 0, -cz * scale, 0, scale))).add(tinted(name));
       // 뒤쪽 스카이라인
-      if (rand() < 0.5) b.at(path.matrix(mid, side * (face + depth + 16 + rand() * 14), 0, yaw, 10 + rand() * 2)).add(tinted(pick(HIGH)));
+      if (rand() < 0.5) back.at(path.matrix(mid, side * (face + depth + 16 + rand() * 14), 0, yaw, 10 + rand() * 2)).add(tinted(pick(HIGH)));
 
       signs.at(m);
       b.at(m);
@@ -409,16 +409,16 @@ export function buildWorld(scene, models, path) {
     fin.at(new THREE.Matrix4()).quad(path.point(LEN + k, x, 0.05), path.point(LEN + k, x + (CURB * 2) / 24, 0.05), path.point(LEN + k + 1, x + (CURB * 2) / 24, 0.05), path.point(LEN + k + 1, x, 0.05), (i + k) % 2 ? '#f4f6fa' : '#23263a');
   }
   const banner = new THREE.Mesh(new THREE.BoxGeometry(20, 2.3, 0.4), [0, 0, 0, 0, 1, 0].map((f) => (f
-    ? new THREE.MeshBasicMaterial({ map: canvasTexture(1024, 118, (x, w, h) => { x.fillStyle = '#0b5fb0'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 5; x.strokeRect(8, 8, w - 16, h - 16); x.fillStyle = '#fff'; x.font = '84px "Do Hyeon"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('여기가 배달지입니다', w / 2, h / 2 + 6); }) })
+    ? new THREE.MeshBasicMaterial({ map: canvasTexture(1024, 118, (x, w, h) => { x.fillStyle = '#0b5fb0'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 5; x.strokeRect(8, 8, w - 16, h - 16); x.fillStyle = '#fff'; x.font = '84px "Do Hyeon"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('배달 도착', w / 2, h / 2 + 6); }) })
     : new THREE.MeshLambertMaterial({ color: '#0b5fb0' }))));
   banner.geometry.groups.forEach((g) => { g.materialIndex = g.materialIndex === 4 ? 4 : 0; });
   path.place(banner, LEN, 0, 6.6);
   scene.add(banner);
 
-  for (const { b, signs } of chunks.values()) {
+  for (const { b, back, signs } of chunks.values()) {
     const mesh = new THREE.Mesh(b.build(), flatMaterial);
     mesh.castShadow = mesh.receiveShadow = true;
-    scene.add(mesh, new THREE.Mesh(signs.build(), signMat));
+    scene.add(mesh, new THREE.Mesh(back.build(), flatMaterial), new THREE.Mesh(signs.build(), signMat));
   }
 
   // 신호등

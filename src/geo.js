@@ -9,6 +9,13 @@ const I = new THREE.Matrix4();
 
 export const flatMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
 
+// 바닥에 까는 부드러운 그림자
+export const shadowBlob = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.5, color: '#1b1d2c', alphaMap: canvasTexture(64, 64, (x) => {
+  const g = x.createRadialGradient(32, 32, 4, 32, 32, 32);
+  g.addColorStop(0, '#fff'); g.addColorStop(0.55, '#999'); g.addColorStop(1, '#000');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+}) });
+
 export const mat = (x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz));
 
@@ -180,6 +187,7 @@ export function fitCar(g, w, len) {
 }
 
 export function canvasTexture(w, h, draw) {
+  if (typeof document === 'undefined') return null; // node 테스트
   const cv = document.createElement('canvas');
   cv.width = w;
   cv.height = h;

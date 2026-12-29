@@ -4,7 +4,8 @@
 /* 색: 도로 표지 파랑, 은행잎 노랑, 전표 종이, 밤색에 가까운 남색 잉크, 도장 빨강 */
 :root { --sign: #0b5fb0; --ginkgo: #ffc21a; --paper: #fbfcfe; --ink: #1b2a4a; --rule: #b9c9e2; --stamp: #d92b25; }
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; overflow: hidden; background: #f0cdb0; color: var(--ink); font: 15px/1.5 "Plex KR", sans-serif; user-select: none; }
+html, body { height: 100%; overflow: hidden; background: #f0cdb0; color: var(--ink); font: 15px/1.5 "Plex KR", sans-serif; user-select: none; word-break: keep-all; }
+#garage, .keys, .small, .receipt, #mute, #hud > * { zoom: var(--z, 1); }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 section { position: fixed; inset: 0; display: none; }
 body[data-screen=loading] #loading, body[data-screen=title] #title, body[data-screen=play] #hud, body[data-screen=pause] :is(#hud, #pause), body[data-screen=result] #result { display: block; }
@@ -21,26 +22,27 @@ body[data-screen=loading] #loading { display: grid; place-content: center; gap: 
 /* 차고 */
 #title h1 { position: absolute; right: 5vw; top: 4vh; text-align: right; font: 400 clamp(90px, 21vh, 220px)/.88 "Do Hyeon"; color: #fff; -webkit-text-stroke: 14px var(--sign); paint-order: stroke fill; transform: rotate(-4deg); }
 .slip { background: var(--paper); border-radius: 3px; color: var(--ink); }
-#garage { position: absolute; left: 4vw; top: 50%; translate: 0 -50%; width: 372px; max-height: 96vh; overflow: auto; padding: 18px 22px 22px; border-top: 10px solid var(--sign); }
+#garage { position: absolute; left: 4vw; top: 50%; translate: 0 -50%; width: 372px; max-height: calc(96vh / var(--z, 1)); overflow: auto; padding: 18px 22px 22px; border-top: 10px solid var(--sign); }
 .slip header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
 .slip header b { font: 400 28px/1.1 "Do Hyeon"; }
 .slip dl div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--rule); }
 .slip dt { color: #54678c; }
-fieldset { border: 0; padding: 0; margin-top: 11px; }
+fieldset { border: 0; padding: 0; margin-top: 8px; }
 legend { color: #54678c; padding: 0; }
-.opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+.opts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
 .opts label { position: relative; cursor: pointer; }
 .opts input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.opts span { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1.5px solid var(--rule); border-radius: 5px; }
+.opts span { display: flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1.5px solid var(--rule); border-radius: 5px; }
 .opts span i { width: 14px; height: 14px; border-radius: 50%; }
 .opts input:checked + span { border-color: var(--sign); background: var(--sign); color: #fff; }
 .opts input:focus-visible + span { outline: 3px solid var(--ginkgo); outline-offset: 2px; }
-.opts input:disabled + span { color: #62708c; border-style: dashed; font-size: 13px; padding: 6.5px 9px; }
+.opts input:disabled + span { color: #62708c; border-style: dashed; font-size: 13px; padding: 4px 7px; }
 .opts input:disabled { cursor: not-allowed; }
 #gearNote { font-size: 13px; margin-top: 5px; color: #54678c; min-height: 20px; }
 .go { display: flex; justify-content: center; align-items: center; gap: 12px; width: 100%; margin-top: 14px; padding: 11px; font: 26px/1.1 "Do Hyeon"; background: var(--ginkgo); color: var(--ink); border-radius: 5px; }
+#garage .go { position: sticky; bottom: 0; }
 .go:hover { background: #ffd457; }
-.keys { position: absolute; right: 5vw; bottom: 4vh; list-style: none; padding: 12px 18px; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: flex-end; max-width: 56vw; background: var(--ink); color: #fff; border-radius: 6px; }
+.keys { position: absolute; right: 32px; bottom: 28px; list-style: none; padding: 12px 18px; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: flex-end; max-width: 720px; background: var(--ink); color: #fff; border-radius: 6px; }
 .keys li { display: flex; align-items: center; gap: 6px; }
 
 /* 주행 화면: 도로 안내 표지판 */
@@ -62,14 +64,14 @@ legend { color: #54678c; padding: 0; }
 .hp { position: absolute; left: 24px; bottom: 24px; width: 290px; color: #fff; font-size: 22px; text-shadow: 0 2px 0 var(--ink), 0 0 10px #1b2a4acc; }
 .hp .bar { height: 17px; background: #1b2a4ab0; border: 3px solid #fff; border-radius: 9px; }
 .hp.low .bar i { background: var(--stamp); }
-#pops { position: absolute; left: 62%; bottom: 40%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-#pops div { white-space: nowrap; color: #fff; font-size: 30px; text-shadow: 0 2px 0 var(--ink), 0 0 8px #1b2a4a; animation: pop .95s ease-out forwards; }
-#pops .big { font-size: 42px; color: var(--ginkgo); }
-#pops .bad { font-size: 40px; color: #fff; background: var(--stamp); padding: 0 16px; border-radius: 6px; text-shadow: none; }
+#pops { position: absolute; right: 26px; top: 172px; display: flex; flex-direction: column; align-items: flex-end; }
+#pops div { white-space: nowrap; color: #fff; font-size: 27px; text-shadow: 0 2px 0 var(--ink), 0 0 8px #1b2a4a; animation: pop .95s ease-out forwards; }
+#pops .big { font-size: 34px; color: var(--ginkgo); }
+#pops .bad { font-size: 34px; color: #fff; background: var(--stamp); padding: 0 16px; border-radius: 6px; text-shadow: none; }
 @keyframes pop { 0% { transform: translateY(16px) scale(.6); opacity: 0; } 15% { transform: none; opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 #notice { position: absolute; left: 50%; top: 112px; translate: -50% 0; font-size: 26px; padding: 5px 20px; background: var(--ginkgo); color: var(--ink); border-radius: 6px; opacity: 0; transition: opacity .15s; }
 #notice.on { opacity: 1; }
-#hint { position: absolute; left: 50%; bottom: 13%; translate: -50% 0; font-size: 27px; color: #fff; background: #1b2a4ae0; border-radius: 8px; padding: 10px 20px; opacity: 0; transition: opacity .2s; white-space: nowrap; }
+#hint { position: absolute; left: 50%; bottom: 20px; translate: -50% 0; font-size: 27px; color: #fff; background: #1b2a4ae0; border-radius: 8px; padding: 10px 20px; opacity: 0; transition: opacity .2s; white-space: nowrap; }
 #hint.on { opacity: 1; }
 #hint kbd { font: 22px/1 "Do Hyeon"; margin-right: 8px; color: var(--ginkgo); }
 #count { position: absolute; inset: 0; display: grid; place-items: center; font-size: 210px; color: #fff; -webkit-text-stroke: 14px var(--sign); paint-order: stroke fill; }
@@ -81,7 +83,7 @@ legend { color: #54678c; padding: 0; }
 .slip button:not(.go) { display: block; width: 100%; padding: 10px; margin-top: 8px; border: 1.5px solid var(--rule); border-radius: 5px; }
 .slip button:not(.go):hover { border-color: var(--sign); }
 #result { background: linear-gradient(90deg, #1b2a4a00 30%, #1b2a4a99); }
-.receipt { position: absolute; right: 7vw; top: 50%; translate: 0 -50%; width: 440px; max-height: 96vh; overflow: auto; padding: 24px 28px 26px; border-top: 10px solid var(--sign); animation: slide .45s cubic-bezier(.2, .9, .3, 1); }
+.receipt { position: absolute; right: 7vw; top: 50%; translate: 0 -50%; width: 440px; max-height: calc(96vh / var(--z, 1)); overflow: auto; padding: 24px 28px 26px; border-top: 10px solid var(--sign); animation: slide .45s cubic-bezier(.2, .9, .3, 1); }
 @keyframes slide { from { transform: translateY(60vh) rotate(3deg); } }
 .receipt.fail { border-color: var(--stamp); }
 .receipt header b { font-size: 38px; }
@@ -91,17 +93,14 @@ legend { color: #54678c; padding: 0; }
 #resReason:empty, #resUnlock:empty { display: none; }
 #resReason { margin-top: 10px; font-size: 17px; }
 #resUnlock { margin-top: 12px; padding: 9px 13px; background: var(--ginkgo); border-radius: 5px; }
-#stamp { position: absolute; right: 26px; top: 74px; width: 116px; height: 116px; display: grid; place-items: center; font: 84px/1 "Do Hyeon"; color: var(--stamp); border: 6px solid; border-radius: 50%; rotate: -14deg; mix-blend-mode: multiply; animation: stamp .28s .75s ease-in backwards; }
+#stamp { position: absolute; right: 24px; top: 6px; width: 98px; height: 98px; display: grid; place-items: center; font: 70px/1 "Do Hyeon"; color: var(--stamp); border: 5px solid; border-radius: 50%; rotate: -14deg; mix-blend-mode: multiply; animation: stamp .28s .75s ease-in backwards; }
 #stamp:empty { display: none; }
 @keyframes stamp { from { transform: scale(3); opacity: 0; } }
 .row { display: grid; gap: 0; }
 
 body:is([data-screen=play], [data-screen=loading]) #mute { display: none; }
 #mute { position: fixed; right: 20px; bottom: 20px; padding: 8px 12px; background: #1b2a4ab0; color: #fff; border-radius: 6px; font-size: 13px; }
-body[data-screen=title] #mute { bottom: calc(4vh + 66px); right: 5vw; }
+body[data-screen=title] #mute { bottom: 92px; right: 32px; }
+body:is([data-screen=pause], [data-screen=result]) #mute { right: auto; left: 24px; }
 
-@media (max-width: 900px), (max-height: 620px) {
-  #title h1 { font-size: 70px; -webkit-text-stroke-width: 8px; }
-  .keys { max-width: 40vw; font-size: 13px; }
-}
 @media (prefers-reduced-motion: reduce) { .receipt, #stamp { animation: none; } }

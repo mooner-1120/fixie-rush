@@ -25,9 +25,9 @@ const grade = (g) => ({ need: `${g}등급 배달`, ok: (s) => (RANK[s.grade] || 
 const time = (t) => ({ need: `${t}초 안에 배달`, ok: (s) => !!s.best && s.best <= t });
 const wins = (n) => ({ need: n === 1 ? '첫 배달 완료' : `배달 ${n}번 완료`, ok: (s) => s.wins >= n });
 const RULES = {
-  frame: { red: points(15000), blue: points(60000), mint: grade('A'), black: grade('S') },
-  wheel: { deep: points(30000), tri: time(115), disc: points(150000) },
-  gear: { g49: wins(1), g52: time(120) },
+  frame: { red: points(5000), blue: points(25000), mint: grade('A'), black: grade('S') },
+  wheel: { deep: points(12000), tri: time(125), disc: points(60000) },
+  gear: { g49: wins(1), g52: time(135) },
 };
 export const ITEMS = { frame: FRAMES, wheel: WHEELS, gear: Object.fromEntries(GEARS.map((g) => [g.id, { ...g, name: g.label }])) };
 export const rule = (kind, id) => RULES[kind][id];
@@ -37,7 +37,7 @@ export const unlocked = (s, kind, id) => !RULES[kind][id] || RULES[kind][id].ok(
 export function record(s, g) {
   const locked = Object.entries(RULES).flatMap(([kind, r]) => Object.keys(r).filter((id) => !unlocked(s, kind, id)).map((id) => [kind, id]));
   const out = { newTime: false, newScore: false };
-  s.points += g.score;
+  s.points += Math.round(g.state === 'won' ? g.score : g.score / 4);
   if (g.state === 'won') {
     s.wins++;
     if (!s.best || g.elapsed < s.best) { s.best = g.elapsed; out.newTime = true; }
