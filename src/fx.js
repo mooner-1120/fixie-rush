@@ -15,10 +15,10 @@ export function makeFx(scene, camera) {
   geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    vertexShader: `attribute vec4 tint; attribute float size; varying vec4 c; varying float leaf, a;
-      void main(){ c = tint; leaf = step(size, 0.); a = position.y * 2.3 + position.x; vec4 p = modelViewMatrix * vec4(position,1.); gl_PointSize = leaf > .5 && -p.z < 3.5 ? 0. : abs(size) * 700. / max(-p.z, .3); // 눈앞의 잎은 그리지 않는다
+    vertexShader: `attribute vec4 tint; attribute float size; varying vec4 c; varying float leaf, a, bit;
+      void main(){ c = tint; leaf = step(size, 0.); bit = step(size, .17) * (1. - leaf); a = position.y * 2.3 + position.x; vec4 p = modelViewMatrix * vec4(position,1.); gl_PointSize = leaf > .5 && -p.z < 3.5 ? 0. : abs(size) * 700. / max(-p.z, .3); // 눈앞의 잎은 그리지 않는다
       gl_Position = projectionMatrix * p; }`,
-    fragmentShader: `varying vec4 c; varying float leaf, a; void main(){
+    fragmentShader: `varying vec4 c; varying float leaf, a, bit; void main(){
       vec2 q = gl_PointCoord - .5; float d = length(q);
       if (leaf > .5) { // 은행잎: 회전하는 부채꼴
         q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q; q.x /= .35 + .65 * abs(cos(a * 1.7));
@@ -26,12 +26,14 @@ export function makeFx(scene, camera) {
         if (r > .8 - .12 * (1. - smoothstep(0., .12, w)) || w > .75) discard;
         d = 0.;
       }
+      if (bit > .5) { q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q; d = abs(q.x) * 3.2 + abs(q.y); }
       gl_FragColor = vec4(c.rgb, c.a * smoothstep(.5, .3, d)); }`,
   }));
   points.frustumCulled = false;
   scene.add(points);
   const color = new THREE.Color();
   let next = 0;
+  // 물방울과 불꽃처럼 작은 알갱이(0.2 이하)는 짧은 빛줄기로 그린다
   function spawn(p, v, hex, { life = 0.6, size: sz = 0.2, grow = 0, g = 0, alpha = 0.6 } = {}) {
     const i = next++ % MAX;
     const q = ps[i];

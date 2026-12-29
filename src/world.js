@@ -106,7 +106,7 @@ function signAtlas() {
       x.font = `88px "Do Hyeon"`;
       x.fillText(name, px + 256, py + 70, 470);
     });
-    // 상점 유리문 4종: 따뜻한 실내, 진열대, 출입문
+    // 상점 유리문 4종: 0·2 물건 진열대, 1 식탁과 등, 3 블라인드와 안내문
     for (let i = 0; i < 4; i++) {
       const px = i * 512;
       const g = x.createLinearGradient(0, 1536, 0, 2048);
@@ -114,7 +114,25 @@ function signAtlas() {
       g.addColorStop(1, ['#e9a75c', '#8fb9d4', '#d9824a', '#9cc58c'][i]);
       x.fillStyle = g;
       x.fillRect(px, 1536, 512, 512);
-      for (let k = 0; k < 3; k++) {
+      if (i === 1) {
+        for (const k of [0, 1, 2]) { // 천장에 매단 등과 식탁, 의자
+          const cx = px + 66 + k * 104;
+          x.fillStyle = '#4a3a3a'; x.fillRect(cx - 2, 1552, 4, 90);
+          x.fillStyle = '#d7463a'; x.beginPath(); x.moveTo(cx - 34, 1680); x.lineTo(cx - 12, 1640); x.lineTo(cx + 12, 1640); x.lineTo(cx + 34, 1680); x.fill();
+          x.fillStyle = '#fff6cf'; x.beginPath(); x.arc(cx, 1684, 15, 0, 7); x.fill();
+          x.fillStyle = '#7a4a32'; x.fillRect(cx - 40, 1880, 80, 16); x.fillRect(cx - 5, 1896, 10, 120);
+          x.fillStyle = '#f7f3ea'; x.beginPath(); x.ellipse(cx, 1874, 22, 9, 0, 0, 7); x.fill();
+          x.fillStyle = '#55382c'; x.fillRect(cx - 52, 1930, 26, 90); x.fillRect(cx + 26, 1930, 26, 90);
+        }
+      } else if (i === 3) {
+        x.fillStyle = '#ffffffcc';
+        for (let y = 1560; y < 1800; y += 22) x.fillRect(px + 20, y, 290, 14);
+        x.fillStyle = '#0f7a6c'; x.fillRect(px + 44, 1830, 110, 150);
+        x.fillStyle = '#fff'; x.fillRect(px + 88, 1850, 22, 70); x.fillRect(px + 64, 1874, 70, 22); x.fillRect(px + 60, 1944, 78, 9);
+        x.fillStyle = '#2f5fa8'; x.fillRect(px + 190, 1850, 96, 120);
+        x.fillStyle = '#ffd23f'; x.fillRect(px + 204, 1866, 68, 34);
+        x.fillStyle = '#fff'; for (const y of [1916, 1934, 1952]) x.fillRect(px + 204, y, 68, 8);
+      } else for (let k = 0; k < 3; k++) {
         x.fillStyle = 'rgba(70,45,40,.55)';
         x.fillRect(px + 20, 1690 + k * 100, 290, 10);
         for (let j = 0; j < 9; j++) { x.fillStyle = SIGN_COLORS[(i + j * 3 + k) % 8][0]; const h = 34 + ((j * 7 + k * 5 + i) % 5) * 8; x.fillRect(px + 28 + j * 31, 1690 + k * 100 - h, 23, h); }
@@ -142,6 +160,8 @@ function signAtlas() {
   });
 }
 const shopUV = (i) => { const u = (i % 4) / 4; const r = Math.floor(i / 4); return [u + 0.002, 1 - (r + 1) / 16 + 0.002, u + 0.248, 1 - r / 16 - 0.002]; };
+// 간판에 맞는 가게 안: 음식점은 식탁, 병원과 사무실은 블라인드, 나머지는 진열대
+const frontOf = (name, i) => (/국밥|분식|김밥|만두|칼국수|곱창|갈비|카페|치킨|냉면|족발|커피/.test(name) ? 1 : /외과|치과|부동산|노래방|PC방|안경|태권도|미용실|학원/.test(name) ? 3 : (i % 2) * 2);
 const frontUV = (i) => [i / 4 + 0.001, 0.001, (i + 1) / 4 - 0.001, 0.249];
 const bladeUV = (i) => [i / 16 + 0.001, 0.252, (i + 1) / 16 - 0.001, 0.498];
 
@@ -321,7 +341,7 @@ export function buildWorld(scene, models, path, town = 0) {
   const chunks = new Map();
   const chunk = (s) => {
     const k = Math.floor(s / 90);
-    if (!chunks.has(k)) chunks.set(k, { b: new Builder(), back: new Builder(), signs: new Builder() });
+    if (!chunks.has(k)) chunks.set(k, { b: new Builder(), solid: new Builder(), shade: new Builder(), back: new Builder(), signs: new Builder() });
     return chunks.get(k);
   };
   const S1 = LEN + AHEAD - 40;
@@ -362,7 +382,7 @@ export function buildWorld(scene, models, path, town = 0) {
     // 교차로 안쪽 길가 건물
     for (const side of [-1, 1]) for (const d of [-1, 1]) for (let x = 27; x < 85; x += 15) {
       const g = tinted(pick(LOW));
-      b.at(path.matrix(c.s + d * 18, side * x, 0, d > 0 ? 0 : Math.PI, 10)).add(g);
+      chunk(c.s).solid.at(path.matrix(c.s + d * 18, side * x, 0, d > 0 ? 0 : Math.PI, 10)).add(g);
     }
     b.at(new THREE.Matrix4());
   }
@@ -384,13 +404,14 @@ export function buildWorld(scene, models, path, town = 0) {
       // 반복 구간의 이음매에 걸치는 건물은 두지 않는다
       const seam = [0, LEN].find((k) => s < k - 0.01 && s + w > k);
       if (seam !== undefined) { s = seam; continue; }
-      const { b, back, signs } = chunk(mid);
+      const { b, solid, shade, back, signs } = chunk(mid);
       const face = 14.4;
       const yaw = side > 0 ? -Math.PI / 2 : Math.PI / 2;
       const m = path.matrix(mid, side * (face + depth / 2), 0.1, yaw);
       const cx = (bb.max.x + bb.min.x) / 2;
       const cz = (bb.max.z + bb.min.z) / 2;
-      b.at(m.clone().multiply(mat(-cx * scale, 0, -cz * scale, 0, scale))).add(tinted(name));
+      solid.at(m.clone().multiply(mat(-cx * scale, 0, -cz * scale, 0, scale))).add(tinted(name));
+      shade.at(m).box(0, 0, 0, w - 0.3, h - 0.2, depth - 0.3, '#ffffff');
       // 뒤쪽 스카이라인
       if (rand() < 0.5) back.at(path.matrix(mid, side * (face + depth + 16 + rand() * 14), 0, yaw, 10 + rand() * 2)).add(tinted(pick(HIGH)));
 
@@ -403,8 +424,9 @@ export function buildWorld(scene, models, path, town = 0) {
       };
       const bw = Math.min(w * 0.82, 7.4);
       const fw = Math.min(w * 0.4, 4.4);
-      for (const x of [-w * 0.22, w * 0.22]) board(x, 0.12, fw, 2.75, frontUV(Math.floor(rand() * 4)));
-      board(0, 3.05, bw, bw / 4.6, shopUV(Math.floor(rand() * SHOPS.length)));
+      const shop = Math.floor(rand() * SHOPS.length);
+      for (const x of [-w * 0.22, w * 0.22]) board(x, 0.12, fw, 2.75, frontUV(frontOf(SHOPS[shop], shop)));
+      board(0, 3.05, bw, bw / 4.6, shopUV(shop));
       if (h > 9 && rand() < 0.6) board((rand() - 0.5) * (w - 5.4), 6.9, 4.8, 1.15, shopUV(Math.floor(rand() * SHOPS.length)));
       // 다가오는 쪽에서 보이는 돌출 간판
       const blades = h > 10 ? 1 + Math.floor(rand() * 2.4) : 1;
@@ -485,13 +507,19 @@ export function buildWorld(scene, models, path, town = 0) {
   path.place(banner, LEN, 0, 6.6);
   rest.add(banner, ...zoneFloor);
 
-  for (const [k, { b, back, signs }] of chunks) {
+  const shadeMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  for (const [k, { b, solid, shade, back, signs }] of chunks) {
     const parent = k < 0 ? scene : k < LEN / 90 ? tile : rest;
     const mesh = new THREE.Mesh(b.build(), flatMaterial);
     mesh.castShadow = mesh.receiveShadow = true;
+    // 건물 그림자는 겉모양만 닮은 상자가 대신 드리워 그릴 양을 줄인다
+    const town = new THREE.Mesh(solid.build(), flatMaterial);
+    town.receiveShadow = true;
+    const box = new THREE.Mesh(shade.build(), shadeMat);
+    box.castShadow = true;
     const group = new THREE.Group();
     group.userData.k = k;
-    group.add(mesh, new THREE.Mesh(back.build(), flatMaterial), new THREE.Mesh(signs.build(), signMat));
+    group.add(mesh, town, box, new THREE.Mesh(back.build(), flatMaterial), new THREE.Mesh(signs.build(), signMat));
     parent.add(group);
   }
 

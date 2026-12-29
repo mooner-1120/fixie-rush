@@ -390,7 +390,7 @@ function stepPeds(g, dt) {
   // 양쪽에서 네 명씩 마주 걸어온다. 가운데 틈이 닫히기 전에 지나거나, 스키드로 세우고 기다린다.
   while (g.crowds.length && g.crowds[0] - b.s < Math.max(34, b.v * 3)) {
     const s = g.crowds.shift();
-    for (const d of [-1, 1]) for (let i = 0; i < 4; i++) g.peds.push(ped(g, s + (g.rand() - 0.5) * 1.6 + d * 0.8, d * (9.9 + i * 1.35), -d * 2.5, i === 0));
+    for (const d of [-1, 1]) for (let i = 0; i < 4; i++) g.peds.push({ ...ped(g, s + (g.rand() - 0.5) * 1.6 + d * 0.8, d * (9.9 + i * 1.35), -d * 2.5, i === 0), tint: (Math.round(s) + i * 2 + (d > 0 ? 1 : 0)) % 12 }); // 같은 사람이 둘 나오지 않게
     emit(g, 'warn', { text: '양쪽에서 단체 횡단' });
   }
   for (const p of g.peds) {

@@ -52,9 +52,10 @@ function makeAlert(parent, y) {
   s.renderOrder = 10;
   s.userData.y = y;
   parent.add(s);
+  // 가까우면 줄여 길을 가리지 않는다
   return (on, time, dist = 0) => {
     s.visible = on;
-    if (on) { s.position.y = y; const k = Math.max(1.3, dist * 0.062); s.scale.setScalar(k * (1 + Math.sin(time * 16) * 0.13)); s.position.y = y + k * 0.25; }
+    if (on) { s.position.y = y; const k = dist < 8 ? 0.5 + Math.max(0, dist) * 0.1 : Math.max(1.3, dist * 0.062); s.scale.setScalar(k * (1 + Math.sin(time * 16) * 0.13)); s.position.y = y + k * 0.25; }
   };
 }
 
@@ -148,12 +149,13 @@ export function makeActors(scene, models, people) {
   for (const x of [-2, 2]) barrier.at(mat(x, 0.75, 0, 0, 5)).add(models['roads/construction-light']);
   const barrierGeo = barrier.build();
   // 하늘이 비친 물웅덩이. 가장자리가 울퉁불퉁한 납작한 판이다.
+  const wob = (n) => 1 + 0.13 * Math.sin((n % 18) * 2.1) + 0.08 * Math.sin((n % 18) * 0.9);
   const puddleGeo = new THREE.CircleGeometry(1, 18);
-  for (let i = 1, p = puddleGeo.attributes.position; i < p.count; i++) { const k = 1 + 0.13 * Math.sin(((i - 1) % 18) * 2.1) + 0.08 * Math.sin(((i - 1) % 18) * 0.9); p.setXY(i, p.getX(i) * 1.4 * k, p.getY(i) * 2.7 * k); }
+  for (let i = 1, p = puddleGeo.attributes.position; i < p.count; i++) { const k = wob(i - 1); p.setXY(i, p.getX(i) * 1.4 * k, p.getY(i) * 2.7 * k); }
   puddleGeo.rotateX(-Math.PI / 2).translate(0, 0.06, 0);
   const rim = new THREE.RingGeometry(0.93, 1.04, 18);
   const ripple = new THREE.RingGeometry(0.3, 0.36, 18).translate(0.18, 0.1, 0);
-  for (const g of [rim, ripple]) { g.scale(1.4, 2.7, 1); g.rotateX(-Math.PI / 2).translate(0, 0.066, 0); }
+  for (const g of [rim, ripple]) { for (let i = 0, p = g.attributes.position; i < p.count; i++) p.setXY(i, p.getX(i) * wob(i % 19), p.getY(i) * wob(i % 19)); g.scale(1.4, 2.7, 1); g.rotateX(-Math.PI / 2).translate(0, 0.066, 0); }
   const rimMat = new THREE.MeshBasicMaterial({ color: '#bcd6f2', transparent: true, opacity: 0.45, depthWrite: false });
   const puddleMat = new THREE.MeshBasicMaterial({ color: '#6f97cc', transparent: true, opacity: 0.55, depthWrite: false });
   const digger = fitCar(repaint(models['cars/tractor-shovel'], '#f7b719'), 3, 5.6);

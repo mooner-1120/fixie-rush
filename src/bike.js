@@ -241,8 +241,9 @@ export function makeBike(look, kit, people) {
     for (const a of [Math.PI / 2, Math.PI * 1.5]) shell(0.251, stripe, 1, 5, a - 0.2, 0.4, 0, Math.PI * 0.47);
     for (const s of [0.75, 1.0]) for (const x of [-1, 1]) shell(0.249, skins.trim, 1, 4, (x > 0 ? Math.PI : 0) - 0.1 + (x > 0 ? 1 : -1) * (s - 1) * 1.6, 0.2, Math.PI * 0.14, Math.PI * 0.2); // 통풍구
     // 귀 앞뒤에서 내려와 턱 밑에서 만나는 끈
+    headGeo.computeBoundingBox();
+    const chin = V(0, Math.max(headGeo.boundingBox.min.y - 0.1, -0.16), -0.06);
     for (const x of [-1, 1]) {
-      const chin = V(x * 0.17, -0.11, -0.12);
       tube(head, V(x * 0.232, 0.05, -0.08), V(x * 0.228, -0.055, -0.04), 0.011, skins.trim);
       tube(head, V(x * 0.232, 0.05, 0.05), V(x * 0.228, -0.055, -0.04), 0.011, skins.trim);
       tube(head, V(x * 0.228, -0.055, -0.04), chin, 0.011, skins.trim);
@@ -292,9 +293,9 @@ export function makeBike(look, kit, people) {
     steer.rotation.y = -p.steer * 0.22;
 
     const sway = Math.sin(p.crank) * 0.16 * state.stand;
-    lean.rotation.z = -p.lean + sway - (p.side || 1) * fall * 1.15 - state.rest * 0.13;
+    lean.rotation.z = -p.lean + sway - (p.side || 1) * fall * 1.42 - state.rest * 0.13;
     lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75;
-    lean.position.y = Math.sin(buck * Math.PI) * 0.22;
+    lean.position.y = Math.sin(buck * Math.PI) * 0.22 + fall * 0.1;
 
     pt.hip.set(-sway * 0.9, SEAT.y - state.rest * 0.05 + state.stand * 0.17 + state.skid * 0.11 + fall * 0.3, SEAT.z - state.rest * 0.05 - state.stand * 0.2 - state.skid * 0.32 - fall * 0.26 + state.resist * 0.05);
     const tuck = Math.min(1, p.v / 18) * (1 - state.stand) * 0.09;
@@ -307,7 +308,7 @@ export function makeBike(look, kit, people) {
     head.rotation.set(-0.05 + tuck * 2 - slump * 0.9 + won * 0.2 + fall * 0.5, -p.steer * 0.35, p.lean * 0.6);
     setLimb(neck, pt.a.copy(pt.sh).setY(pt.sh.y - 0.04), pt.b.copy(head.position).setY(head.position.y - 0.02));
     dir.subVectors(pt.sh, pt.hip).normalize();
-    bag.position.addVectors(pt.hip, pt.sh).multiplyScalar(0.5).add(pt.a.set(0, -dir.z * 0.28 + 0.05, dir.y * 0.28));
+    bag.position.addVectors(pt.hip, pt.sh).multiplyScalar(0.5).add(pt.a.set(0, -dir.z * 0.28, dir.y * 0.28));
     bag.rotation.x = Math.atan2(dir.z, dir.y);
 
     legs.forEach((l, i) => {

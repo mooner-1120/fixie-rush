@@ -9,7 +9,7 @@ const yesterday = dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate(
 
 const KEY = 'fixie-rush';
 const RANK = { S: 4, A: 3, B: 2, C: 1 };
-const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'male_e', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
+const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
 
 export function load() {
   const s = fresh();

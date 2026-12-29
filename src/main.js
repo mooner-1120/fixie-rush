@@ -33,7 +33,7 @@ const sunLight = new THREE.DirectionalLight('#ffe2b8', 2.7);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.bias = -0.0006;
-sunLight.shadow.normalBias = 0.05;
+sunLight.shadow.normalBias = 0.08;
 Object.assign(sunLight.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 190 });
 scene.add(hemi, sunLight, sunLight.target);
 
@@ -517,14 +517,14 @@ function handle(e) {
   if (e.type === 'win' || e.type === 'lose') { rec = record(store, game); if (rec.newTime) saveGhost(game.job, trail); }
   const b = game.bike;
   const [x, y, z] = path.point(b.s, b.x, 0.5);
-  const sparks = (n, hex) => { for (let i = 0; i < n; i++) fx.spawn([x, y, z], [(Math.random() - 0.5) * 7, Math.random() * 5, (Math.random() - 0.5) * 7], hex, { life: 0.5, size: 0.07, g: 12, alpha: 1 }); };
+  const sparks = (n, hex) => { for (let i = 0; i < n; i++) fx.spawn([x, y, z], [(Math.random() - 0.5) * 7, Math.random() * 5, (Math.random() - 0.5) * 7], hex, { life: 0.5, size: 0.16, g: 12, alpha: 1 }); };
   switch (e.type) {
     case 'gain': pop(`${e.label} +${e.pts.toLocaleString()}`, e.big ? 'big' : ''); break;
     case 'near': sfx.near(e.combo, e.tight, e.side); if (e.tight) { shake = Math.max(shake, 0.12); rumble(0, 0.35, 70); } break;
     case 'crash':
       sfx.crash(); rumble(1, 0.6, 320); shake = 0.9; freeze = 0.09; sparks(40, '#ffe08a'); sparks(14, '#ffffff');
       b.fallSide = Math.sign(b.pushX - b.x) || 1;
-      for (let i = 0; i < 9; i++) fx.spawn([x, y - 0.3, z], [(Math.random() - 0.5) * 4, Math.random() * 1.6, (Math.random() - 0.5) * 4], '#d9cfc4', { life: 0.8, size: 0.4, grow: 1.6, alpha: 0.5 });
+      for (let i = 0; i < 9; i++) fx.spawn([x, y - 0.1, z], [(Math.random() - 0.5) * 4, Math.random() * 1.6, (Math.random() - 0.5) * 4], '#d9cfc4', { life: 0.8, size: 0.3, grow: 1.1, alpha: 0.45 });
       if (e.kind !== 'ped') pop({ car: '차량 충돌', door: '차 문 충돌', barrier: '공사장 충돌', digger: '공사장 충돌' }[e.kind], 'bad');
       if (!reduced) $('flash').animate([{ opacity: game.free ? 0.3 : 0.85 }, { opacity: 0 }], 600);
       break;
@@ -585,7 +585,9 @@ function tick(dt) {
     } else if (endT > 0 && (game.state === 'won' || game.state === 'lost')) {
       // 도착하면 스키드로 멈추고, 실패하면 힘이 빠진다
       const won = game.state === 'won';
-      b.v = Math.max(0, b.v - (won ? 8 : 6) * dt);
+      // 앞에 멈춰 선 차가 있으면 그 전에 선다
+      const gap = Math.min(...[...game.cars, ...game.cross].filter((c) => c.s > b.s && Math.abs(c.x - b.x) < c.w / 2 + 0.6).map((c) => c.s - c.len / 2 - b.s - 1.6), 99);
+      b.v = gap < 0.1 ? 0 : Math.max(0, b.v - Math.max(won ? 8 : 6, (b.v * b.v) / (2 * gap)) * dt);
       b.s += b.v * dt;
       b.skidding = won && b.v > 0.5;
       b.sprinting = false;
@@ -666,7 +668,7 @@ function placeCamera(dt) {
     if (camera.view) camera.clearViewOffset();
     camX += (b.x * 0.9 - camX) * (1 - Math.exp(-dt * 7));
     wantFov = 62 + Math.min(1, b.v / 21) * 20 + (b.sprinting ? 9 : 0);
-    const back = 4.3 - Math.min(1, b.v / 21) * 0.7;
+    const back = 4.8 - Math.min(1, b.v / 21) * 1.2;
     camera.position.set(...path.point(b.s - back, camX, 2.95 - Math.min(1, b.v / 21) * 0.2 - (b.sprinting ? 0.1 : 0)));
     look.set(...path.point(b.s + 10, camX * 0.85 + b.x * 0.1, 0.95));
     camera.lookAt(look);

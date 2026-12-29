@@ -54,7 +54,7 @@ body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[d
 #slipRows { margin-top: 6px; }
 #gearNote { font-size: 13px; margin-top: 5px; color: #54678c; min-height: 20px; }
 .go { display: flex; justify-content: center; align-items: center; gap: 12px; width: 100%; margin-top: 14px; padding: 11px; font: 26px/1.1 "Do Hyeon"; background: var(--ginkgo); color: var(--ink); border-radius: 5px; }
-#garage .go { position: sticky; bottom: 0; }
+#garage .go { position: sticky; bottom: -8px; box-shadow: 0 14px 0 14px var(--paper); clip-path: inset(-10px 0 -14px); }
 .go:hover { background: #ffd457; }
 .keys { position: absolute; right: 32px; bottom: 28px; list-style: none; padding: 12px 18px; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: flex-end; max-width: 720px; background: var(--ink); color: #fff; border-radius: 6px; }
 .keys li[hidden], kbd:empty { display: none; }
@@ -141,3 +141,5 @@ body:is([data-tab=bike], [data-tab=rider]) #title h1 { font-size: min(11vh, 6.2v
 #delta { display: block; font-size: 17px; line-height: 1.2; padding-bottom: 4px; color: #7df0c0; }
 #delta.late { color: #ffb9ad; }
 #delta:empty { display: none; }
+@media (max-height: 500px) { .keys { display: none; } }
+body[data-screen=pause] #hint { visibility: hidden; }
