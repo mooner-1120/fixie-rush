@@ -181,9 +181,10 @@ function renderGarage() {
       } else span.append(ok ? item.name : `${item.name}, ${rule(kind, id).need}`);
       if (!ok) span.classList.add('locked');
       input.onchange = () => {
-        tryOn = ok ? {} : { [kind]: id };
+        if (!ok) tryOn[kind] = id; else delete tryOn[kind];
         if (ok) { store[kind] = id; save(store); }
-        $('tryNote').textContent = ok ? '' : `미리보기입니다. ${rule(kind, id).need} 조건을 채우면 달 수 있습니다.`;
+        const [k] = ok ? Object.keys(tryOn) : [kind];
+        $('tryNote').textContent = k ? `미리보기입니다. ${rule(k, tryOn[k]).need} 조건을 채우면 달 수 있습니다.` : '';
         initAudio(); sfx.click(); gearNote();
         if (kind !== 'gear') mountBike();
       };
@@ -477,6 +478,7 @@ function hud(input, dt) {
   $('dist').textContent = game.free ? `${(b.s / 1000).toFixed(2)}km` : `${Math.max(0, Math.ceil(LEN - b.s)).toLocaleString()}m`;
   $('distLabel').textContent = game.free ? '달린 거리' : '배달지';
   $('prog').style.width = `${Math.min(100, (b.s / LEN) * 100)}%`;
+  $('time').parentElement.style.opacity = !game.free && LEN - b.s < 25 ? 0 : ''; // 도착 간판을 가리지 않는다
   $('time').textContent = fmt(Math.max(0, game.time));
   document.querySelector('.clock').classList.toggle('low', game.time < 20);
   $('score').textContent = game.score.toLocaleString();
@@ -616,7 +618,7 @@ function tick(dt) {
   bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / STUN : 0, side: b.fallSide,
     rest: game.state === 'won' && b.v < 0.5 ? 'win' : game.state === 'lost' && b.v < 0.5 && !b.stun ? 'fail' : game.state === 'ready' ? 'ready' : null, t: clock }, dt);
   path.place(bike.root, b.s, b.x, 0, -vis.yaw);
-  bike.root.visible = game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 38) > -0.4;
+  bike.root.visible = game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 24) > -0.6;
 
   // 스키드 연기와 자국
   if (b.skidding && b.v > 1) {

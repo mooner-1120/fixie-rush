@@ -242,11 +242,12 @@ export function makeBike(look, kit, people) {
     for (const s of [0.75, 1.0]) for (const x of [-1, 1]) shell(0.249, skins.trim, 1, 4, (x > 0 ? Math.PI : 0) - 0.1 + (x > 0 ? 1 : -1) * (s - 1) * 1.6, 0.2, Math.PI * 0.14, Math.PI * 0.2); // 통풍구
     // 귀 앞뒤에서 내려와 턱 밑에서 만나는 끈
     headGeo.computeBoundingBox();
+    const cheek = Math.min(0.262, Math.max(0.232, headGeo.boundingBox.max.x + 0.006)); // 긴 머리는 끈을 바깥으로
     const chin = V(0, Math.max(headGeo.boundingBox.min.y - 0.1, -0.16), -0.06);
     for (const x of [-1, 1]) {
-      tube(head, V(x * 0.232, 0.05, -0.08), V(x * 0.228, -0.055, -0.04), 0.011, skins.trim);
-      tube(head, V(x * 0.232, 0.05, 0.05), V(x * 0.228, -0.055, -0.04), 0.011, skins.trim);
-      tube(head, V(x * 0.228, -0.055, -0.04), chin, 0.011, skins.trim);
+      tube(head, V(x * cheek, 0.05, -0.08), V(x * (cheek - 0.004), -0.055, -0.04), 0.011, skins.trim);
+      tube(head, V(x * cheek, 0.05, 0.05), V(x * (cheek - 0.004), -0.055, -0.04), 0.011, skins.trim);
+      tube(head, V(x * (cheek - 0.004), -0.055, -0.04), chin, 0.011, skins.trim);
     }
   }
 
@@ -331,14 +332,14 @@ export function makeBike(look, kit, people) {
       pt.a.set(pt.sh.x + sd * 0.205, pt.sh.y - 0.055, pt.sh.z + 0.02);
       pt.b.set(sd * GRIP.x * Math.cos(steer.rotation.y), GRIP.y + 0.02, GRIP.z - sd * GRIP.x * Math.sin(steer.rotation.y));
       pt.b.lerp(pt.e.set(sd * 0.62, pt.sh.y + 0.18 + Math.sin(p.t * 25 + i * 2) * 0.12, pt.sh.z - 0.2), Math.min(1, fall * 1.5));
-      if (!i) pt.b.lerp(pt.e.set(-0.3, pt.sh.y + 0.5 + Math.sin(p.t * 7) * 0.05, pt.sh.z - 0.05), won);
+      if (i) pt.b.lerp(pt.e.set(0.46, pt.sh.y + 0.56 + Math.sin(p.t * 7) * 0.05, pt.sh.z - 0.05), won);
       joint(pt.a, pt.b, 0.32, 0.32, pt.e.set(sd * 0.7, -0.7, 0.2), pt.knee);
       setLimb(l.upper, pt.a, pt.knee);
       dir.subVectors(pt.b, pt.knee).normalize();
       setLimb(l.fore, pt.knee, pt.e.copy(pt.b).addScaledVector(dir, -0.055));
       l.hand.position.copy(pt.b);
       // 평소에는 바를 감아쥐고, 손을 놓으면 팔뚝을 따라간다
-      l.hand.quaternion.copy(steer.quaternion).slerp(l.fore.quaternion, Math.max(Math.min(1, fall * 1.5), i ? 0 : won));
+      l.hand.quaternion.copy(steer.quaternion).slerp(l.fore.quaternion, Math.max(Math.min(1, fall * 1.5), i ? won : 0));
     });
   }
   return { root, pose };

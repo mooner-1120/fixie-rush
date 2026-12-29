@@ -137,9 +137,11 @@ function buildCourse(rand, job) {
   const stops = jitter(job.stops, 45);
   const jay = jitter(job.jay, 45);
   const nearJay = (s) => jay.some((j) => Math.abs(j - s) < 5) || pulls.some((j) => Math.abs(j - s) < 9) || stops.some((j) => Math.abs(j - s) < 16);
+  // 사람이 길을 다 건널 때까지 주차된 차를 뚫고 지나가지 않게 양쪽을 비운다
+  const onWay = (s) => [...jay, ...stops.map((j) => j + 7.4)].some((j) => Math.abs(j - s) < 5) || crowds.some((j) => Math.abs(j - s) < 7);
   for (const side of [1, -1]) {
     for (let s = 30; s < LEN - 30; s += 6.6 + rand() * 1.2) {
-      if (nearCross(s, 24) || (side > 0 && (nearZone(s, 14) || nearJay(s))) || rand() < 0.32) continue;
+      if (nearCross(s, 24) || onWay(s) || (side > 0 && (nearZone(s, 14) || nearJay(s))) || rand() < 0.32) continue;
       const type = ['sedan', 'taxi', 'suv', 'truck', 'sedan'][Math.floor(rand() * 5)];
       const c = { kind: 'car', parked: true, type, ...CARS[type], s, x: side * PARK_X, v: 0, vx: 0, dir: side, tint: Math.floor(rand() * 8), door: 0 };
       if (s > 170 && rand() < 0.2) c.opens = 1.5 + rand() * 0.5;
@@ -395,7 +397,7 @@ function stepPeds(g, dt) {
   }
   for (const p of g.peds) {
     if (p.down > 0) p.down -= dt;
-    else p.x += p.vx * dt;
+    else if (!g.cars.some((c) => Math.abs(c.s - p.s) < c.len / 2 + 0.5 && Math.abs(c.x - p.x) < c.w / 2 + 0.6 && (c.x - p.x) * p.vx > 0)) p.x += p.vx * dt; // 앞을 막은 차가 지나가길 기다린다
   }
   g.peds = g.peds.filter((p) => Math.abs(p.x) < 17 && p.s > b.s - 40);
   let left = false;

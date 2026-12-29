@@ -201,3 +201,12 @@ test('오늘의 배달은 날짜마다 다르고 같은 날에는 같다', () =>
   assert.deepEqual(dailyOrder(20270101), dailyOrder(20270101));
   assert.notDeepEqual(dailyOrder(20270101), dailyOrder(20270102));
 });
+
+test('사람이 건너는 자리에는 주차된 차가 없다', () => {
+  for (const order of [0, 1, 2]) for (let seed = 1; seed < 6; seed++) {
+    const g = createGame({ order, seed });
+    for (const c of g.parked.filter((p) => p.type !== 'bus' && p.pull === undefined)) {
+      assert.ok(g.jay.every((s) => Math.abs(s - c.s) >= 5) && g.crowds.every((s) => Math.abs(s - c.s) >= 7), `${order} ${seed} ${c.s}`);
+    }
+  }
+});
