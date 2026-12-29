@@ -189,7 +189,7 @@ test('한 줄로만 달리며 거듭 부딪히면 피해가 줄지 않는다', (
   const g = run(empty(), { pedal: true }, 3);
   const loss = [];
   for (let i = 0; i < 4; i++) {
-    g.bike.hp = 100; g.bike.x = 3.4; g.bike.ghost = 0; g.bike.v = 10;
+    g.bike.hp = 100; g.bike.x = 3.4; g.bike.ghost = 0; g.bike.stun = 0; g.bike.v = 10;
     g.statics = [{ kind: 'barrier', s: g.bike.s + 2, x: 3.4, len: 1, w: 1 }];
     for (let k = 0; k < 30 && g.crashes === i; k++) step(g, idle, DT);
     loss.push(100 - g.bike.hp);
@@ -267,4 +267,13 @@ test('안 보고 핸들만 톡톡 건드려서는 배달을 끝내지 못한다'
   let wins = 0;
   for (let seed = 101; seed < 107; seed++) wins += play((g) => ({ ...idle, pedal: true, steer: g.elapsed % 2 < 0.1 ? (g.elapsed % 4 < 2 ? 1 : -1) : 0 }), { seed, order: 1 }).state === 'won';
   assert.ok(wins <= 1, `6판 중 ${wins}판 완주`);
+});
+
+test('짧게 끊어 누르며 조향하는 사람은 안 보고 달리는 것으로 치지 않는다', () => {
+  let wins = 0;
+  for (let seed = 1; seed < 9; seed++) {
+    const drive = human({ ...DRIVERS['초보'], seed });
+    wins += play((g) => { const i = drive(g); return { ...i, steer: g.elapsed % 0.3 < 0.19 ? i.steer : 0 }; }, { seed, order: 0 }).state === 'won';
+  }
+  assert.ok(wins >= 3, `8판 중 ${wins}판 완주`);
 });

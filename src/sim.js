@@ -634,7 +634,10 @@ export function step(g, input, dt) {
   if (g.state !== 'run') return;
   g.elapsed += dt;
   if (!g.free) g.time -= dt;
-  g.hold = input.steer && !b.stun ? (g.hold || 0) + dt : 0;
+  // 짧게 끊어 누르며 방향을 잡는 사람도 있으니 0.15초까지 뗀 것은 이어서 누른 것으로 본다
+  g.rest = input.steer ? 0 : (g.rest || 0) + dt;
+  if (b.stun || g.rest > 0.15) g.hold = 0;
+  else if (input.steer) g.hold = (g.hold || 0) + dt;
   g.steerT = Math.max(g.steerT || 0, g.hold);
   const wasSkid = b.skidTime;
   // 산길: 경사가 제대로 끌어당기고(pull), 15m/s를 넘으면 커브에서 훨씬 세게 밀린다(rush)
@@ -643,7 +646,7 @@ export function step(g, input, dt) {
 
   if (b.stun > 0) {
     b.stun = Math.max(0, b.stun - dt);
-    b.x += (b.pushX - b.x) * Math.min(1, dt * 7);
+    b.x += (b.pushX - b.x) * Math.min(1, dt * 12);
     if (b.pushS) b.s += (b.pushS - b.s) * Math.min(1, dt * 7);
   }
   b.ghost = Math.max(0, b.ghost - dt);
