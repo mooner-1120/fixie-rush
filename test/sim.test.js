@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, step, gearStats, GEARS, multiplier } from '../src/sim.js';
+import { readPad, padNames } from '../src/pad.js';
 import { human, line, play } from './bot.js';
 
 const DT = 1 / 60;
@@ -118,4 +119,16 @@ test('산길 급커브: 최고 속도로 버티면 밀리고, 스키드로 돌�
   };
   assert.ok(run(false) < -2, `${run(false)}`);
   assert.ok(run(true) > run(false) + 2, `${run(true)}`);
+});
+
+test('게임패드: 스틱 유격은 무시하고 기운 만큼 꺾으며, 단추 이름은 기종을 따른다', () => {
+  const pad = (axes, ...held) => readPad({ axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: false, value: held.includes(i) ? 1 : 0 })) });
+  assert.deepEqual(pad([0.1, 0, 0, 0]).drive, idle);
+  const half = pad([0.5, 0, 0, 0]).drive.steer;
+  assert.ok(half > 0.2 && half < 0.6);
+  assert.equal(pad([-1, 0, 0, 0]).drive.steer, -1);
+  assert.deepEqual(pad([0, 0, 0, 0], 7, 5).drive, { ...idle, pedal: true, sprint: true });
+  assert.equal(readPad({ axes: [], buttons: [] }).drive.steer, 0); // 단추가 모자란 패드도 죽지 않는다
+  assert.equal(padNames('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)').pedal, 'R2');
+  assert.equal(padNames('Xbox 360 Controller (XInput STANDARD GAMEPAD)').pedal, 'RT');
 });

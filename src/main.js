@@ -7,6 +7,7 @@ import { makeActors, ACTOR_MODELS } from './actors.js';
 import { makeBike, PARTS } from './bike.js';
 import { makeFx } from './fx.js';
 import { initAudio, setMuted, updateAudio, sfx } from './audio.js';
+import { readPad, padNames } from './pad.js';
 import { load, save, record, ITEMS, rule, unlocked, orderOpen } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -263,6 +264,7 @@ function finishScreen() {
 // ---------- 입력 ----------
 const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 addEventListener('keydown', (e) => {
+  if (names) showKeys(null);
   if (e.code === 'KeyM' && !e.repeat) toggleMute();
   if (screen === 'pause' && GAME_KEYS.includes(e.code)) keys.add(e.code); // 누른 채로 돌아오면 이어서 달린다
   if (screen === 'play') {
@@ -292,18 +294,89 @@ $('toGarage').onclick = toGarage;
 function toggleMute() { store.muted = !store.muted; save(store); showMute(); }
 function showMute() {
   setMuted(store.muted);
-  $('mute').textContent = store.muted ? '소리 켜기 (M)' : '소리 끄기 (M)';
+  $('mute').textContent = `소리 ${store.muted ? '켜기' : '끄기'} (${names?.mute || 'M'})`;
   $('mute').ariaLabel = store.muted ? '소리 켜기' : '소리 끄기';
 }
 $('mute').onclick = () => { toggleMute(); $('mute').blur(); };
+
+// ---------- 게임패드 ----------
+let pad = null; // 이번 프레임의 패드 상태
+let padDown = {}; // 지난 프레임에 눌려 있던 단추
+let names = null; // 패드로 하는 중이면 화면 안내에 쓸 단추 이름
+const KEY_NAMES = { W: 'pedal', S: 'resist', Space: 'skid', Shift: 'sprint', Enter: 'ok', Esc: 'menu' };
+const keyName = (key) => (!names ? key : key === 'A D' || key === 'A' ? '왼쪽 스틱' : names[KEY_NAMES[key]] || '');
+const hintText = (text) => (names ? text.replace('W와', `${names.pedal}와`).replace('Esc를', `${names.menu} 단추를`).replace('방향키와', '스틱과') : text);
+for (const k of document.querySelectorAll('kbd')) k.dataset.key = k.textContent;
+function showKeys(to) {
+  names = to;
+  document.body.toggleAttribute('data-pad', !!to);
+  for (const k of document.querySelectorAll('kbd[data-key]')) k.textContent = keyName(k.dataset.key);
+  $('hint').dataset.id = '';
+  // 브라우저는 패드 단추만으로는 소리를 열어 주지 않는다
+  $('padNote').hidden = !to || navigator.userActivation?.hasBeenActive !== false;
+  showMute();
+}
 showMute();
+for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => { if (names) { initAudio(); $('padNote').hidden = true; } });
+addEventListener('gamepaddisconnected', () => { if (!names) return; pad = null; showKeys(null); pause(); });
+
+// 위아래는 묶음 사이, 왼쪽 오른쪽은 묶음 안에서 옮기며 고른다
+function moveFocus(dy, dx) {
+  const all = [...$(screen).querySelectorAll('input, button')].filter((el) => !el.disabled && el.offsetParent);
+  const groups = Object.values(Object.groupBy(all, (el) => el.name || el.id));
+  let at = groups.findIndex((g) => g.includes(document.activeElement));
+  let el;
+  if (at < 0) el = groups[0].find((o) => o.checked) || groups[0][0];
+  else if (dy) {
+    const g = groups[(at + dy + groups.length) % groups.length];
+    el = g.find((o) => o.checked) || g[0];
+  } else {
+    const g = groups[at];
+    el = g[(g.indexOf(document.activeElement) + dx + g.length) % g.length];
+    if (el.type === 'radio' && !el.checked) el.click();
+  }
+  if (el.isConnected) el.focus(); // 주문을 고르면 목록이 새로 그려지고 초점은 거기서 옮긴다
+}
+function pollPad(dt) {
+  let list = [];
+  try { list = [...navigator.getGamepads()].filter(Boolean); } catch { /* 틀 안에서 패드가 막힌 페이지 */ }
+  const reads = list.map((p) => [p, readPad(p)]);
+  const busy = reads.find(([, r]) => r.drive.steer || r.look || Object.values(r.drive).some(Boolean) || Object.values(r.down).some(Boolean));
+  const [raw, now] = busy || reads[0] || [];
+  pad = now || null;
+  const hit = {};
+  for (const k in now?.down) hit[k] = now.down[k] && !padDown[k];
+  padDown = now?.down || {};
+  if (!now) return;
+  if (busy && !names) showKeys(padNames(raw.id));
+  if (hit.mute) toggleMute();
+  if (screen === 'play') { if (hit.menu) pause(); return; }
+  if (screen === 'loading') return;
+  if (screen === 'title') {
+    spin += now.look * dt * 2.5;
+    if (hit.tabL || hit.tabR) {
+      const tabs = [...document.querySelectorAll('input[name=tab]')];
+      const t = tabs[(tabs.findIndex((o) => o.checked) + (hit.tabR ? 1 : 2)) % 3];
+      t.click(); t.focus();
+    }
+  }
+  if (hit.up || hit.down) moveFocus(hit.down ? 1 : -1, 0);
+  else if (hit.left || hit.right) moveFocus(0, hit.right ? 1 : -1);
+  else if (screen === 'pause' && (hit.menu || hit.back)) resume();
+  else if (screen === 'result' && hit.back) toGarage();
+  else if (hit.ok) {
+    const el = document.activeElement;
+    (el instanceof HTMLButtonElement && $(screen).contains(el) ? el : $({ title: 'start', pause: 'resume', result: 'again' }[screen])).click();
+  }
+}
 
 function readInput() {
   if (bot) return bot(game);
   const on = (...c) => c.some((k) => keys.has(k));
   return {
-    steer: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0),
-    pedal: on('KeyW', 'ArrowUp'), resist: on('KeyS', 'ArrowDown'), skid: on('Space'), sprint: on('ShiftLeft', 'ShiftRight'),
+    steer: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) || pad?.drive.steer || 0,
+    pedal: on('KeyW', 'ArrowUp') || !!pad?.drive.pedal, resist: on('KeyS', 'ArrowDown') || !!pad?.drive.resist,
+    skid: on('Space') || !!pad?.drive.skid, sprint: on('ShiftLeft', 'ShiftRight') || !!pad?.drive.sprint,
   };
 }
 
@@ -371,7 +444,7 @@ function hud(input, dt) {
   if (hint) {
     if ($('hint').dataset.id !== hint.id) {
       $('hint').dataset.id = hint.id;
-      $('hint').replaceChildren(Object.assign(document.createElement('kbd'), { textContent: hint.key }), hint.text);
+      $('hint').replaceChildren(Object.assign(document.createElement('kbd'), { textContent: keyName(hint.key) }), hintText(hint.text));
     }
   }
   $('hint').className = hint ? 'on' : '';
@@ -572,6 +645,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (bot) return; // 테스트가 직접 tick을 부른다
   adapt(now - prev);
+  pollPad(Math.min(0.1, (now - prev) / 1000));
   acc = Math.min(0.1, acc + (now - prev) / 1000);
   prev = now;
   if (screen === 'pause') { acc = 0; updateAudio({}); }

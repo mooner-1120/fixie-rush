@@ -12,7 +12,7 @@ body[data-screen=loading] #loading, body[data-screen=title] #title, body[data-sc
 #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 140px 50px var(--stamp); }
 
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-:is(button, input):focus-visible { outline: 3px solid var(--ginkgo); outline-offset: 2px; }
+:is(button, input):is(:focus-visible, [data-pad] :focus) { outline: 3px solid var(--ginkgo); outline-offset: 2px; }
 kbd { font: 13px/1 "Plex KR", sans-serif; display: inline-block; padding: 5px 8px; border: 1.5px solid currentColor; border-radius: 5px; }
 .bar { height: 10px; background: #1b2a4a40; border-radius: 5px; overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: var(--ginkgo); }
@@ -46,7 +46,7 @@ legend { color: #54678c; padding: 0; }
 [data-for] { display: none; min-height: 396px; }
 body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[data-tab=rider] [data-for=rider] { display: block; }
 .opts input:checked + span:not(.dot, .face) { border-color: var(--sign); background: var(--sign); color: #fff; }
-.opts input:focus-visible + span { outline: 3px solid var(--ginkgo); outline-offset: 2px; }
+:is(.opts, .tabs) input:is(:focus-visible, [data-pad] :focus) + span { outline: 3px solid var(--ginkgo); outline-offset: 2px; }
 .opts :is(input:disabled + span, .locked) { color: #62708c; border-style: dashed; font-size: 13px; padding: 4px 7px; }
 .opts input:disabled { cursor: not-allowed; }
 [hidden] { display: none !important; }
@@ -57,7 +57,8 @@ body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[d
 #garage .go { position: sticky; bottom: 0; }
 .go:hover { background: #ffd457; }
 .keys { position: absolute; right: 32px; bottom: 28px; list-style: none; padding: 12px 18px; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: flex-end; max-width: 720px; background: var(--ink); color: #fff; border-radius: 6px; }
-.keys li { display: flex; align-items: center; gap: 6px; }
+.keys li[hidden], kbd:empty { display: none; }
+.keys li:not([hidden]) { display: flex; align-items: center; gap: 6px; }
 
 /* 주행 화면: 도로 안내 표지판 */
 #hud { pointer-events: none; font-family: "Do Hyeon"; }
