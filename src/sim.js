@@ -502,12 +502,12 @@ function hit(g, o, edge) {
     dmg *= 1 - Math.min(0.4, g.crashes * 0.06); // 거듭 넘어진 초보가 체력으로 끝나지 않게 한다
     if (b.skidding) dmg *= 0.6; // 늦었더라도 스키드로 줄이던 중이면 덜 다친다
     // 한 줄로만, 또는 핸들을 안 건드리고 달리며 네 번 내리 부딪히면 봐주지 않는다. 열두 번째 충돌부터도 그렇다. 앞을 안 보는 편이 유리해지지 않게 한다.
-    // 달린 시간의 6%도 핸들을 안 썼으면 톡톡 건드리기만 한 것으로 본다
-    const steered = (g.steerT || 0) > Math.max(0.2, (g.elapsed - (g.crashAt || 0)) * 0.06);
+    // 지난 두 충돌 사이에 한 번이라도 0.2초 넘게 꺾었으면 조향한 것으로 본다. 톡톡 건드리기만 하는 것은 치지 않는다.
+    const steered = Math.max(g.steerT || 0, g.steerOld || 0) > 0.2;
+    g.steerOld = g.steerT;
     g.sameLine = !steered || Math.abs(b.x - (g.crashX ?? 99)) < 0.6 ? (g.sameLine || 0) + 1 : 0;
     g.crashX = b.x;
     g.steerT = 0;
-    g.crashAt = g.elapsed;
     if (g.sameLine > 2 || g.crashes >= 11) dmg = Math.max(dmg, 27);
     b.hp -= dmg;
     b.stun = b.stunFor = b.skidding ? 0.6 : STUN; // 늦게라도 스키드로 줄이면 금방 일어나 덜 느려진다
@@ -523,7 +523,7 @@ function hit(g, o, edge) {
     const bad = ({ x, fall }) => (Math.abs(x) >= g.mode.curb - 0.4 ? 9 : 0) + (x < -0.2 && b.x > 0 ? 1 : 0) + Math.abs(x - b.x) * 0.7
       + near.reduce((n, c) => { const d = (c.x - x) * fall; return n + (d > -c.w / 2 - 0.5 && d < c.w / 2 + 1.8 ? 4 : 0); }, 0)
       + ((o.x - x) * fall > 0 ? 0.8 : 0);
-    const spots = [0, 0.8, 1.6].flatMap((k) => [edgeX(side) + side * k, edgeX(-side) - side * k]).flatMap((x) => [1, -1].map((fall) => ({ x, fall })));
+    const spots = [0, 0.8, 1.6, 2.4].flatMap((k) => [edgeX(side) + side * k, edgeX(-side) - side * k]).flatMap((x) => [1, -1].map((fall) => ({ x, fall })));
     const spot = spots.reduce((p, q) => (bad(q) < bad(p) ? q : p));
     b.pushX = spot.x;
     b.fallSide = spot.fall;
@@ -634,7 +634,8 @@ export function step(g, input, dt) {
   if (g.state !== 'run') return;
   g.elapsed += dt;
   if (!g.free) g.time -= dt;
-  if (input.steer && !b.stun) g.steerT = (g.steerT || 0) + dt;
+  g.hold = input.steer && !b.stun ? (g.hold || 0) + dt : 0;
+  g.steerT = Math.max(g.steerT || 0, g.hold);
   const wasSkid = b.skidTime;
   // 산길: 경사가 제대로 끌어당기고(pull), 15m/s를 넘으면 커브에서 훨씬 세게 밀린다(rush)
   stepBike(b, input, dt, g.stats, { ...g.env(b.s), pull: g.mode.pull, rush: g.mode.rush });

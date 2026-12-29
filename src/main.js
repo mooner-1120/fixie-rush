@@ -481,6 +481,7 @@ function notice(text, t = 1.6, rank = 0) {
 }
 
 const HINTS = [
+  { id: 'low', key: 'S', text: '체력이 낮습니다. 다리로 버티며 채우세요', when: (g) => g.bike.hp < 35, done: (i) => i.resist && game.bike.v > 5 },
   { id: 'pedal', key: 'W', text: '페달을 밟아 출발하세요', when: () => true, done: (i) => i.pedal && game.bike.v > 5 },
   { id: 'sprint', key: 'Shift', text: 'W와 함께 눌러 치고 나가세요. 체력을 씁니다', when: (g) => g.bike.s > 25, done: () => game.bike.sprinting && game.bike.v > 16 || game.bike.s > 110 },
   { id: 'steer', key: 'A D', text: '좌우로 파고들며 차를 스치면 콤보가 쌓입니다', when: (g) => g.bike.s > 110, done: () => game.combo > 1 || game.bike.s > 210 },
