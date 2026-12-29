@@ -234,6 +234,15 @@ test('넘어진 몸은 옆 차가 있는 쪽으로 눕지 않는다', () => {
   assert.ok(g.bike.pushX > 2.5 && g.bike.fallSide === 1, `${g.bike.pushX}, ${g.bike.fallSide}`);
 });
 
+test('가로지르는 차에 부딪히면 그 차가 지나는 길 밖으로 물러난다', () => {
+  const g = empty();
+  Object.assign(g.bike, { s: 100, x: 3.4, v: 12 });
+  g.cross = [{ kind: 'car', crossing: true, type: 'sedan', len: 1.9, w: 4.4, s: 104, x: 2, v: 0, vx: 4, dir: 1, tint: 0, door: 0 }];
+  for (let i = 0; i < 60 && !g.bike.stun; i++) step(g, idle, DT);
+  run(g, {}, 0.5);
+  assert.ok(g.bike.stun > 0 && g.bike.s < 104 - 0.95 - 0.9, `${g.bike.s}`);
+});
+
 test('함께 달리는 자전거는 서로 겹치거나 눈앞에 나타나지 않는다', () => {
   for (const x of [3.4, 6.6]) {
     const mates = [0, 1, 2].map(() => ({ x: 6.6 }));

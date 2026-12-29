@@ -217,8 +217,9 @@ export function mateSpeeds(mates, b, time, dt) {
     if (time <= dt) m.s = b.s + want;
     if (m.s < b.s - 60) m.s = b.s - 45 + i * 6; // 뒤로 멀리 처지면 안 보이는 곳에서 다시 따라온다
     const gap = m.s - b.s;
-    let v = Math.min(19, Math.max(0, b.v + Math.max(-3, Math.min(3, (want - gap) * 0.25))));
-    if (Math.abs(b.x - m.x) < 0.9 && Math.abs(gap) < 6) v = gap > 0 ? Math.max(v, b.v) : Math.min(v, b.v * 0.98);
+    let v = Math.min(24, Math.max(0, b.v + Math.max(-3, Math.min(3, (want - gap) * 0.25))));
+    if (Math.abs(b.x - m.x) < 1 && Math.abs(gap) < 6) v = gap > 0 ? Math.max(v, b.v) : Math.min(v, b.v * 0.98);
+    if (Math.abs(b.x - m.x) < 1 && Math.abs(gap) < 2.2) v = gap > 0 ? b.v + 5 : Math.max(0, b.v - 5); // 내가 옆에서 파고들면 얼른 비켜 준다
     if (prev && m.s - prev.s < 5) v = Math.max(v, prev.v);
     m.s += v * dt;
     prev = { s: m.s, v };
@@ -432,7 +433,7 @@ function stepPeds(g, dt) {
       if (c.pull === 1) c.hold = clear ? (c.hold || 0) + dt : Math.min(2.6, (c.hold || 0) + dt);
       const e = Math.max(0, c.pull - 0.25) / 0.75; // 처음 0.4초는 깜빡이만 켠다
       const go = clamp(((c.hold || 0) - 2.6) / 1.3, 0, 1); // 잠시 막고 섰다가 차로로 들어가 떠난다
-      c.x = PARK_X - 3.4 * e * e * (3 - 2 * e) + (LANES[1] - PARK_X + 3.4) * go;
+      c.x = PARK_X - 3.05 * e * e * (3 - 2 * e) + (LANES[1] - PARK_X + 3.05) * go;
       c.yaw = Math.sin(Math.min(1, e * 1.4) * Math.PI / 2) * (1 - go);
       c.w = 1.8 + 3.3 * c.yaw;
       c.len = 5.1 - 3.3 * c.yaw;
@@ -514,6 +515,7 @@ function hit(g, o, edge) {
     const spot = spots.reduce((p, q) => (bad(q) < bad(p) ? q : p));
     b.pushX = spot.x;
     b.fallSide = spot.fall;
+    b.pushS = o.crossing || o.kind === 'ped' ? Math.min(b.s, o.s - o.len / 2 - 1.3) : null; // 옆으로 움직이는 것 앞에서는 그 길 밖으로 물러난다
     b.fallBy = bad(spot) < 4 && !((o.x - spot.x) * spot.fall > 0 && o.dir) ? 1 : 0.4; // 누울 자리가 없으면 비틀거리기만 한다
     if (o.kind === 'ped') {
       o.down = 3;
@@ -628,6 +630,7 @@ export function step(g, input, dt) {
   if (b.stun > 0) {
     b.stun = Math.max(0, b.stun - dt);
     b.x += (b.pushX - b.x) * Math.min(1, dt * 7);
+    if (b.pushS) b.s += (b.pushS - b.s) * Math.min(1, dt * 7);
   }
   b.ghost = Math.max(0, b.ghost - dt);
   if (Math.abs(b.x) > g.mode.curb - 0.45) {
