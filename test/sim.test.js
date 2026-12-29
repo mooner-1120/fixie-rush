@@ -224,6 +224,16 @@ test('중앙선을 넘어온 차가 마주 가는 차를 뚫고 지나가지 않
   }
 });
 
+test('넘어진 몸은 옆 차가 있는 쪽으로 눕지 않는다', () => {
+  const g = empty();
+  const car = (s, x, dir, v) => ({ kind: 'car', type: 'sedan', len: 4.4, w: 1.9, s, x, dir, lane: 0, off: 0, v, v0: v, vx: 0, tint: 0, door: 0, blink: 0 });
+  Object.assign(g.bike, { s: 100, x: 1.2, v: 14 });
+  g.cars = [car(104, 1.7, 1, 2), car(112, -1.7, -1, 9)];
+  for (let i = 0; i < 30 && !g.bike.stun; i++) step(g, idle, DT);
+  assert.ok(g.bike.stun > 0);
+  assert.ok(g.bike.pushX > 2.5 && g.bike.fallSide === 1, `${g.bike.pushX}, ${g.bike.fallSide}`);
+});
+
 test('함께 달리는 자전거는 서로 겹치거나 눈앞에 나타나지 않는다', () => {
   for (const x of [3.4, 6.6]) {
     const mates = [0, 1, 2].map(() => ({ x: 6.6 }));

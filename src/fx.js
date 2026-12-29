@@ -55,13 +55,15 @@ export function makeFx(scene, camera) {
   let mi = 0;
   let last = null;
 
-  const N = 60;
+  const N = 90;
   const lp = new Float32Array(N * 12);
-  const seeds = Array.from({ length: N }, () => [Math.random() * Math.PI * 2, 2.2 + Math.random() * 3.2, Math.random()]);
+  const seeds = Array.from({ length: N }, () => [Math.random() * Math.PI * 2, 3.6 + Math.random() * 2.6, Math.random()]);
   const lGeo = new THREE.BufferGeometry();
   lGeo.setAttribute('position', new THREE.BufferAttribute(lp, 3));
-  lGeo.setIndex(Array.from({ length: N }, (_, i) => [0, 1, 2, 2, 1, 3].map((k) => i * 4 + k)).flat());
-  const lMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  lGeo.setIndex(Array.from({ length: N }, (_, i) => [0, 1, 2, 3, 2, 1].map((k) => i * 4 + k)).flat());
+  const lMat = new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  // 양 끝이 옅어지게 한 줄을 앞뒤 두 토막으로 나눠 가운데만 진하게 칠한다
+  lGeo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: N }, () => [0, 1, 1, 0].flatMap((a) => [1, 1, 1, a])).flat(), 4));
   const lines = new THREE.Mesh(lGeo, lMat);
   lines.frustumCulled = false;
   camera.add(lines);
@@ -110,7 +112,7 @@ export function makeFx(scene, camera) {
         rGeo.attributes.position.needsUpdate = true;
       }
       const amt = Math.max(0, (speed - 13) / 9);
-      lMat.opacity = Math.min(0.26, amt * (sprinting ? 0.36 : 0.17));
+      lMat.opacity = Math.min(0.42, amt * (sprinting ? 0.6 : 0.3));
       lines.visible = amt > 0;
       for (let i = 0; i < N; i++) {
         const q = seeds[i];
@@ -121,8 +123,9 @@ export function makeFx(scene, camera) {
         const w = 0.011 + amt * 0.008;
         const ox = -Math.sin(q[0]) * w;
         const oy = Math.cos(q[0]) * w;
-        const z2 = z - 1.6 - amt * 3;
-        lp.set([x - ox, y - oy, z, x + ox, y + oy, z, x, y, z2, x, y, z2], i * 12);
+        const z2 = z - 1.2 - amt * 1.6;
+        const zm = (z + z2) / 2;
+        lp.set([x, y, z, x - ox, y - oy, zm, x + ox, y + oy, zm, x, y, z2], i * 12);
       }
       lGeo.attributes.position.needsUpdate = true;
     },

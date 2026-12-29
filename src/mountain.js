@@ -107,6 +107,12 @@ export function buildMountain(scene, models, seed) {
     return t.build();
   });
 
+  const piles = ['#d8622a', '#e39a2c', '#b9472c'].map((k) => {
+    const t = new Builder();
+    for (const [x, z, r] of [[0, 0, 0.55], [0.5, 0.2, 0.34], [-0.35, 0.42, 0.28]]) t.at(mat(x, 0.05, z, x * 9)).add(new THREE.ConeGeometry(r, r * 0.55, 6, 1, true).translate(0, r * 0.27, 0), k);
+    return t.build();
+  });
+
   // 어느 쪽이 산비탈이고 어느 쪽이 골짜기인지: +1이면 오른쪽이 산
   const hillSide = (s) => Math.max(-1, Math.min(1, Math.sin(s * 0.0062 + 0.6) * 1.9));
 
@@ -263,6 +269,16 @@ export function buildMountain(scene, models, seed) {
       const s = s0 + rnd() * CHUNK;
       const [px, pz] = beside(s, side() * (EDGE + 3.4 + rnd() * 9));
       if (nearGround(px, pz, s).e > 1.2) plant(rocks, sc, px, pz, sc * 0.45);
+    }
+    // 길 바로 옆: 작은 풀, 낙엽 더미, 자갈
+    for (let n = 0; n < 80; n++) {
+      const s = s0 + rnd() * CHUNK;
+      const [px, pz] = beside(s, side() * (EDGE + 1.9 + rnd() * 7));
+      const kind = rnd();
+      if (nearGround(px, pz, s).e <= 0.05) continue;
+      if (kind < 0.5) plant(tufts, 0.45 + rnd() * 0.5, px, pz, 0.1);
+      else if (kind < 0.85) plant(piles, 0.7 + rnd() * 0.9, px, pz, 0.1);
+      else plant(rocks, 0.5 + rnd() * 0.6, px, pz, 0.1);
     }
     // 넓은 비탈을 채우는 바위와 풀 무더기
     for (let n = 0; n < 16; n++) {

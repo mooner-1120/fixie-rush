@@ -17,6 +17,7 @@ export const PARTS = {
 };
 
 const R = 0.35;
+const GOLD = '#ffce2e'; // 비친 색과 곱해지므로 견본보다 밝게 잡는다
 const UP = new THREE.Vector3(0, 1, 0);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lam = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
@@ -66,7 +67,10 @@ function joint(a, b, l1, l2, bend, out) {
   return out;
 }
 
-function makeWheel(kind, accent, tireColor) {
+// 옆에서 본 바퀴 단면을 한 바퀴 돌린 판. 살짝 볼록해서 도금한 색에 결이 생긴다.
+const dish = (pts) => new THREE.LatheGeometry([...pts, ...pts.map(([r, y]) => [r, -y]).reverse()].map(([r, y]) => new THREE.Vector2(r, y)), 40).rotateX(Math.PI / 2);
+
+function makeWheel(kind, skin, tireColor) {
   const g = new THREE.Group();
   const tire = lam(tireColor);
   const metal = lam('#dfe3ea');
@@ -74,7 +78,7 @@ function makeWheel(kind, accent, tireColor) {
   t.castShadow = true;
   g.add(t);
   const depth = { deep: 0.075, tri: 0.05, disc: 0.05 }[kind];
-  const rim = new THREE.Mesh(new THREE.RingGeometry(R - 0.03 - depth, R - 0.025, 36), new THREE.MeshLambertMaterial({ color: accent, side: THREE.DoubleSide }));
+  const rim = new THREE.Mesh(dish([[R - 0.03 - depth, 0.004], [R - 0.03 - depth * 0.5, 0.017], [R - 0.022, 0.008]]), skin);
   g.add(rim);
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.09, 10), metal);
   hub.rotation.x = Math.PI / 2;
@@ -89,17 +93,16 @@ function makeWheel(kind, accent, tireColor) {
     }
   } else if (kind === 'tri') {
     for (let i = 0; i < 3; i++) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.075, R - 0.05, 0.022), lam(accent));
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.032, R - 0.05, 6).scale(1, 1, 0.4), skin);
       const a = (i / 3) * Math.PI * 2;
       s.position.set((Math.cos(a) * R) / 2, (Math.sin(a) * R) / 2, 0);
       s.rotation.z = a - Math.PI / 2;
       g.add(s);
     }
   } else {
-    const d = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.03, R - 0.03, 0.018, 36), lam(accent));
-    d.rotation.x = Math.PI / 2;
+    const d = new THREE.Mesh(dish([[0.02, 0.034], [0.1, 0.03], [0.115, 0.02], [0.2, 0.021], [0.215, 0.012], [R - 0.03, 0.008]]), skin);
     g.add(d);
-    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.022), lam('#ffffff'));
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.044), lam('#ffffff'));
     mark.position.y = 0.17;
     g.add(mark);
   }
@@ -115,7 +118,7 @@ const skyMirror = (gold) => {
   if (mirrors[gold]) return mirrors[gold];
   const mirror = mirrors[gold] = canvasTexture(64, 128, (x) => {
     const g = x.createLinearGradient(0, 0, 0, 128);
-    for (const [at, c] of gold ? [[0, '#e8dcc8'], [0.34, '#ffffff'], [0.48, '#ffffff'], [0.5, '#8a6a52'], [0.62, '#b99a78'], [1, '#e6cfa8']] : [[0, '#8fb8e6'], [0.36, '#ffffff'], [0.48, '#ffffff'], [0.5, '#2b3040'], [0.62, '#5c6272'], [1, '#a9a098']]) g.addColorStop(at, c);
+    for (const [at, c] of gold ? [[0, '#d9d9d9'], [0.34, '#ffffff'], [0.49, '#ffffff'], [0.53, '#a8a29a'], [0.62, '#cfcac0'], [1, '#f4f0e8']] : [[0, '#8fb8e6'], [0.36, '#ffffff'], [0.48, '#ffffff'], [0.5, '#2b3040'], [0.62, '#5c6272'], [1, '#a9a098']]) g.addColorStop(at, c);
     x.fillStyle = g; x.fillRect(0, 0, 64, 128);
   });
   mirror.mapping = THREE.EquirectangularReflectionMapping;
@@ -132,8 +135,8 @@ export function makeBike(look, kit, people) {
   const skins = { paint: lam(hex('frame')), leather: lam(hex('seat')), tyre: lam(hex('tire')), rim: lam(hex('rim')), chrome: lam('#cfd4dc'), trim: lam('#262838') };
   skins.tape = skins.leather;
   const { shine, glow } = PARTS.frame[look.frame];
-  if (shine) skins.paint = new THREE.MeshPhongMaterial({ color: hex('frame'), specular: '#ffffff', shininess: shine, envMap: skyMirror(look.frame === 'plated'), reflectivity: 1 });
-  if (look.rim === 'gold') skins.rim = new THREE.MeshPhongMaterial({ color: hex('rim'), specular: '#ffffff', shininess: 60, envMap: skyMirror(true), reflectivity: 0.6 });
+  if (shine) skins.paint = new THREE.MeshPhongMaterial({ color: look.frame === 'plated' ? GOLD : hex('frame'), specular: '#ffffff', shininess: shine, envMap: skyMirror(look.frame === 'plated'), reflectivity: 1 });
+  if (look.rim === 'gold') skins.rim = new THREE.MeshPhongMaterial({ color: GOLD, specular: '#ffffff', shininess: 60, envMap: skyMirror(true), reflectivity: 0.9 });
   if (glow) Object.assign(skins.paint, { emissive: new THREE.Color(hex('frame')), emissiveIntensity: 0.75 });
   const group = (name, parent) => {
     const g = new THREE.Group();
@@ -154,7 +157,7 @@ export function makeBike(look, kit, people) {
     const g = group(name, parent);
     if (kind === 'spoke') return g;
     g.clear();
-    g.add(makeWheel(kind, hex('rim'), hex('tire')));
+    g.add(makeWheel(kind, skins.rim, hex('tire')));
     return g;
   };
   const rear = wheelAt('rear', lean, look.wheel);
@@ -314,7 +317,7 @@ export function makeBike(look, kit, people) {
     steer.rotation.y = -p.steer * 0.22;
 
     const sway = Math.sin(p.crank) * 0.16 * state.stand;
-    lean.rotation.z = -p.lean + sway - (p.side || 1) * fall * 1.42 - state.rest * 0.13;
+    lean.rotation.z = -p.lean + sway - (p.side || 1) * fall * 1.42 * (p.flat ?? 1) - state.rest * 0.13;
     lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75;
     lean.position.y = Math.sin(buck * Math.PI) * 0.22 + fall * 0.1;
 

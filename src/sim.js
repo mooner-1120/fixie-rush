@@ -304,7 +304,7 @@ function stepTraffic(g, dt) {
       }
       if (c.dir > 0) {
         const d = b.s - 1 - front;
-        if (d > -0.5 && d < 40 && Math.abs(b.x - c.x) < c.w / 2 + 0.4) {
+        if (d > -0.5 && d < 40 && Math.abs(b.x - c.x) < c.w / 2 + (b.stun > 0 ? 1.6 : 0.4)) {
           block(d - 4, b.v); // 뒤차는 자전거와 거리를 둔다
           if (d < 9 && b.v < 4 && !(c.honk > 0)) { c.honk = 4; emit(g, 'honk', { car: c }); }
         }
@@ -321,6 +321,8 @@ function stepTraffic(g, dt) {
           c.swerve = false;
           tryMerge(g, c, 1 - c.lane, byLane[2 - c.lane], 1.1);
         }
+      } else if (b.stun > 0 && c.s - b.s > 0 && c.s - b.s < 26 && Math.abs(b.x + b.fallSide * 0.7 - c.x) < c.w / 2 + 1.3) {
+        block(-b.s - 3 - front); // 넘어진 사람 앞에서는 마주 오던 차도 선다
       } else if (c.over && c.s - b.s < 80 && c.s - b.s > 20) {
         c.over = false;
         c.home = c.off; // 중앙선을 밟고 달려온다
@@ -379,7 +381,7 @@ function stepLights(g, dt) {
       for (let i = 0; i < l.peds; i++) {
         const dir = i % 2 ? 1 : -1;
         const near = i % 3 !== 2;
-        g.peds.push(ped(g, l.s + (near ? -9.5 : 9.5) + g.rand() * 1.6, -dir * (9.8 + g.rand() * 5), dir * (1.3 + g.rand() * 0.7)));
+        g.peds.push({ ...ped(g, l.s + (near ? -9.5 : 9.5) + g.rand() * 1.6, -dir * (9.8 + Math.floor(i / 2) * 1.1 + g.rand() * 0.6), dir * (1.3 + g.rand() * 0.7)), tint: (Math.round(l.s) + i) % 12 });
       }
     } else if (l.state === 'red') {
       l.t += dt;
@@ -503,9 +505,16 @@ function hit(g, o, edge) {
     // 가까운 쪽 빈 공간으로 밀어내 장애물 안에 끼지 않게 한다
     const edgeX = (sd) => o.x + sd * (o.w / 2 + HALF_W + 0.25);
     // 다른 차가 있거나 곧 지나갈 자리, 반대편 차로는 피하고 가까운 자리를 고른다
-    const near = [...g.cars, ...g.parked, ...g.statics].filter((c) => c !== o && c.kind !== 'puddle' && Math.abs(c.s - b.s) < c.len / 2 + (c.dir < 0 && !c.parked ? 20 : 2));
-    const bad = (x) => (Math.abs(x) >= g.mode.curb - 0.4 ? 9 : 0) + (x < -0.2 && b.x > 0 ? 1 : 0) + (near.some((c) => Math.abs(c.x - x) < c.w / 2 + 0.7) ? 4 : 0) + Math.abs(x - b.x) * 0.3;
-    b.pushX = [0, 0.8, 1.6].flatMap((k) => [edgeX(side) + side * k, edgeX(-side) - side * k]).reduce((p, q) => (bad(q) < bad(p) ? q : p));
+    const near = [...g.cars, ...g.parked, ...g.statics].filter((c) => c !== o && c.kind !== 'puddle' && Math.abs(c.s - b.s) < c.len / 2 + (c.dir < 0 && !c.parked ? 20 : c.parked ? 2 : 5));
+    // 넘어진 몸은 쓰러진 쪽으로 1.7m쯤 뻗는다. 그 자리까지 비어 있는 곳과 방향을 고른다.
+    const bad = ({ x, fall }) => (Math.abs(x) >= g.mode.curb - 0.4 ? 9 : 0) + (x < -0.2 && b.x > 0 ? 1 : 0) + Math.abs(x - b.x) * 0.7
+      + near.reduce((n, c) => { const d = (c.x - x) * fall; return n + (d > -c.w / 2 - 0.5 && d < c.w / 2 + 1.8 ? 4 : 0); }, 0)
+      + ((o.x - x) * fall > 0 ? 0.8 : 0);
+    const spots = [0, 0.8, 1.6].flatMap((k) => [edgeX(side) + side * k, edgeX(-side) - side * k]).flatMap((x) => [1, -1].map((fall) => ({ x, fall })));
+    const spot = spots.reduce((p, q) => (bad(q) < bad(p) ? q : p));
+    b.pushX = spot.x;
+    b.fallSide = spot.fall;
+    b.fallBy = bad(spot) < 4 && !((o.x - spot.x) * spot.fall > 0 && o.dir) ? 1 : 0.4; // 누울 자리가 없으면 비틀거리기만 한다
     if (o.kind === 'ped') {
       o.down = 3;
       const cut = Math.min(1500, Math.round(g.score / 400) * 100); // 점수가 적을 때는 4분의 1까지만 깎는다

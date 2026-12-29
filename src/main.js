@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.js';
-import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, STUN, GEARS } from './sim.js';
+import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, GEARS } from './sim.js';
 import { loadModels, loadBike, loadPeople, flatMaterial } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS } from './world.js';
 import { buildMountain, MOUNTAIN_MODELS } from './mountain.js';
@@ -484,7 +484,7 @@ const HINTS = [
   { id: 'pedal', key: 'W', text: '페달을 밟아 출발하세요', when: () => true, done: (i) => i.pedal && game.bike.v > 5 },
   { id: 'sprint', key: 'Shift', text: 'W와 함께 눌러 치고 나가세요. 체력을 씁니다', when: (g) => g.bike.s > 25, done: () => game.bike.sprinting && game.bike.v > 16 || game.bike.s > 110 },
   { id: 'steer', key: 'A D', text: '좌우로 파고들며 차를 스치면 콤보가 쌓입니다', when: (g) => g.bike.s > 110, done: () => game.combo > 1 || game.bike.s > 210 },
-  { id: 'skid', key: 'Space', text: '차 앞에서 방향키와 함께 꾹. 미끄러지며 피하면 더 빨라지고 체력이 찹니다', when: (g) => g.bike.s > 210 && g.bike.s < 340, done: () => game.slides > 0 },
+  { id: 'skid', key: 'Space', text: '차 앞에서 방향키와 함께 꾹. 피하면 빨라지고 체력이 찹니다', when: (g) => g.bike.s > 210 && g.bike.s < 340, done: () => game.slides > 0 },
   { id: 'resist', key: 'S', text: '다리로 버티면 체력이 차고 콤보가 오래갑니다', when: (g) => g.bike.s > 390, done: (i) => i.resist || game.bike.s > 500 },
 ];
 const FREE_HINTS = {
@@ -501,6 +501,7 @@ function hud(input, dt) {
   $('dist').textContent = game.free ? `${(b.s / 1000).toFixed(2)}km` : `${Math.max(0, Math.ceil(LEN - b.s)).toLocaleString()}m`;
   $('distLabel').textContent = game.free ? '달린 거리' : '배달지';
   $('prog').style.width = `${Math.min(100, (b.s / LEN) * 100)}%`;
+  $('hud').classList.toggle('done', !game.free && game.state === 'won');
   $('time').parentElement.style.opacity = !game.free && LEN - b.s < 25 ? 0 : ''; // 도착 간판을 가리지 않는다
   $('time').textContent = fmt(Math.max(0, game.time));
   document.querySelector('.clock').classList.toggle('low', game.time < 20);
@@ -528,7 +529,7 @@ function hud(input, dt) {
 
   const hints = FREE_HINTS[store.mode] || HINTS;
   for (const h of hints) if (h.when(game) && h.done(input)) seenHints.add(h.id);
-  const hint = game.state === 'run' ? hints.find((h) => (game.free || store.wins < (h.id === 'skid' ? 6 : 2)) && !seenHints.has(h.id) && h.when(game)) : null; // 스키드는 해낼 때까지 알려 준다
+  const hint = game.state === 'run' && game.bike.stun <= 0 ? hints.find((h) => (game.free || store.wins < (h.id === 'skid' ? 6 : 2)) && !seenHints.has(h.id) && h.when(game)) : null; // 스키드는 해낼 때까지 알려 준다
   if (hint) {
     if ($('hint').dataset.id !== hint.id) {
       $('hint').dataset.id = hint.id;
@@ -548,7 +549,6 @@ function handle(e) {
     case 'near': sfx.near(e.combo, e.tight, e.side); if (e.tight) { shake = Math.max(shake, 0.12); rumble(0, 0.35, 70); } break;
     case 'crash':
       sfx.crash(); rumble(1, 0.6, 320); shake = 0.9; freeze = 0.09; sparks(40, '#ffe08a'); sparks(14, '#ffffff');
-      b.fallSide = Math.sign(b.pushX - b.x) || 1;
       for (let i = 0; i < 9; i++) fx.spawn([x, y - 0.1, z], [(Math.random() - 0.5) * 4, Math.random() * 1.6, (Math.random() - 0.5) * 4], '#d9cfc4', { life: 0.8, size: 0.3, grow: 1.1, alpha: 0.45 });
       if (e.kind !== 'ped') pop({ car: '차량 충돌', door: '차 문 충돌', barrier: '공사장 충돌', digger: '공사장 충돌' }[e.kind], 'bad');
       if (!reduced) $('flash').animate([{ opacity: game.free ? 0.3 : 0.85 }, { opacity: 0 }], 600);
@@ -610,6 +610,7 @@ function tick(dt) {
     } else if (endT > 0 && (game.state === 'won' || game.state === 'lost')) {
       // 도착하면 스키드로 멈추고, 실패하면 힘이 빠진다
       const won = game.state === 'won';
+      if (won) for (const c of game.cars) if (c.dir > 0 && c.s > b.s) c.s += 11 * dt; // 앞차들은 도착 장면을 가리지 않게 떠난다
       // 앞에 멈춰 선 차가 있으면 그 전에 선다
       const gap = Math.min(...[...game.cars, ...game.cross].filter((c) => c.s > b.s && Math.abs(c.x - b.x) < c.w / 2 + 0.6).map((c) => c.s - c.len / 2 - b.s - 1.6), 99);
       b.v = gap < 0.1 ? 0 : Math.max(0, b.v - Math.max(won ? 8 : 13, (b.v * b.v) / (2 * gap)) * dt);
@@ -617,7 +618,7 @@ function tick(dt) {
       b.skidding = won && b.v > 0.5;
       b.sprinting = false;
       if (b.stun > 0) { // 마지막 충돌로 끝났으면 넘어진 채로 남는다
-        b.stun = Math.max(STUN * 0.5, b.stun - dt);
+        b.stun = Math.max(b.stunFor * 0.5, b.stun - dt);
         b.x += (b.pushX - b.x) * Math.min(1, dt * 7);
       }
       endT -= dt;
@@ -639,7 +640,7 @@ function tick(dt) {
   vis.lean += (Math.atan((b.vx * (b.skidding ? 0.5 : 1.3)) / 9.8) * (b.v > 1 ? 1 : 0) - vis.lean) * k;
   const drift = b.skidding ? Math.max(-0.75, Math.min(0.75, (b.vx || (b.skidSide ||= 1.2)) * 0.13)) : 0;
   vis.yaw += ((b.v > 1 ? Math.atan2(b.vx, Math.max(4, b.v)) : 0) + drift - vis.yaw) * k;
-  bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / b.stunFor : 0, side: b.fallSide,
+  bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / b.stunFor : 0, side: b.fallSide, flat: b.fallBy,
     rest: game.state === 'won' && b.v < 0.5 ? 'win' : game.state === 'lost' && b.v < 0.5 && !b.stun ? 'fail' : game.state === 'ready' ? 'ready' : null, t: clock }, dt);
   path.place(bike.root, b.s, b.x, 0, -vis.yaw);
   bike.fade(game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 24) > -0.2 ? 1 : 0.35);

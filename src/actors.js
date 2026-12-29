@@ -231,7 +231,7 @@ export function makeActors(scene, models, people) {
       const s1 = g.bike.s + 210;
       // 카메라를 덮는 차는 그리지 않는다
       // 도착해서 카메라가 오른쪽으로 돌아 나올 때는 그 자리를 비운다
-      const aside = (o) => g.state === 'won' && o.kind === 'car' && o.x > g.bike.x + 1.4 && o.x < g.bike.x + 8 && Math.abs(o.s - g.bike.s - 1) < o.len / 2 + 6;
+      const aside = (o) => g.state === 'won' && o.kind === 'car' && o.x > g.bike.x + 1.4 && o.x < g.bike.x + 12 && Math.abs(o.s - g.bike.s - 1) < o.len / 2 + 9;
       const inCamera = (o) => aside(o) || (o.kind === 'car' && Math.abs(o.s - g.bike.s + 4) < o.len / 2 + 1.2 && Math.abs(o.x - g.bike.x) < o.w / 2 + (o.type === 'bus' ? 1 : 0.5)) || (o.kind === 'ped' && o.s < g.bike.s - 0.8 && Math.abs(o.x - g.bike.x) < 1.6);
       for (const list of [g.cars, g.parked, g.statics, g.peds, g.cross]) for (const o of list) if (o.s > s0 && o.s < s1 && Math.abs(o.s - g.bike.s) >= clear && !inCamera(o)) draw(o, s0, time, dt);
       for (const [o, e] of shown) if (e.seen !== time) { e.obj.visible = false; pools[e.key].push(e); shown.delete(o); }
