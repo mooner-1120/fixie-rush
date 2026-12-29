@@ -151,10 +151,36 @@ function moveGhost(dt) {
 }
 
 
+// 자유 주행에서 길가를 함께 달리는 자전거들. 부딪히지 않고 점수와도 상관없다.
+const MATES = [
+  { frame: 'red', wheel: 'deep', rim: 'black', tire: 'black', bar: 'flat', seat: 'black', rider: 'male_c', helmet: 'white', bag: 'black', pace: 9.5 },
+  { frame: 'mint', wheel: 'spoke', rim: 'silver', tire: 'gum', bar: 'horn', seat: 'brown', rider: 'female_e', helmet: 'yellow', bag: 'orange', pace: 11 },
+  { frame: 'pink', wheel: 'tri', rim: 'white', tire: 'black', bar: 'drop', seat: 'white', rider: 'male_a', helmet: 'blue', bag: 'purple', pace: 8 },
+];
+let mates;
+function moveMates(dt) {
+  const on = store.mode === 'cruise' && screen !== 'title';
+  if (on && !mates) mates = MATES.map((look) => { const m = { ...makeBike(look, kit, people), pace: look.pace, s: -99, x: 6.6, crank: 0 }; scene.add(m.root); return m; });
+  const b = game.bike;
+  mates?.forEach((m, i) => {
+    m.root.visible = on;
+    if (!on) { m.s = -99; return; }
+    if (m.s < b.s - 25 || m.s > b.s + 160) m.s = b.s + 24 + i * 34;
+    const gap = m.s - b.s;
+    // 같은 줄에 서면 서로 뚫고 지나가지 않게 속도를 맞춘다
+    const pace = m.pace * Math.min(1, b.v / 10); // 내가 서면 같이 서서 기다린다
+    const v = Math.abs(b.x - m.x) > 0.8 || Math.abs(gap) > 5 ? pace : gap > 0 ? Math.max(pace, b.v) : Math.min(pace, b.v);
+    m.s += v * dt;
+    m.crank += (v / (0.34 * 2.8)) * dt;
+    m.pose({ v, crank: m.crank, steer: 0, lean: 0, stand: i === 1 && Math.sin(clock * 0.4) > 0.6, skid: false, crash: 0, side: 1, rest: v < 0.5 ? 'ready' : null, t: clock }, dt);
+    path.place(m.root, m.s, m.x + Math.sin(clock * 0.5 + i * 2) * 0.12);
+  });
+}
+
 // ---------- 차고 ----------
 const COURSES = {
   delivery: { name: '배달', title: '배달 전표' },
-  cruise: { name: '자유 주행', title: '오늘은 쉬는 날', text: '점수도 시간도 없습니다. 은행나무 길을 원하는 만큼 달리세요. 달리다 보면 해가 집니다.' },
+  cruise: { name: '자유 주행', title: '오늘은 쉬는 날', text: '점수도 시간도 없습니다. 다른 자전거들과 함께 원하는 만큼 달리세요. 달리다 보면 해가 집니다.' },
   downhill: { name: '산길 다운힐', title: '산으로 가는 날', text: '단풍 든 굽잇길을 끝없이 내려갑니다. 점수도 시간도 없습니다. 빠르게 들어간 커브는 스키드로 도세요.' },
 };
 function renderGarage() {
@@ -296,7 +322,7 @@ function finishScreen() {
   $('resReason').textContent = won ? '' : `${game.reason}. ${Math.max(1, Math.round(LEN - game.bike.s)).toLocaleString()}m 남았습니다.`;
   $('resTime').textContent = fmt(game.elapsed);
   $('resScore').textContent = game.score.toLocaleString();
-  const rows = [['근접 통과', `${game.near}번`], ['최대 콤보', `${game.maxCombo}`], ['스키드 회피', `${game.slides}번`], ['최고 속도', `${Math.round(game.topSpeed * 3.6)}km/h`], ['충돌', `${game.crashes}번${game.hits > game.crashes ? `, 긁힘 ${game.hits - game.crashes}번` : ''}`]];
+  const rows = [['근접 통과', `${game.near}번`], ['최대 콤보', `${game.maxCombo}`], ['스키드 회피', game.slides ? `${game.slides}번` : `0번. 차 앞에서 ${names ? '스틱과' : '방향키와'} ${keyName('Space')}`], ['최고 속도', `${Math.round(game.topSpeed * 3.6)}km/h`], ['충돌', `${game.crashes}번${game.hits > game.crashes ? `, 긁힘 ${game.hits - game.crashes}번` : ''}`]];
   if (won) rows.push(['남은 시간 보너스', `+${game.bonus.time.toLocaleString()}`], ['남은 체력 보너스', `+${game.bonus.hp.toLocaleString()}`]);
   if (rec.newTime || rec.newScore) rows.push(['새 기록', [rec.newTime && '시간', rec.newScore && '점수'].filter(Boolean).join(', ')]);
   $('resList').replaceChildren(...rows.map(([a, b]) => {
@@ -611,6 +637,7 @@ function tick(dt) {
   // 자전거 자세
   const k = 1 - Math.exp(-dt * 10);
   const moving = screen === 'play' || screen === 'result';
+  moveMates(dt);
   vis.steer += (input.steer - vis.steer) * k;
   vis.lean += (Math.atan((b.vx * (b.skidding ? 0.5 : 1.3)) / 9.8) * (b.v > 1 ? 1 : 0) - vis.lean) * k;
   const drift = b.skidding ? Math.max(-0.75, Math.min(0.75, (b.vx || (b.skidSide ||= 1.2)) * 0.13)) : 0;

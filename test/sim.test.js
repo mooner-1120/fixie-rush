@@ -43,11 +43,11 @@ test('댄싱은 체력을 쓰고 더 빠르다', () => {
 
 test('충돌하면 콤보가 초기화되고 보행자 충돌은 크게 감점된다', () => {
   const g = run(empty(), { pedal: true }, 4);
-  Object.assign(g, { combo: 6, comboT: 5, score: 5000 });
+  Object.assign(g, { combo: 6, comboT: 5, score: 8000 });
   g.peds.push({ kind: 'ped', s: g.bike.s + 3, x: g.bike.x, vx: 0, v: 0, len: 0.5, w: 0.5 });
   run(g, { pedal: true }, 0.5);
   assert.equal(g.combo, 0);
-  assert.equal(g.score, 3500);
+  assert.equal(g.score, 6500);
   assert.ok(g.bike.hp < 100);
 });
 

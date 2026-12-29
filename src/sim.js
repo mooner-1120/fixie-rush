@@ -18,10 +18,10 @@ export const ORDERS = [
   { id: 'noon', name: '점심', item: '을지 냉면 2, 만두 1', note: '출차 트럭이 많습니다', combo: 10, time: 160, busy: 1.12, grip: 1, dusk: 0, grades: { S: [18000, 0.81, 1], A: [13000, 1, 3], B: [8000, 1, 6] },
     town: 0, crossings: [{ s: 330, cars: 0, peds: 5 }, { s: 700, cars: 2.6, peds: 4 }, { s: 1110, cars: 2.2, peds: 6 }, { s: 1520, cars: 1.9, peds: 6 }], crowds: [860], seams: [250, 1230],
     zones: [[1290, 1350]], jay: [500, 780, 1210, 1590], pulls: [420, 580, 930, 1030, 1430, 1680], stops: [], puddles: [] },
-  { id: 'evening', name: '퇴근길', item: '김치찜 3, 공깃밥 4', note: '버스 앞에서 사람이 뛰어나옵니다', combo: 12, time: 168, busy: 0.95, grip: 1, dusk: 0.9, grades: { S: [18000, 0.81, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
+  { id: 'evening', name: '퇴근길', item: '김치찜 3, 공깃밥 4', note: '버스 앞에서 사람이 뛰어나옵니다', combo: 10, time: 168, busy: 0.95, grip: 1, dusk: 0.9, grades: { S: [18000, 0.81, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
     town: 1, crossings: [{ s: 290, cars: 0, peds: 5 }, { s: 620, cars: 2.4, peds: 5 }, { s: 1060, cars: 0, peds: 6 }, { s: 1500, cars: 1.9, peds: 6 }], crowds: [700, 1420], seams: [380, 1160],
     zones: [[840, 890]], jay: [540, 1410], pulls: [1230, 1690], stops: [440, 770, 990, 1340, 1610], puddles: [] },
-  { id: 'rain', name: '빗길', item: '파전 2, 막걸리잔 4', note: '물웅덩이를 밟으면 방향이 안 먹습니다', combo: 9, time: 168, busy: 1.08, grip: 0.72, dusk: 0.3, rain: true, grades: { S: [14000, 0.83, 3], A: [10000, 1, 5], B: [6000, 1, 8] },
+  { id: 'rain', name: '빗길', item: '파전 2, 막걸리잔 4', note: '물웅덩이를 밟으면 방향이 안 먹습니다', combo: 7, time: 168, busy: 1.08, grip: 0.72, dusk: 0.3, rain: true, grades: { S: [14000, 0.83, 3], A: [10000, 1, 5], B: [6000, 1, 8] },
     town: 2, crossings: [{ s: 360, cars: 0, peds: 5 }, { s: 820, cars: 2.4, peds: 4 }, { s: 1120, cars: 0, peds: 6 }, { s: 1560, cars: 2.2, peds: 5 }], crowds: [700, 1460], seams: [230, 960],
     zones: [[480, 540], [1290, 1350]], jay: [750, 1000, 1650], pulls: [620, 1210, 1440], stops: [890], puddles: [260, 400, 590, 750, 830, 960, 1050, 1180, 1250, 1400, 1470, 1580, 1660, 1720] },
 ];
@@ -34,7 +34,7 @@ export function dailyOrder(day) {
   return {
     id: 'daily', name: '오늘의 배달', day, seed: day, town, crossings, zones,
     item: ['떡볶이 2, 튀김 1', '비빔밥 3', '칼국수 2, 겉절이', '제육 4, 계란말이', '설렁탕 2, 깍두기'][Math.floor(r() * 5)],
-    note: '오늘만 나오는 길입니다', combo: 12, time: 168, busy: 0.95 + r() * 0.12, grip: rain ? 0.72 : 1, dusk: rain ? 0.3 : r() < 0.5 ? 0.9 : 0, rain,
+    note: '오늘만 나오는 길입니다', combo: 10, time: 168, busy: 0.95 + r() * 0.12, grip: rain ? 0.72 : 1, dusk: rain ? 0.3 : r() < 0.5 ? 0.9 : 0, rain,
     grades: { S: [18000, 0.81, 2], A: [13000, 1, 4], B: [8000, 1, 7] },
     crowds: [560, 860, 1230, 1440], seams: [250, 1180],
     jay: some([470, 780, 1230, 1620], 0.6), pulls: some([420, 580, 930, 1030, 1430, 1680], 0.6), stops: some([440, 770, 990, 1340, 1610], 0.5),
@@ -469,11 +469,12 @@ function hit(g, o, edge) {
   } else {
     let dmg = o.kind === 'ped' ? 12 : o.kind === 'door' ? 15 : clamp(8 + rel * 0.6, 10, 24);
     dmg *= 1 - Math.min(0.4, g.crashes * 0.06); // 거듭 넘어진 초보가 체력으로 끝나지 않게 한다
-    // 한 줄로만, 또는 핸들을 안 건드리고 달리며 네 번 내리 부딪히면 봐주지 않는다. 앞을 안 보는 편이 유리해지지 않게 한다.
+    if (b.skidding) dmg *= 0.6; // 늦었더라도 스키드로 줄이던 중이면 덜 다친다
+    // 한 줄로만, 또는 핸들을 안 건드리고 달리며 네 번 내리 부딪히면 봐주지 않는다. 열두 번째 충돌부터도 그렇다. 앞을 안 보는 편이 유리해지지 않게 한다.
     g.sameLine = !g.steered || Math.abs(b.x - (g.crashX ?? 99)) < 0.6 ? (g.sameLine || 0) + 1 : 0;
     g.crashX = b.x;
     g.steered = false;
-    if (g.sameLine > 2) dmg = Math.max(dmg, 27);
+    if (g.sameLine > 2 || g.crashes >= 11) dmg = Math.max(dmg, 27);
     b.hp -= dmg;
     b.stun = STUN;
     g.crashes++;
@@ -488,7 +489,7 @@ function hit(g, o, edge) {
     b.pushX = bad(edgeX(side)) <= bad(edgeX(-side)) ? edgeX(side) : edgeX(-side);
     if (o.kind === 'ped') {
       o.down = 3;
-      const cut = Math.min(1500, Math.round(g.score / 200) * 100); // 점수가 적을 때는 절반까지만 깎는다
+      const cut = Math.min(1500, Math.round(g.score / 400) * 100); // 점수가 적을 때는 4분의 1까지만 깎는다
       g.score -= cut;
       emit(g, 'penalty', { pts: -cut, label: '보행자 충돌' });
     }
