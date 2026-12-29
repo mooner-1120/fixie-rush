@@ -136,6 +136,41 @@ export async function loadModels(names, onProgress) {
   return out;
 }
 
+// 재질 색을 바꿔 쓸 자전거 조각: { 부품: { at, meshes: { 재질: 지오메트리 } } }
+export async function loadBike() {
+  const { scene } = await new THREE.GLTFLoader().loadAsync('assets/bike/bike-road.glb');
+  return Object.fromEntries(scene.children.map((g) => {
+    const meshes = {};
+    g.traverse((o) => { if (o.isMesh) meshes[o.material.name] = o.geometry; });
+    return [g.name, { at: g.position.clone(), meshes }];
+  }));
+}
+
+// 캐릭터 조각: 관절을 원점으로, 앞(-z)을 보게 돌린 지오메트리와 팔다리 색
+export async function loadPeople() {
+  const { scene } = await new THREE.GLTFLoader().loadAsync('assets/people/characters.glb');
+  return Object.fromEntries(scene.children.map((who) => {
+    const out = { at: {}, colors: {} };
+    for (const o of who.children) {
+      const key = o.name.replace(/_\d+$/, '').replace('-', '_'); // 로더가 겹치는 이름에 번호를 붙인다
+      const g = o.geometry.clone();
+      // 관절에서 가장 가까운 면과 가장 먼 면의 색으로 소매와 손, 바지와 신발을 안다
+      const p = g.attributes.position;
+      const far = (i) => (key.startsWith('arm') ? Math.abs(p.getX(i)) : -p.getY(i));
+      let [lo, hi] = [0, 0];
+      for (let i = 0; i < p.count; i++) { if (far(i) < far(lo)) lo = i; if (far(i) > far(hi)) hi = i; }
+      const hex = (i) => `#${c.fromBufferAttribute(g.attributes.color, i).getHexString()}`;
+      if (key === 'arm_left') Object.assign(out.colors, { sleeve: hex(lo), hand: hex(hi) });
+      if (key === 'leg_left') Object.assign(out.colors, { pants: hex(lo), shoe: hex(hi) });
+      g.rotateY(Math.PI);
+      g.computeVertexNormals();
+      out[key] = g;
+      out.at[key] = new THREE.Vector3(-o.position.x, o.position.y, -o.position.z);
+    }
+    return [who.name, out];
+  }));
+}
+
 // 채도가 높은 차체 색을 원하는 색으로 바꾼 복사본
 export function repaint(g, hex) {
   const out = g.clone();

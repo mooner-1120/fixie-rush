@@ -97,33 +97,32 @@ function makeCar(geo, type, color) {
   return { obj: g, body, near: geo, far: lods.get(geo), tail, beam, blinks, door, hole, alert };
 }
 
-const COATS = ['#e4572e', '#2e86ab', '#f2c14e', '#6b4c9a', '#3f8f5f', '#f4f5f7'];
-function makePed(tint) {
+// 보행자: 캐릭터 조각을 관절에 걸고 팔은 내려 둔다
+function makePed(who) {
   const g = new THREE.Group();
-  const body = new Builder();
-  body.box(0, 0.78, 0, 0.46, 0.68, 0.3, COATS[tint], 0.86, 0.9).box(0, 1.5, 0, 0.27, 0.29, 0.27, '#f0b994').box(0, 1.68, 0.02, 0.31, 0.16, 0.32, tint % 2 ? '#2b2320' : '#5b3b26').box(0, 1.46, 0.13, 0.29, 0.26, 0.08, tint % 2 ? '#2b2320' : '#5b3b26');
-  if (tint % 3 === 0) body.box(0, 0.95, 0.24, 0.32, 0.42, 0.18, '#23263a');
-  const m = new THREE.Mesh(body.build(), flatMaterial);
-  m.castShadow = true;
-  g.add(m);
-  const part = (x, y, w, h, color) => {
-    const b = new Builder().box(0, -h, 0, w, h, w * 1.15, color);
-    if (y < 1) b.box(0, -h, -0.05, w, 0.09, 0.27, '#f4f5f7');
-    const mesh = new THREE.Mesh(b.build(), flatMaterial);
-    mesh.position.set(x, y, 0);
-    mesh.castShadow = true;
-    g.add(mesh);
-    return mesh;
+  const body = new THREE.Group();
+  body.scale.setScalar(2.35);
+  g.add(body);
+  const part = (key) => {
+    const m = new THREE.Mesh(who[key], flatMaterial);
+    m.position.copy(who.at[key]);
+    m.castShadow = true;
+    body.add(m);
+    return m;
   };
-  const legs = [part(-0.11, 0.8, 0.17, 0.8, '#2d3550'), part(0.11, 0.8, 0.17, 0.8, '#2d3550')];
-  const arms = [part(-0.28, 1.4, 0.12, 0.6, COATS[tint]), part(0.28, 1.4, 0.12, 0.6, COATS[tint])];
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2), shadowBlob);
+  part('torso');
+  part('head');
+  const legs = [part('leg_left'), part('leg_right')];
+  const arms = [part('arm_left'), part('arm_right')];
+  arms.forEach((a) => { a.rotation.order = 'XYZ'; a.rotation.z = -Math.sign(a.position.x) * 1.15; });
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), shadowBlob);
   blob.position.y = 0.034;
   g.add(blob);
   return { obj: g, legs, arms, alert: makeAlert(g, 2.7) };
 }
 
-export function makeActors(scene, models) {
+export function makeActors(scene, models, people) {
+  const crowd = Object.values(people);
   let path;
   const cars = {};
   for (const type in VARIANTS) cars[type] = VARIANTS[type].map(([name, color]) => fitCar(repaint(models[name], color), CARS[type].w, CARS[type].len));
@@ -145,7 +144,7 @@ export function makeActors(scene, models) {
   const shown = new Map();
   const make = (o, key) => {
     if (o.kind === 'car') return makeCar(cars[o.type][o.tint], o.type, VARIANTS[o.type]?.[o.tint][1]);
-    if (o.kind === 'ped') return makePed(o.tint);
+    if (o.kind === 'ped') return makePed(crowd[o.tint]);
     if (o.kind === 'cone') return single(cone);
     if (o.kind === 'barrier') return single(barrierGeo);
     return single(digger);
@@ -201,7 +200,7 @@ export function makeActors(scene, models) {
       const s0 = g.bike.s - 22;
       const s1 = g.bike.s + 210;
       // 카메라를 덮는 차는 그리지 않는다
-      const inCamera = (o) => o.kind === 'car' && Math.abs(o.s - g.bike.s + 4) < o.len / 2 + 1.2 && Math.abs(o.x - g.bike.x) < o.w / 2 + 0.45;
+      const inCamera = (o) => (o.kind === 'car' && Math.abs(o.s - g.bike.s + 4) < o.len / 2 + 1.2 && Math.abs(o.x - g.bike.x) < o.w / 2 + 0.45) || (o.kind === 'ped' && o.s < g.bike.s - 0.8 && Math.abs(o.x - g.bike.x) < 1.6);
       for (const list of [g.cars, g.parked, g.statics, g.peds, g.cross]) for (const o of list) if (o.s > s0 && o.s < s1 && Math.abs(o.s - g.bike.s) >= clear && !inCamera(o)) draw(o, s0, time, dt);
       for (const [o, e] of shown) if (e.seen !== time) { e.obj.visible = false; pools[e.key].push(e); shown.delete(o); }
     },

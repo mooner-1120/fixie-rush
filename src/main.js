@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.js';
 import { createGame, step, multiplier, gearStats, LEN, ORDERS, STUN, CROSSINGS, GEARS } from './sim.js';
-import { loadModels } from './geo.js';
+import { loadModels, loadBike, loadPeople, flatMaterial } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS } from './world.js';
 import { buildMountain, MOUNTAIN_MODELS } from './mountain.js';
 import { makeActors, ACTOR_MODELS } from './actors.js';
-import { makeBike } from './bike.js';
+import { makeBike, PARTS } from './bike.js';
 import { makeFx } from './fx.js';
 import { initAudio, setMuted, updateAudio, sfx } from './audio.js';
 import { load, save, record, ITEMS, rule, unlocked, orderOpen } from './garage.js';
@@ -22,6 +22,8 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 1000);
 scene.add(camera);
 let path; // 지금 달리는 길
 let models;
+let kit; // 자전거 조각
+let people; // 캐릭터 조각
 const stages = {};
 const fx = makeFx(scene, camera);
 
@@ -70,8 +72,11 @@ function show(name) {
 }
 
 function mountBike() {
-  if (bike) scene.remove(bike.root);
-  bike = makeBike({ frame: store.frame, wheel: store.wheel });
+  if (bike) {
+    scene.remove(bike.root);
+    bike.root.traverse((o) => { if (o.material !== flatMaterial) for (const m of [o.material].flat()) m?.map?.dispose(); });
+  }
+  bike = makeBike(store, kit, people);
   scene.add(bike.root);
 }
 
@@ -128,8 +133,11 @@ function renderGarage() {
       const label = document.createElement('label');
       const input = Object.assign(document.createElement('input'), { type: 'radio', name: kind, value: id, checked: store[kind] === id, disabled: !ok });
       const span = document.createElement('span');
-      if (item.color) { const dot = document.createElement('i'); dot.style.background = item.color; span.append(dot); }
-      span.append(ok ? item.name : `${item.name}, ${rule(kind, id).need}`);
+      if (item.color || item.img) { // 색과 얼굴은 그림만 보여 주고 이름은 읽어 주기용으로 단다
+        span.className = item.img ? 'face' : 'dot';
+        span.style.background = item.img ? `center / cover url(${item.img})` : item.color;
+        input.ariaLabel = label.title = item.name;
+      } else span.append(ok ? item.name : `${item.name}, ${rule(kind, id).need}`);
       input.onchange = () => { store[kind] = id; save(store); initAudio(); sfx.click(); gearNote(); if (kind !== 'gear') mountBike(); };
       label.append(input, span);
       return label;
@@ -160,6 +168,27 @@ function showCourse() {
   $('slipText').hidden = !text;
   $('slipText').textContent = text || '';
 }
+// 라이더 고르기에 쓸 얼굴 사진을 한 번 찍어 둔다
+function drawFaces() {
+  const booth = new THREE.Scene();
+  booth.add(new THREE.HemisphereLight('#ffffff', '#d6a683', 3.4));
+  const cam = new THREE.PerspectiveCamera(24, 1, 0.1, 9);
+  cam.position.set(-0.55, 0.3, -1.25);
+  cam.lookAt(0, 0.12, 0);
+  renderer.setPixelRatio(1);
+  renderer.setSize(96, 96, false);
+  for (const id in PARTS.rider) {
+    const m = new THREE.Mesh(people[id].head, flatMaterial);
+    booth.add(m);
+    renderer.setClearColor('#cfe0f2');
+    renderer.render(booth, cam);
+    PARTS.rider[id].img = renderer.domElement.toDataURL();
+    booth.remove(m);
+  }
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  resize();
+}
+for (const t of document.querySelectorAll('input[name=tab]')) t.onchange = () => { document.body.dataset.tab = t.value; };
 function gearNote() {
   const s = gearStats(GEARS.find((g) => g.id === store.gear).ratio);
   const base = gearStats(GEARS[1].ratio);
@@ -454,9 +483,10 @@ function placeCamera(dt) {
   if (screen === 'title' || screen === 'result') {
     // 자전거를 옆에서 보여 준다. 전표가 가리는 쪽 반대편에 놓는다.
     const a = screen === 'title' ? 0.95 + Math.sin(clock * 0.22) * 0.28 : 2.5 + Math.sin(clock * 0.2) * 0.2;
-    const r = 3.5;
+    const tab = screen === 'title' ? document.body.dataset.tab : '';
+    const r = tab === 'rider' ? 2.7 : tab === 'bike' ? 3 : 3.5;
     camera.position.set(...path.point(b.s - Math.cos(a) * r, b.x + Math.sin(a) * r, 1.25));
-    look.set(...path.point(b.s, b.x, 0.86));
+    look.set(...path.point(b.s, b.x, tab === 'rider' ? 1.2 : tab === 'bike' ? 0.72 : 0.9));
     camera.lookAt(look);
     const off = screen === 'title' ? -0.17 : 0.2;
     camera.setViewOffset(innerWidth, innerHeight, innerWidth * off, 0, innerWidth, innerHeight);
@@ -528,7 +558,9 @@ function frame(now) {
 async function boot() {
   await Promise.all([document.fonts.load('40px "Do Hyeon"', '픽시'), document.fonts.load('15px "Plex KR"', '픽시')]);
   models = await loadModels([...new Set([...WORLD_MODELS, ...MOUNTAIN_MODELS, ...ACTOR_MODELS])], (p) => { $('loadbar').style.width = `${p * 100}%`; });
-  actors = makeActors(scene, models);
+  [kit, people] = await Promise.all([loadBike(), loadPeople()]);
+  drawFaces();
+  actors = makeActors(scene, models, people);
   mountBike();
   toGarage();
   // 테스트용 손잡이

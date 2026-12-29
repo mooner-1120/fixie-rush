@@ -1,25 +1,25 @@
 // 픽시와 라이더. 고정기어라 페달, 다리, 뒷바퀴가 항상 함께 움직인다.
 import * as THREE from '../vendor/three.js';
-import { canvasTexture, shadowBlob } from './geo.js';
+import { canvasTexture, shadowBlob, flatMaterial } from './geo.js';
 
-export const FRAMES = {
-  yellow: { name: '은행잎', color: '#ffc21a' },
-  red: { name: '브레이크등', color: '#e63329' },
-  blue: { name: '간선버스', color: '#1d6fd1' },
-  mint: { name: '새벽 민트', color: '#41d6b5' },
-  black: { name: '아스팔트', color: '#23263a' },
-};
-export const WHEELS = {
-  spoke: { name: '스포크' },
-  deep: { name: '딥림' },
-  tri: { name: '트라이스포크' },
-  disc: { name: '디스크' },
+const color = (name, hex) => ({ name, color: hex });
+// 차고에서 고르는 부품. color가 있으면 색 견본으로 보여 준다.
+export const PARTS = {
+  frame: { yellow: color('은행잎', '#ffc21a'), red: color('브레이크등', '#e63329'), blue: color('간선버스', '#1d6fd1'), mint: color('새벽 민트', '#41d6b5'), pink: color('벚꽃', '#ff8fb1'), green: color('마을버스', '#3aa655'), purple: color('노을', '#7d5ac7'), orange: color('감귤', '#ff7a1a'), white: color('두부', '#f4f5f7'), black: color('아스팔트', '#23263a') },
+  wheel: { spoke: { name: '스포크' }, deep: { name: '딥림' }, tri: { name: '트라이스포크' }, disc: { name: '디스크' } },
+  rim: { silver: color('은색', '#c8cdd2'), black: color('검정', '#262838'), gold: color('금색', '#d9a520'), white: color('흰색', '#f4f5f7'), red: color('빨강', '#e63329'), blue: color('파랑', '#1d6fd1'), mint: color('민트', '#41d6b5'), pink: color('분홍', '#ff8fb1') },
+  tire: { black: color('검정', '#1c1d26'), gum: color('생고무', '#b98550'), white: color('흰색', '#e9ebef'), red: color('빨강', '#c92f28'), blue: color('파랑', '#235fb0') },
+  bar: { drop: { name: '드롭바' }, flat: { name: '일자바' }, horn: { name: '불혼' } },
+  seat: { black: color('검정', '#262838'), brown: color('갈색', '#8a4f2b'), white: color('흰색', '#eef0f3'), red: color('빨강', '#d8352a'), blue: color('파랑', '#2b69bd'), yellow: color('노랑', '#f4b81c') },
+  rider: Object.fromEntries(['male_e', 'male_b', 'male_a', 'male_c', 'male_d', 'male_f', 'female_a', 'female_b', 'female_c', 'female_d', 'female_e', 'female_f'].map((k, i) => [k, { name: `라이더 ${i + 1}` }])),
+  helmet: { red: color('빨강', '#e63329'), white: color('흰색', '#f4f5f7'), black: color('검정', '#23263a'), yellow: color('노랑', '#ffc21a'), blue: color('파랑', '#1d6fd1'), mint: color('민트', '#41d6b5'), none: { name: '안 씀' } },
+  bag: { blue: color('파랑', '#0b5fb0'), red: color('빨강', '#d8352a'), black: color('검정', '#23263a'), mint: color('민트', '#1fb391'), orange: color('주황', '#ff7a1a'), purple: color('보라', '#7d5ac7') },
 };
 
-const R = 0.34;
+const R = 0.35;
 const UP = new THREE.Vector3(0, 1, 0);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const lam = (color) => new THREE.MeshLambertMaterial({ color });
+const lam = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
 const dir = new THREE.Vector3();
 
 function limb(r0, r1, material) {
@@ -48,20 +48,20 @@ function joint(a, b, l1, l2, bend, out) {
   return out;
 }
 
-function makeWheel(kind, accent) {
+function makeWheel(kind, accent, tireColor) {
   const g = new THREE.Group();
-  const tire = lam('#1c1d26');
+  const tire = lam(tireColor);
   const metal = lam('#dfe3ea');
   const t = new THREE.Mesh(new THREE.TorusGeometry(R - 0.018, 0.02, 8, 36), tire);
   t.castShadow = true;
   g.add(t);
-  const depth = { spoke: 0.02, deep: 0.075, tri: 0.05, disc: 0.05 }[kind];
-  const rim = new THREE.Mesh(new THREE.RingGeometry(R - 0.03 - depth, R - 0.025, 36), new THREE.MeshLambertMaterial({ color: kind === 'spoke' ? '#dfe3ea' : accent, side: THREE.DoubleSide }));
+  const depth = { deep: 0.075, tri: 0.05, disc: 0.05 }[kind];
+  const rim = new THREE.Mesh(new THREE.RingGeometry(R - 0.03 - depth, R - 0.025, 36), new THREE.MeshLambertMaterial({ color: accent, side: THREE.DoubleSide }));
   g.add(rim);
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.09, 10), metal);
   hub.rotation.x = Math.PI / 2;
   g.add(hub);
-  if (kind === 'spoke' || kind === 'deep') {
+  if (kind === 'deep') {
     for (let i = 0; i < 12; i++) {
       const s = new THREE.Mesh(new THREE.BoxGeometry(0.006, R - 0.04, 0.006), metal);
       const a = (i / 12) * Math.PI * 2;
@@ -91,118 +91,109 @@ function makeWheel(kind, accent) {
   return spin;
 }
 
-export function makeBike({ frame = 'yellow', wheel = 'spoke' } = {}) {
+// look: PARTS의 종류마다 고른 id. kit: 자전거 모델 조각, people: 캐릭터별 몸 조각
+export function makeBike(look, kit, people) {
   const root = new THREE.Group();   // 도로 위 위치
   const lean = new THREE.Group();   // 기울기
   root.add(lean);
-  const paint = lam(FRAMES[frame].color);
-  const dark = lam('#262838');
-  const metal = lam('#c9ced8');
-  const accent = frame === 'black' ? '#ffc21a' : frame === 'yellow' ? '#23263a' : FRAMES[frame].color;
-
-  const BB = V(0, 0.29, 0.06);
-  const SEAT = V(0, 0.93, 0.27);
-  const REAR = V(0, R, 0.47);
-  const FRONT = V(0, R, -0.53);
-  const HEAD = V(0, 0.82, -0.36);
-  const HEADLOW = V(0, 0.7, -0.4);
-  const SEATTOP = V(0, 0.79, 0.225);
-  tube(lean, BB, SEATTOP, 0.021, paint);
-  tube(lean, SEATTOP, HEAD, 0.02, paint);
-  tube(lean, BB, HEADLOW, 0.024, paint);
-  tube(lean, SEATTOP, SEAT, 0.015, metal);
-  for (const x of [-0.05, 0.05]) {
-    tube(lean, V(x * 0.4, BB.y, BB.z), V(x, REAR.y, REAR.z), 0.013, paint);
-    tube(lean, V(x * 0.4, SEATTOP.y - 0.02, SEATTOP.z), V(x, REAR.y, REAR.z), 0.012, paint);
-  }
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.045, 0.27), dark);
-  saddle.position.copy(SEAT);
-  lean.add(saddle);
-
-  const rear = makeWheel(wheel, accent);
-  rear.position.copy(REAR);
-  lean.add(rear);
-  const cog = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.01, 12), metal);
-  cog.rotation.z = Math.PI / 2;
-  cog.position.set(0.06, REAR.y, REAR.z);
-  lean.add(cog);
-
+  const hex = (kind) => PARTS[kind][look[kind]].color;
+  const skins = { paint: lam(hex('frame')), leather: lam(hex('seat')), tyre: lam(hex('tire')), rim: lam(hex('rim')), chrome: lam('#cfd4dc'), trim: lam('#262838') };
+  skins.tape = skins.leather;
+  const group = (name, parent) => {
+    const g = new THREE.Group();
+    g.position.copy(kit[name].at).sub(parent === lean ? V(0, 0, 0) : parent.position);
+    for (const [m, geo] of Object.entries(kit[name].meshes)) {
+      const o = new THREE.Mesh(geo, name === 'bar' ? skins.tape : skins[m]);
+      o.castShadow = true;
+      g.add(o);
+    }
+    parent.add(g);
+    return g;
+  };
+  const BB = kit.crank.at;
+  group('frame', lean);
   // 조향축에 달린 앞부분
-  const steer = new THREE.Group();
-  steer.position.copy(HEAD);
-  lean.add(steer);
-  const rel = (p) => p.clone().sub(HEAD);
-  tube(steer, V(0, 0, 0), rel(HEADLOW), 0.026, paint);
-  for (const x of [-0.045, 0.045]) tube(steer, rel(V(x, HEADLOW.y, HEADLOW.z)), rel(V(x, FRONT.y, FRONT.z)), 0.013, paint);
-  const STEM = rel(V(0, 0.93, -0.42));
-  tube(steer, V(0, 0, 0), STEM, 0.016, metal);
-  tube(steer, STEM.clone().setX(-0.25), STEM.clone().setX(0.25), 0.013, dark);
-  for (const x of [-0.25, 0.25]) tube(steer, STEM.clone().setX(x), STEM.clone().add(V(x, 0.03, -0.12)), 0.018, dark);
-  const front = makeWheel(wheel === 'disc' ? 'deep' : wheel, accent);
-  front.position.copy(rel(FRONT));
-  steer.add(front);
-
-  // 크랭크
+  const steer = group('steer', lean);
+  const wheelAt = (name, parent, kind) => {
+    const g = group(name, parent);
+    if (kind === 'spoke') return g;
+    g.clear();
+    g.add(makeWheel(kind, hex('rim'), hex('tire')));
+    return g;
+  };
+  const rear = wheelAt('rear', lean, look.wheel);
+  const front = wheelAt('front', steer, look.wheel === 'disc' ? 'deep' : look.wheel);
   const crank = new THREE.Group();
   crank.position.copy(BB);
   lean.add(crank);
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.012, 24), metal);
-  ring.rotation.z = Math.PI / 2;
-  ring.position.x = 0.06;
-  crank.add(ring);
-  tube(crank, V(0.08, 0, 0), V(0.08, 0.17, 0), 0.012, metal);
-  tube(crank, V(-0.08, 0, 0), V(-0.08, -0.17, 0), 0.012, metal);
-  for (const y of [0.05, -0.05]) tube(lean, V(0.06, BB.y + y * 1.8, BB.z), V(0.06, REAR.y + y * 0.7, REAR.z), 0.005, dark);
+  const arms0 = group('crank', lean);
+  arms0.position.set(0, 0, 0);
+  arms0.rotation.x = Math.PI; // 0도에서 오른발이 위
+  crank.add(arms0);
+  // 손이 닿는 자리는 핸들바마다 다르다
+  const GRIP = { drop: V(0.2, 0.87, -0.53), flat: V(0.24, 0.89, -0.45), horn: V(0.2, 0.92, -0.58) }[look.bar];
+  if (look.bar === 'drop') group('bar', steer);
+  else {
+    const p = (x, y, z) => V(x, y, z).sub(steer.position);
+    tube(steer, p(-0.21, 0.87, -0.46), p(0.21, 0.87, -0.46), 0.014, skins.trim);
+    for (const x of [-1, 1]) {
+      if (look.bar === 'flat') tube(steer, p(x * 0.17, 0.87, -0.46), p(x * 0.29, 0.875, -0.45), 0.021, skins.tape);
+      else { tube(steer, p(x * 0.2, 0.87, -0.46), p(x * 0.21, 0.885, -0.56), 0.02, skins.tape); tube(steer, p(x * 0.21, 0.885, -0.56), p(x * 0.21, 0.93, -0.62), 0.02, skins.tape); }
+    }
+  }
 
-  // 라이더
-  const skin = lam('#f0b994');
-  const jacket = lam('#f4f6fa');
-  const pants = lam('#2f4470');
-  const shoes = lam('#e63329');
+  // 라이더: 머리와 몸통은 캐릭터 모델, 팔다리는 페달을 밟을 수 있게 같은 색 관절로 만든다
+  const who = people[look.rider];
+  const skin = lam(who.colors.hand);
+  const jacket = lam(who.colors.sleeve);
+  const pants = lam(who.colors.pants);
+  const shoes = lam(who.colors.shoe);
   const rider = new THREE.Group();
   lean.add(rider);
-  const legs = [0, 1].map(() => ({ thigh: limb(0.075, 0.09, pants), shin: limb(0.045, 0.066, pants), foot: new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.075, 0.25), shoes), knee: new THREE.Mesh(new THREE.SphereGeometry(0.073, 10, 8), pants) }));
-  const arms = [0, 1].map(() => ({ upper: limb(0.048, 0.06, jacket), fore: limb(0.036, 0.048, jacket), hand: new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), skin), elbow: new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), jacket) }));
+  const block = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  const legs = [0, 1].map(() => ({ thigh: limb(0.078, 0.1, pants), shin: limb(0.062, 0.075, pants), foot: block(0.12, 0.095, 0.27, shoes), knee: new THREE.Mesh(new THREE.IcosahedronGeometry(0.079, 1), pants) }));
+  const arms = [0, 1].map(() => ({ upper: limb(0.055, 0.07, jacket), fore: limb(0.05, 0.055, jacket), hand: block(0.095, 0.085, 0.1, skin), elbow: new THREE.Mesh(new THREE.IcosahedronGeometry(0.056, 1), jacket) }));
   for (const l of [...legs, ...arms]) for (const k in l) { l[k].castShadow = true; rider.add(l[k]); }
-  const hips = ball(rider, V(0, 0, 0), 0.135, pants);
-  const torso = limb(0.13, 0.155, jacket);
+  const hips = block(0.31, 0.2, 0.25, pants);
+  hips.castShadow = true;
+  rider.add(hips);
+  // 몸통을 늘릴 때 허리 아래(치마, 옷자락)까지 늘어나지 않게 줄여 둔다
+  const torsoGeo = who.torso.clone();
+  const ty = torsoGeo.attributes.position;
+  for (let i = 0; i < ty.count; i++) if (ty.getY(i) < 0) ty.setY(i, ty.getY(i) * 0.3);
+  const torso = new THREE.Mesh(torsoGeo, flatMaterial);
+  torso.scale.set(1.3, 3.1, 1.12);
+  torso.castShadow = true;
   rider.add(torso);
-  const chest = ball(rider, V(0, 0, 0), 0.158, jacket);
-  chest.scale.set(1.2, 0.95, 0.95);
   const head = new THREE.Group();
   rider.add(head);
-  ball(head, V(0, 0.03, 0), 0.135, skin);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), lam('#e63329'));
-  helmet.position.y = 0.05;
-  helmet.scale.set(0.95, 1, 1.15);
-  helmet.castShadow = true;
-  head.add(helmet);
-  const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.018, 6, 20, Math.PI), lam('#ffffff'));
-  stripe.rotation.y = Math.PI / 2;
-  stripe.scale.set(1.17, 1.02, 1.6);
-  stripe.position.y = 0.05;
-  head.add(stripe);
-  const glasses = new THREE.Mesh(new THREE.CylinderGeometry(0.139, 0.139, 0.052, 16, 1, true, Math.PI * 0.62, Math.PI * 0.76), new THREE.MeshLambertMaterial({ color: '#23263a', side: THREE.DoubleSide }));
-  glasses.position.y = 0.045;
-  head.add(glasses);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), skin);
-  nose.position.set(0, 0.005, -0.137);
-  head.add(nose);
-  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.137, 0.009, 6, 18, Math.PI), dark);
-  strap.rotation.z = Math.PI;
-  strap.position.set(0, 0.05, -0.02);
-  head.add(strap);
-  tube(head, V(0, -0.16, 0.05), V(0, -0.05, 0.01), 0.055, skin);
+  const face3d = new THREE.Mesh(who.head, flatMaterial);
+  face3d.castShadow = true;
+  face3d.scale.setScalar(0.98);
+  face3d.position.y = -0.1;
+  head.add(face3d);
+  tube(head, V(0, -0.24, 0.05), V(0, -0.1, 0), 0.075, skin);
+  if (look.helmet !== 'none') {
+    const shell = (r, m, ...cut) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, ...cut), m); o.scale.set(1.06, 1, 1.04); o.position.set(0, 0.045, -0.012); o.castShadow = true; head.add(o); };
+    const helmet = lam(hex('helmet'));
+    helmet.side = THREE.DoubleSide;
+    shell(0.245, helmet, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    const stripe = lam(look.helmet === 'white' ? '#e63329' : '#ffffff');
+    for (const a of [Math.PI / 2, Math.PI * 1.5]) shell(0.251, stripe, 1, 5, a - 0.2, 0.4, 0, Math.PI * 0.47);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.462, 0.16, 0.03), skins.trim);
+    strap.position.set(0, -0.02, 0.0);
+    head.add(strap);
+  }
 
   // 배달 가방: 뒤에서 늘 보이는 얼굴 같은 부분
-  const face = canvasTexture(256, 256, (x) => {
-    x.fillStyle = '#0b5fb0'; x.fillRect(0, 0, 256, 256);
+  const label = canvasTexture(256, 256, (x) => {
+    x.fillStyle = hex('bag'); x.fillRect(0, 0, 256, 256);
     x.fillStyle = '#ffc21a'; x.fillRect(0, 196, 256, 26);
     x.fillStyle = '#fff'; x.font = '118px "Do Hyeon"'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText('질주', 128, 104);
   });
-  const blue = lam('#0b5fb0');
-  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.27), [blue, blue, lam('#0a4f93'), blue, new THREE.MeshLambertMaterial({ map: face }), blue]);
+  const blue = lam(hex('bag'));
+  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.27), [blue, blue, blue, blue, new THREE.MeshLambertMaterial({ map: label }), blue]);
   bag.castShadow = true;
   rider.add(bag);
 
@@ -240,13 +231,14 @@ export function makeBike({ frame = 'yellow', wheel = 'spoke' } = {}) {
     pt.hip.set(-sway * 0.9, 1.0 - state.rest * 0.1 + state.stand * 0.13 + state.skid * 0.06 + fall * 0.3, 0.24 - state.stand * 0.16 - state.skid * 0.26 - fall * 0.2 + state.resist * 0.09);
     const tuck = Math.min(1, p.v / 18) * (1 - state.stand) * 0.09;
     pt.sh.set(-sway * 0.5, 1.4 - tuck * (1 - state.resist) + state.resist * (0.1 + Math.sin(p.crank * 2) * 0.02) + state.stand * 0.06 + fall * 0.16 + won * 0.1 - slump * 0.16, -0.14 - tuck + state.resist * 0.16 - state.stand * 0.08 - state.skid * 0.06 - fall * 0.22 + won * 0.16 - slump * 0.08);
-    hips.position.copy(pt.hip);
-    setLimb(torso, pt.hip, pt.sh);
-    chest.position.copy(pt.sh);
-    head.position.set(pt.sh.x, pt.sh.y + 0.25, pt.sh.z - 0.12);
+    hips.position.copy(pt.hip).y -= 0.03;
+    torso.position.copy(pt.hip);
+    torso.quaternion.setFromUnitVectors(UP, dir.subVectors(pt.sh, pt.hip).normalize());
+    hips.quaternion.copy(torso.quaternion);
+    head.position.set(pt.sh.x, pt.sh.y + 0.29, pt.sh.z - 0.14);
     head.rotation.set(-0.05 + tuck * 2 - slump * 0.9 + won * 0.2 + fall * 0.5, -p.steer * 0.35, p.lean * 0.6);
     dir.subVectors(pt.sh, pt.hip).normalize();
-    bag.position.addVectors(pt.hip, pt.sh).multiplyScalar(0.5).add(pt.a.set(0, -dir.z * 0.27 + 0.07, dir.y * 0.27));
+    bag.position.addVectors(pt.hip, pt.sh).multiplyScalar(0.5).add(pt.a.set(0, -dir.z * 0.3 + 0.07, dir.y * 0.3));
     bag.rotation.x = Math.atan2(dir.z, dir.y) * 0.8;
 
     legs.forEach((l, i) => {
@@ -267,11 +259,11 @@ export function makeBike({ frame = 'yellow', wheel = 'spoke' } = {}) {
     });
     arms.forEach((l, i) => {
       const sd = i ? 1 : -1;
-      pt.a.set(pt.sh.x + sd * 0.17, pt.sh.y, pt.sh.z);
-      pt.b.set(sd * 0.25 * Math.cos(steer.rotation.y), 0.97, -0.5 - sd * 0.25 * Math.sin(steer.rotation.y));
+      pt.a.set(pt.sh.x + sd * 0.2, pt.sh.y - 0.03, pt.sh.z);
+      pt.b.set(sd * GRIP.x * Math.cos(steer.rotation.y), GRIP.y + 0.02, GRIP.z - sd * GRIP.x * Math.sin(steer.rotation.y));
       pt.b.lerp(pt.e.set(sd * 0.62, pt.sh.y + 0.18 + Math.sin(p.t * 25 + i * 2) * 0.12, pt.sh.z - 0.2), Math.min(1, fall * 1.5));
       if (!i) pt.b.lerp(pt.e.set(-0.3, pt.sh.y + 0.5 + Math.sin(p.t * 7) * 0.05, pt.sh.z - 0.05), won);
-      joint(pt.a, pt.b, 0.29, 0.29, pt.e.set(sd * 0.8, -0.6, 0.2), pt.knee);
+      joint(pt.a, pt.b, 0.32, 0.32, pt.e.set(sd * 0.8, -0.6, 0.2), pt.knee);
       setLimb(l.upper, pt.a, pt.knee);
       setLimb(l.fore, pt.knee, pt.b);
       l.elbow.position.copy(pt.knee);

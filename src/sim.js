@@ -343,7 +343,7 @@ function stepLights(g, dt) {
   for (const c of g.cross) c.x += c.vx * dt;
   g.cross = g.cross.filter((c) => Math.abs(c.x) < 70);
 }
-const ped = (g, s, x, vx, runner = false) => ({ kind: 'ped', s, x, vx, v: 0, len: 0.5, w: 0.5, runner, tint: Math.floor(g.rand() * 6), id: g.rand() });
+const ped = (g, s, x, vx, runner = false) => ({ kind: 'ped', s, x, vx, v: 0, len: 0.5, w: 0.5, runner, tint: Math.floor(g.rand() * 12), id: g.rand() });
 
 function stepPeds(g, dt) {
   const b = g.bike;

@@ -1,10 +1,10 @@
 // 저장 데이터와 해금 조건
 import { GEARS, MODES, ORDERS } from './sim.js';
-import { FRAMES, WHEELS } from './bike.js';
+import { PARTS } from './bike.js';
 
 const KEY = 'fixie-rush';
 const RANK = { S: 4, A: 3, B: 2, C: 1 };
-const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, order: 0, mode: 'delivery', frame: 'yellow', wheel: 'spoke', gear: 'g48', muted: false });
+const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, order: 0, mode: 'delivery', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'male_e', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
 
 export function load() {
   const s = fresh();
@@ -15,7 +15,7 @@ export function load() {
   } catch { /* 저장소를 못 쓰거나 값이 깨졌으면 새로 시작 */ }
   if (!(s.best > 0)) s.best = null;
   if (!s.orders || Array.isArray(s.orders)) s.orders = {};
-  if (s.wins && !s.orders.noon) s.orders.noon = { time: s.best, score: s.bestScore }; // 주문이 하나뿐이던 때의 기록
+  if (s.wins && s.best && !s.orders.noon) s.orders.noon = { time: s.best, score: s.bestScore }; // 주문이 하나뿐이던 때의 기록
   if (!ORDERS[s.order] || !orderOpen(s, s.order)) s.order = 0;
   if (!Object.hasOwn(MODES, s.mode)) s.mode = 'delivery';
   for (const kind in ITEMS) if (!Object.hasOwn(ITEMS[kind], s[kind]) || !unlocked(s, kind, s[kind])) s[kind] = fresh()[kind];
@@ -29,16 +29,14 @@ export const orderOpen = (s, i) => i === 0 || !!s.orders[ORDERS[i - 1].id];
 
 const points = (n) => ({ need: `누적 ${n.toLocaleString()}점`, ok: (s) => s.points >= n });
 const grade = (g) => ({ need: `${g}등급 배달`, ok: (s) => (RANK[s.grade] || 0) >= RANK[g] });
-const time = (t) => ({ need: `${t}초 안에 배달`, ok: (s) => !!s.best && s.best <= t });
 const wins = (n) => ({ need: n === 1 ? '첫 배달 완료' : `배달 ${n}번 완료`, ok: (s) => s.wins >= n });
 const RULES = {
-  frame: { red: points(8000), blue: points(40000), mint: grade('A'), black: grade('S') },
-  wheel: { deep: points(20000), tri: time(122), disc: points(90000) },
+  wheel: { deep: points(8000), tri: points(40000), disc: grade('A') },
   gear: { g49: wins(1), g52: wins(3) },
 };
-export const ITEMS = { frame: FRAMES, wheel: WHEELS, gear: Object.fromEntries(GEARS.map((g) => [g.id, { ...g, name: g.label }])) };
+export const ITEMS = { ...PARTS, gear: Object.fromEntries(GEARS.map((g) => [g.id, { ...g, name: g.label }])) };
 export const rule = (kind, id) => RULES[kind][id];
-export const unlocked = (s, kind, id) => !RULES[kind][id] || RULES[kind][id].ok(s);
+export const unlocked = (s, kind, id) => !RULES[kind]?.[id] || RULES[kind][id].ok(s);
 
 // 결과를 기록하고 새로 열린 항목을 돌려준다
 export function record(s, g) {
