@@ -10,7 +10,7 @@ const color = (name, hex) => ({ name, color: hex });
 export const PARTS = {
   model: FRAMES,
   frame: { yellow: color('은행잎', '#ffc21a'), red: color('브레이크등', '#e63329'), blue: color('간선버스', '#1d6fd1'), mint: color('새벽 민트', '#41d6b5'), pink: color('벚꽃', '#ff8fb1'), green: color('마을버스', '#3aa655'), purple: color('노을', '#7d5ac7'), orange: color('감귤', '#ff7a1a'), white: color('두부', '#f4f5f7'), black: color('아스팔트', '#23263a'), chrome: { ...color('크롬', '#dfe8f2'), shine: 90 }, plated: { ...color('금도금', '#f0b62a'), shine: 70 }, neon: { ...color('네온', '#2bff9a'), glow: true } },
-  wheel: { spoke: { name: '스포크' }, deep: { name: '딥림' }, tri: { name: '트라이스포크' }, disc: { name: '디스크' } },
+  wheel: { spoke: { name: '스포크' }, deep: { name: '딥림', price: 12000, ride: { accel: 0.99, vmax: 1.02 } }, tri: { name: '트라이스포크', price: 38000, ride: { accel: 1.01, vmax: 1.03 } }, disc: { name: '디스크', price: 60000, ride: { accel: 0.98, vmax: 1.06 } } },
   rim: { silver: color('은색', '#c8cdd2'), black: color('검정', '#262838'), gold: color('금색', '#d9a520'), white: color('흰색', '#f4f5f7'), red: color('빨강', '#e63329'), blue: color('파랑', '#1d6fd1'), mint: color('민트', '#41d6b5'), pink: color('분홍', '#ff8fb1') },
   tire: { black: color('검정', '#1c1d26'), gum: color('생고무', '#b98550'), white: color('흰색', '#e9ebef'), red: color('빨강', '#c92f28'), blue: color('파랑', '#235fb0') },
   bar: { drop: { name: '드롭바' }, flat: { name: '일자바' }, horn: { name: '불혼' } },

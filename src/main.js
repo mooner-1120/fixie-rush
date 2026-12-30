@@ -2,26 +2,28 @@ import * as THREE from '../vendor/three.js';
 import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, GEARS } from './sim.js';
 import { loadModels, loadBike, loadRider, loadCrowd, shadowBlob } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS, loadSkies, moveSun } from './world.js';
-import { buildSeoul, makeMinimap } from './seoul.js';
+import { buildSeoul, makeBeacon, makeMinimap } from './seoul.js';
 import { DESTS, makeCity, place as placeRider, ride, SPOTS } from './city.js';
 import { makeRouter } from './route.js';
+import { makeShift, REACH } from './courier.js';
 import { buildMountain, MOUNTAIN_MODELS } from './mountain.js';
 import { makeActors, ACTOR_MODELS } from './actors.js';
 import { makeBike, PARTS } from './bike.js';
 import { makeFx } from './fx.js';
-import { initAudio, setMuted, updateAudio, sfx } from './audio.js';
+import { initAudio, setMuted, setVolumes, updateAudio, sfx, VOLUMES } from './audio.js';
 import { readPad, padNames } from './pad.js';
 import { makeLight } from './light.js';
 import { makeMirror } from './mirror.js';
 import { SNOW, makeFlakes } from './snow.js';
 import { SHAFT } from './shaft.js';
 import { loadTrees } from './trees.js';
-import { load, save, record, ITEMS, rule, unlocked, orderOpen, loadGhost, saveGhost, SKIES, LIGHTS } from './garage.js';
+import { load, save, record, ITEMS, rule, unlocked, orderOpen, loadGhost, saveGhost, SKIES, LIGHTS, buy, tuneOf, won } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
 const DT = 1 / 60;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store = load();
+const inSeoul = () => store.mode === 'seoul' || store.mode === 'courier';
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
@@ -110,7 +112,7 @@ async function mountBike() {
 let stroll = Math.floor(Math.random() * 3);
 const town = () => (store.mode === 'cruise' ? stroll : ORDERS[store.order].town);
 function useStage(seed) {
-  const key = { downhill: 'mountain', seoul: 'seoul' }[store.mode] || 'city';
+  const key = store.mode === 'downhill' ? 'mountain' : inSeoul() ? 'seoul' : 'city';
   const want = key === 'mountain' ? seed : key === 'seoul' ? key : town();
   if (stages[key]?.seed !== want) {
     const old = stages[key];
@@ -132,9 +134,14 @@ function newGame(keepRoad) {
   const seed = seedOverride ?? (store.mode === 'delivery' && ORDERS[store.order].seed || (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : Math.floor(Math.random() * 1e9)));
   useStage(seed);
   endT = freeze = noticeT = 0;
-  game = createGame({ wet: !!(SKIES[store.sky].rain || SKIES[store.sky].snow), mode: store.mode, order: store.mode === 'delivery' ? store.order : town(), seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample });
-  document.body.dataset.free = game.free ? store.mode : '';
-  if (store.mode === 'seoul') {
+  game = createGame({ wet: !!(SKIES[store.sky].rain || SKIES[store.sky].snow), mode: store.mode, order: store.mode === 'delivery' ? store.order : town(), seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample, tune: tuneOf(store) });
+  document.body.dataset.free = game.free ? (inSeoul() ? 'seoul' : store.mode) : '';
+  slowmo = 0;
+  shift = null;
+  beacon(null);
+  $('job').hidden = true;
+  if (store.mode === 'courier') dest = null;
+  if (inSeoul()) {
     Object.assign(game, { city, traffic: true });
     placeRider(game.bike, city, spotNow());
     path.follow(game.bike, 0);
@@ -194,8 +201,8 @@ let mates;
 let calling = false; // 동료들의 몸을 받는 중
 function moveMates(dt) {
   const on = store.mode === 'cruise' && screen !== 'title';
-  const town = store.mode === 'seoul' && screen !== 'title' && !!game.riders?.length;
-  if ((on || (store.mode === 'seoul' && screen !== 'title')) && !mates && !calling) {
+  const town = inSeoul() && screen !== 'title' && !!game.riders?.length;
+  if ((on || (inSeoul() && screen !== 'title')) && !mates && !calling) {
     calling = true;
     Promise.all(MATES.map((look) => loadRider(look.rider))).then((all) => { mates = MATES.map((look, i) => { const m = { ...makeBike(look, kit, all[i]), x: 6.6, crank: 0 }; scene.add(m.root); return m; }); }).catch(() => { setTimeout(() => { calling = false; }, 5000); });
   }
@@ -228,6 +235,7 @@ function moveMates(dt) {
 // ---------- 차고 ----------
 const COURSES = {
   delivery: { name: '배달', title: '배달 전표' },
+  courier: { name: '서울 배달', title: '서울 배달 전표', text: '실제 서울에서 주문을 골라 가게에서 받고 손님에게 건넵니다. 어느 골목으로 갈지는 마음대로입니다. 빨리 갈수록, 덜 넘어질수록 많이 벌고, 번 돈으로 자전거를 삽니다.' },
   cruise: { name: '자유 주행', title: '오늘은 쉬는 날', text: '점수도 시간도 없습니다. 다른 자전거들과 함께 원하는 만큼 달리세요. 달리다 보면 해가 집니다.' },
   seoul: { name: '서울', title: '서울 한 바퀴', text: '실제 지도로 만든 서울입니다. 홍대에서 잠실까지, 한강 다리도 건널 수 있습니다. 핸들을 꺾는 대로 어느 길로든 갈 수 있습니다. 점수도 시간도 없습니다.' },
   downhill: { name: '산길 다운힐', title: '산으로 가는 날', text: '단풍 든 굽잇길을 끝없이 내려갑니다. 점수도 시간도 없습니다. 빠르게 들어간 커브는 스키드로 도세요.' },
@@ -238,8 +246,8 @@ function renderGarage() {
     const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'mode', value: id, checked: store.mode === id });
     input.onchange = async () => {
       store.mode = id; save(store); initAudio(); sfx.click();
-      if (id === 'seoul' && !city) { $('slipText').hidden = false; $('slipText').textContent = '서울 지도를 펴는 중입니다'; $('start').disabled = true; try { await loadCity(); } catch { store.mode = 'delivery'; save(store); renderGarage(); $('slipNote').textContent = '서울 지도를 불러오지 못했습니다. 다시 골라 주세요.'; } $('start').disabled = false; }
-      if (store.mode !== id && id !== 'seoul') return; // 기다리는 사이 다른 코스를 골랐다
+      if (inSeoul() && !city) { $('slipText').hidden = false; $('slipText').textContent = '서울 지도를 펴는 중입니다'; $('start').disabled = true; try { await loadCity(); } catch { store.mode = 'delivery'; save(store); renderGarage(); $('slipNote').textContent = '서울 지도를 불러오지 못했습니다. 다시 골라 주세요.'; } $('start').disabled = false; }
+      if (store.mode !== id && !(store.mode === 'delivery' && (id === 'seoul' || id === 'courier'))) return; // 기다리는 사이 다른 코스를 골랐다
       newGame(); showCourse();
     };
     label.append(input, Object.assign(document.createElement('span'), { textContent: c.name }));
@@ -252,7 +260,7 @@ function renderGarage() {
     box.replaceChildren(...Object.entries(ITEMS[kind]).map(([id, item]) => {
       const ok = unlocked(store, kind, id);
       const label = document.createElement('label');
-      const input = Object.assign(document.createElement('input'), { type: 'radio', name: kind, value: id, checked: store[kind] === id, disabled: !ok && kind === 'gear' });
+      const input = Object.assign(document.createElement('input'), { type: 'radio', name: kind, value: id, checked: (tryOn[kind] ?? store[kind]) === id, disabled: !ok && kind === 'gear' });
       const span = document.createElement('span');
       if (item.color || item.img) { // 색과 얼굴은 그림만 보여 주고 이름은 읽어 주기용으로 단다
         span.className = item.img ? 'face' : 'dot';
@@ -263,8 +271,7 @@ function renderGarage() {
       input.onchange = () => {
         if (!ok) tryOn[kind] = id; else delete tryOn[kind];
         if (ok) { store[kind] = id; save(store); }
-        const [k] = ok ? Object.keys(tryOn) : [kind];
-        $('tryNote').textContent = k ? `미리보기입니다. ${rule(k, tryOn[k]).need} 조건을 채우면 달 수 있습니다.` : '';
+        shopNote(ok ? Object.keys(tryOn)[0] : kind);
         initAudio(); sfx.click(); gearNote();
         if (kind !== 'gear') mountBike();
       };
@@ -273,7 +280,31 @@ function renderGarage() {
     }));
   }
   gearNote();
+  shopNote(Object.keys(tryOn)[0]);
 }
+// 고른 부품의 성능과, 아직 없는 부품이면 값이나 여는 조건
+let wanted = null; // 사려는 부품의 종류
+function shopNote(kind) {
+  const tune = tuneOf({ ...store, ...tryOn });
+  const diff = Object.entries({ accel: '가속', vmax: '최고속', turn: '코너링' }).map(([k, name]) => { const p = Math.round((tune[k] - 1) * 100); return `${name} ${p > 0 ? '+' : ''}${p}%`; });
+  $('rideNote').textContent = `지갑 ${won(store.money)}. ${diff.join(', ')}`;
+  const r = kind && rule(kind, tryOn[kind]);
+  wanted = r?.price ? kind : null;
+  $('tryNote').textContent = !r ? '' : r.price ? `${ITEMS[kind][tryOn[kind]].name} 미리보기` : `미리보기입니다. ${r.need} 조건을 채우면 달 수 있습니다.`;
+  $('buy').hidden = !wanted;
+  if (wanted) {
+    $('buy').disabled = store.money < r.price;
+    $('buy').textContent = store.money < r.price ? `${won(r.price)}, ${won(r.price - store.money)} 더 필요합니다` : `${won(r.price)}에 사기`;
+  }
+}
+$('buy').onclick = () => {
+  const kind = wanted;
+  if (!kind || !buy(store, kind, tryOn[kind])) return;
+  delete tryOn[kind];
+  initAudio(); sfx.cash();
+  renderGarage(); mountBike(); newGame(true);
+  document.querySelector(`input[name=${kind}]:checked`)?.focus();
+};
 async function loadCity() {
   const get = async (name) => { const res = await fetch(`assets/seoul/${name}.json`); if (!res.ok) throw new Error(`map ${res.status}`); return res.json(); };
   const next = makeCity(await get('index'), (i, j) => get(`${i}_${j}`));
@@ -288,11 +319,13 @@ async function loadCity() {
 let router;
 let dest = null; // { name, at, route }
 let navT = 0;
+const getMap = async (name) => { const res = await fetch(`assets/seoul/${name}.json`); if (!res.ok) throw new Error(`${name} ${res.status}`); return res.json(); };
+const getRouter = async () => (router ||= makeRouter(await getMap('route')));
 async function setDest(o) {
   dest = null;
   if (!o) return;
   const mine = game;
-  try { router ||= makeRouter(await (async () => { const res = await fetch('assets/seoul/route.json'); if (!res.ok) throw new Error(`route ${res.status}`); return res.json(); })()); } catch { notice('길 안내를 불러오지 못했습니다. 다시 골라 주세요', 3); return; }
+  try { await getRouter(); } catch { notice('길 안내를 불러오지 못했습니다. 다시 골라 주세요', 3); return; }
   if (mine !== game || !game.city) return;
   dest = { ...o };
   reroute();
@@ -307,7 +340,7 @@ function guideTo(b) {
   if (!dest || clock < navT) return;
   navT = clock + 0.2;
   let t = dest.route.track(b.px, b.pz);
-  if (t.left < 30 && t.off < 45) {
+  if (!shift && t.left < 30 && t.off < 45) {
     notice(`${dest.name} 도착. ${keyName('G')}로 다음 목적지를 고르세요`, 5);
     sfx.win();
     dest = null;
@@ -321,8 +354,68 @@ function guideTo(b) {
     t = dest.route.track(b.px, b.pz);
   }
   const { turn, left } = t;
+  if (shift?.job && Math.hypot(dest.at[0] - b.px, dest.at[1] - b.pz) < 60) { $('navTurn').textContent = '빛기둥에서 멈추기'; $('navLeft').textContent = dest.name; return; }
   $('navTurn').textContent = turn && turn.dist < 400 ? `${turn.dist < 25 ? '여기서' : `${Math.round(turn.dist / 10) * 10}m 앞`} ${{ left: '← 좌회전', right: '→ 우회전', back: '↓ 유턴' }[turn.dir]}` : '';
   $('navLeft').textContent = `${dest.name}까지 ${left > 950 ? `${(left / 1000).toFixed(1)}km` : `${Math.round(left / 10) * 10}m`}`;
+}
+
+// ---------- 서울 배달 ----------
+let shift = null; // 이번에 나와서 받은 주문과 번 돈
+let stops;
+let askAt = 0; // 주문을 고르라고 물을 때
+let offers = [];
+const beacon = makeBeacon(scene, REACH);
+async function openShift() {
+  const mine = game;
+  try { [stops] = await Promise.all([stops || getMap('stops'), getRouter()]); } catch { if (mine === game) { notice('주문을 불러오지 못했습니다. 차고에서 다시 출발해 주세요', 6); countT = Math.min(countT, 2.4); shift = makeShift([], router); } return; }
+  if (mine !== game) return;
+  shift = makeShift(stops, router);
+  askAt = clock;
+}
+function pickJob() {
+  if (screen !== 'play' || !shift) return;
+  const { job } = shift;
+  if (!job) offers = stops ? shift.offers(game.bike) : [];
+  $('jobsTitle').textContent = job ? '배달 중' : '주문 고르기';
+  $('jobsNote').textContent = job ? `${job.shop}의 ${job.food}. ${job.road}까지 ${(job.len / 1000).toFixed(1)}km` : offers.length ? `${shift.done ? `오늘 ${shift.done}건, ${won(shift.earned)}. ` : ''}빨리 건네면 팁이 붙습니다.` : '이 근처에는 주문이 없습니다. 조금 달린 뒤 다시 열어 보세요.';
+  const button = (title, text, go, i = 0) => { const el = Object.assign(document.createElement('button'), { type: 'button', name: `offer${i}`, onclick: go }); el.append(Object.assign(document.createElement('b'), { textContent: title }), Object.assign(document.createElement('span'), { textContent: text })); return el; };
+  $('offers').replaceChildren(...(job ? [button('주문 취소', '다른 주문을 고를 수 있습니다', () => { shift.drop(); aim(); askAt = clock + 0.5; resume(); })]
+    : offers.map((o, i) => button(`${won(o.pay)}부터 ${won(o.pay + o.tip)}`, `${o.shop}, ${o.food}. ${Math.round(o.come / 10) * 10}m 앞에서 받아 ${o.road}까지 ${(o.len / 1000).toFixed(1)}km`, () => { shift.accept(o); aim(); resume(); sfx.click(); notice(`${o.shop}에서 ${o.food} 받기`, 2.5); }, i))));
+  $('closeJobs').firstChild.textContent = job ? '계속 달리기 ' : '그냥 달리기 ';
+  show('jobs');
+  ($('offers').firstChild || $('closeJobs')).focus();
+}
+// 받을 곳이나 건넬 곳으로 길 안내를 맞춘다
+function aim() {
+  const goal = shift.goal;
+  dest = goal ? { ...goal } : null;
+  if (dest) reroute();
+  navT = 0;
+}
+function stepShift(dt) {
+  const b = game.bike;
+  const e = game.state === 'run' && shift.step(b, dt);
+  if (e) {
+    rumble(0.2, 0.6, 180);
+    const [x, y, z] = path.point(b.s, b.x, 1);
+    for (let i = 0; i < (e.type === 'deliver' ? 40 : 14); i++) fx.spawn([x, y, z], [(Math.random() - 0.5) * 5, 2 + Math.random() * 4, (Math.random() - 0.5) * 5], ['#ffc21a', '#ffffff', '#41d6b5'][i % 3], { life: 1.6, size: -0.2, g: 5, alpha: 1 });
+    if (e.type === 'pickup') { sfx.pickup(); notice(`${e.job.road}로 배달`, 2.5); }
+    else {
+      store.money += e.pay; store.trips++; save(store);
+      sfx.cash(); notice(`배달 완료, ${won(e.pay)} 받음${e.tip ? ` (팁 ${won(e.tip)})` : ''}`, 3.5);
+      askAt = clock + 2.2;
+    }
+    aim();
+  }
+  const { job, goal } = shift;
+  beacon(goal?.at, goal ? city.level(...goal.at) : 0, job?.carrying ? '#35f0c0' : '#ffc21a', reduced ? 0 : clock);
+  $('job').hidden = !job;
+  if (job) {
+    $('jobTime').textContent = job.carrying ? (job.left > 0 ? fmt(job.left).slice(0, -2) : '늦음') : '';
+    $('jobText').textContent = job.carrying ? `음식 ${job.intact}%, 지금 ${won(shift.worth())}` : `${job.shop}, ${job.food}`;
+    $('job').className = job.carrying && job.left < job.limit * 0.25 ? 'late' : '';
+  }
+  if (askAt && clock >= askAt && !job) { askAt = 0; pickJob(); }
 }
 function showDests() {
   const on = store.mode === 'seoul';
@@ -332,11 +425,12 @@ function showDests() {
   const near = (o) => Math.hypot(o.at[0] - game.bike.px, o.at[1] - game.bike.pz) < 120;
   $('dests').replaceChildren(...DESTS.map((o) => { const el = button(o.name, () => { setDest(o); resume(); }, { disabled: near(o) }); el.ariaPressed = String(dest?.id === o.id); return el; }), ...(dest ? [button('안내 끄기', () => { setDest(null); resume(); })] : []));
 }
-function pickDest() { pause(); if (screen === 'pause') $('dests').querySelector('button:not(:disabled)').focus(); }
+function pickDest() { if (store.mode === 'courier') { pickJob(); return; } pause(); if (screen === 'pause') $('dests').querySelector('button:not(:disabled)').focus(); }
 let wantSpot;
 const spotNow = () => SPOTS.find((o) => o.id === store.spot);
 function showCourse() {
-  $('spotBox').hidden = $('destKey').hidden = store.mode !== 'seoul';
+  $('spotBox').hidden = $('destKey').hidden = !inSeoul();
+  $('destKey').lastChild.textContent = $('tDest').textContent = store.mode === 'courier' ? '주문' : '목적지';
   $('skyBox').hidden = store.mode === 'delivery';
   $('skies').replaceChildren(...Object.entries(SKIES).map(([id, o]) => {
     const label = document.createElement('label');
@@ -356,7 +450,7 @@ function showCourse() {
       try { await city.open(...o.at); } catch { ok = false; }
       if (wantSpot !== o.id) return; // 기다리는 사이 다른 출발지를 골랐다
       $('start').disabled = false;
-      if (ok) { store.spot = o.id; save(store); if (store.mode === 'seoul' && screen === 'title') newGame(); return; }
+      if (ok) { store.spot = o.id; save(store); if (inSeoul() && screen === 'title') newGame(); return; }
       showCourse();
       $('slipText').textContent = '그 동네 지도를 불러오지 못했습니다. 다시 골라 주세요.';
     };
@@ -365,7 +459,7 @@ function showCourse() {
   }));
   const { text, title } = COURSES[store.mode];
   $('slipTitle').textContent = title;
-  $('slipNo').textContent = text ? '' : `${store.wins + 1}번째 배달`;
+  $('slipNo').textContent = `지갑 ${won(store.money)}`;
   $('sprintKey').textContent = text ? '댄싱' : '댄싱, 체력 소모';
   gearNote();
   $('orders').replaceChildren(...ORDERS.map((o, i) => {
@@ -404,6 +498,20 @@ for (const box of document.querySelectorAll('.lights')) box.append(...Object.ent
   return el;
 }));
 applyLights();
+setVolumes(store.vol);
+for (const box of document.querySelectorAll('.sounds')) box.append(...Object.entries(VOLUMES).map(([id, name]) => {
+  const label = Object.assign(document.createElement('label'), { textContent: name });
+  const input = Object.assign(document.createElement('input'), { type: 'range', name: `vol-${id}`, min: 0, max: 100, step: 5, value: store.vol[id] });
+  input.dataset.vol = id;
+  input.oninput = () => {
+    store.vol[id] = +input.value;
+    setVolumes(store.vol);
+    for (const el of document.querySelectorAll(`[data-vol=${id}]`)) { el.value = input.value; el.nextSibling.textContent = input.value; }
+  };
+  input.onchange = () => { save(store); initAudio(); sfx.click(); }; // 놓을 때 바뀐 크기로 들려준다
+  label.append(input, Object.assign(document.createElement('output'), { textContent: store.vol[id] }));
+  return label;
+}));
 let spin = 0;
 let dragX = null;
 addEventListener('pointerdown', (e) => { if (screen === 'title' && !e.target.closest('.slip, button')) dragX = e.clientX; });
@@ -411,6 +519,7 @@ addEventListener('pointermove', (e) => { if (dragX !== null) { spin -= (e.client
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { dragX = null; });
 function gearNote() {
   const s = gearStats(GEARS.find((g) => g.id === store.gear).ratio);
+  s.vmax *= tuneOf(store).vmax;
   const base = gearStats(GEARS[1].ratio);
   const pct = (v) => `${Math.round(v * 100)}`;
   $('gearNote').textContent = store.mode === 'downhill' ? '내리막에서는 어떤 기어든 평지보다 빨라집니다' : `최고 ${Math.round(s.vmax * 3.6)}km/h${s.ratio === base.ratio ? '' : `, 48×17 대비 가속 ${pct(s.accel / base.accel)}%, 제동 ${pct(s.skid / base.skid)}%`}`;
@@ -429,12 +538,13 @@ function start() {
   rec = null;
   clearTimeout(countTimer);
   km = 0;
-  if (Object.keys(tryOn).length) { tryOn = {}; $('tryNote').textContent = ''; mountBike(); }
+  if (Object.keys(tryOn).length) { tryOn = {}; $('tryNote').textContent = ''; mountBike(); shopNote(); }
   if (document.activeElement) document.activeElement.blur();
   initAudio();
   if (touching() && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); // 아이폰에는 없다
   newGame(true);
   countT = 2.4;
+  if (store.mode === 'courier') openShift();
   $('score').textContent = '0';
   $('pops').replaceChildren();
   $('hint').className = $('notice').className = $('slide').className = '';
@@ -449,7 +559,7 @@ function startNext() {
   if (screen === 'result' && rec?.order) { store.order = ORDERS.indexOf(rec.order); save(store); }
   start();
 }
-function pause() { if (screen === 'play' && game.state !== 'won' && game.state !== 'lost') { showDests(); show('pause'); $('resume').focus(); } }
+function pause() { if (screen === 'play' && game.state !== 'won' && game.state !== 'lost') { showDests(); $('shiftNote').hidden = !shift; if (shift) $('shiftNote').textContent = `오늘 ${shift.done}건, ${won(shift.earned)}. 지갑 ${won(store.money)}`; show('pause'); $('resume').focus(); } }
 function resume() { initAudio(); document.activeElement?.blur(); freeze = 0.8; notice('다시 달립니다', 0.8); show('play'); }
 
 function finishScreen() {
@@ -462,6 +572,7 @@ function finishScreen() {
   $('resScore').textContent = game.score.toLocaleString();
   const rows = [['근접 통과', `${game.near}번`], ['최대 콤보', `${game.maxCombo}`], ['스키드 회피', game.slides ? `${game.slides}번` : `0번. 차 앞에서 ${names ? '스틱과' : '방향키와'} ${keyName('Space')}`], ['최고 속도', `${Math.round(game.topSpeed * 3.6)}km/h`], ['충돌', `${game.crashes}번${game.hits > game.crashes ? `, 긁힘 ${game.hits - game.crashes}번` : ''}`]];
   if (won) rows.push(['남은 시간 보너스', `+${game.bonus.time.toLocaleString()}`], ['남은 체력 보너스', `+${game.bonus.hp.toLocaleString()}`]);
+  if (rec.money) rows.push(['배달비', won(rec.money)]);
   if (rec.newTime || rec.newScore) rows.push(['새 기록', [rec.newTime && '시간', rec.newScore && '점수'].filter(Boolean).join(', ')]);
   $('resList').replaceChildren(...rows.map(([a, b]) => {
     const d = document.createElement('div');
@@ -483,7 +594,7 @@ addEventListener('keydown', (e) => {
   if (names) showKeys(null);
   if (e.code === 'KeyM' && !e.repeat) toggleMute();
   if (e.code === 'KeyV' && !e.repeat && screen === 'play') toggleView();
-  if (screen === 'pause' && GAME_KEYS.includes(e.code)) keys.add(e.code); // 누른 채로 돌아오면 이어서 달린다
+  if ((screen === 'pause' || screen === 'jobs') && !(e.target instanceof HTMLInputElement) && GAME_KEYS.includes(e.code)) keys.add(e.code); // 누른 채로 돌아오면 이어서 달린다
   if (screen === 'play') {
     if (GAME_KEYS.includes(e.code)) { e.preventDefault(); keys.add(e.code); }
     if (e.repeat) return;
@@ -494,7 +605,8 @@ addEventListener('keydown', (e) => {
   else if (screen === 'pause') {
     if (e.code === 'Escape' || e.code === 'KeyP') resume();
     if (e.code === 'KeyR') start();
-  } else if (e.code === 'Enter' && (screen === 'title' || screen === 'result') && !(e.target instanceof HTMLButtonElement)) {
+  } else if (screen === 'jobs') { if (e.code === 'Escape' || e.code === 'KeyG') { resume(); } }
+  else if (e.code === 'Enter' && (screen === 'title' || screen === 'result') && !(e.target instanceof HTMLButtonElement)) {
     e.preventDefault();
     startNext();
   } else if (e.code === 'KeyR' && screen === 'result') start();
@@ -507,6 +619,7 @@ $('again').onclick = startNext;
 $('retry').onclick = start;
 $('resume').onclick = resume;
 $('quit').onclick = toGarage;
+$('closeJobs').onclick = resume;
 $('toGarage').onclick = toGarage;
 
 function toggleView() { store.first = !store.first; save(store); notice(store.first ? '1인칭' : '3인칭', 1); }
@@ -556,12 +669,25 @@ function moveFocus(dy, dx) {
     const g = groups[at];
     el = g[(g.indexOf(document.activeElement) + dx + g.length) % g.length];
     if (el.type === 'radio' && !el.checked) el.click();
+    if (el.type === 'range') { el.value = +el.value + dx * 10; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); }
   }
   if (el.isConnected) el.focus(); // 주문을 고르면 목록이 새로 그려지고 초점은 거기서 옮긴다
 }
+let rumbleTill = 0;
 function rumble(strong, weak, ms) {
+  rumbleTill = clock + ms / 1000;
   if (touching() && !reduced) navigator.vibrate?.(Math.min(ms, 120));
   else if (names && !reduced) padRaw?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
+}
+// 이어지는 떨림: 미끄러지는 뒷바퀴, 보도블록, 눈길, 거친 숨. 부딪힘 같은 한 번의 진동은 덮지 않는다
+let buzzAt = 0;
+function buzz(surface) {
+  const b = game.bike;
+  if (!names || touching() || reduced || clock < buzzAt || clock < rumbleTill || b.hopY > 0 || b.stun > 0) return;
+  buzzAt = clock + 0.1;
+  const k = Math.min(1, b.v / 18);
+  const [strong, weak] = b.skidding && b.v > 1 ? (b.long ? [0.04, 0.12 + k * 0.12] : [0.1 + k * 0.25, 0.2 + k * 0.3]) : b.v < 1 ? [0, 0] : surface === 'block' ? [0, 0.1 + k * 0.2] : surface === 'snow' ? [0.03, 0.06 + k * 0.08] : [0, 0];
+  if (strong || weak) padRaw?.vibrationActuator?.playEffect?.('dual-rumble', { duration: 130, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
 }
 function pollPad(dt) {
   let list = [];
@@ -589,11 +715,11 @@ function pollPad(dt) {
   }
   if (hit.up || hit.down) moveFocus(hit.down ? 1 : -1, 0);
   else if (hit.left || hit.right) moveFocus(0, hit.right ? 1 : -1);
-  else if (screen === 'pause' && (hit.menu || hit.back)) resume();
+  else if ((screen === 'pause' || screen === 'jobs') && (hit.menu || hit.back)) resume();
   else if (screen === 'result' && hit.back) toGarage();
   else if (hit.ok) {
     const el = document.activeElement;
-    (el instanceof HTMLButtonElement && $(screen).contains(el) ? el : $({ title: 'start', pause: 'resume', result: 'again' }[screen])).click();
+    (el instanceof HTMLButtonElement && $(screen).contains(el) ? el : $({ title: 'start', pause: 'resume', result: 'again', jobs: 'closeJobs' }[screen])).click();
   }
 }
 
@@ -670,6 +796,10 @@ const FREE_HINTS = {
     { id: 'seoul3', key: 'E', text: '속도를 거의 잃지 않고 길게 미끄러집니다', when: (g) => g.bike.s > 560, done: (i) => i.long || game.bike.s > 700 },
     { id: 'seoul4', key: 'V', text: '1인칭으로 바꿔 보세요', when: (g) => g.bike.s > 900, done: () => store.first || game.bike.s > 1100 },
   ],
+  courier: [
+    { id: 'job1', key: 'G', text: '주문을 고르세요', when: (g) => shift && !shift.job && g.bike.s > 60, done: () => !!shift?.job },
+    { id: 'job2', key: 'S', text: '빛기둥에서 멈추면 음식을 받습니다', when: () => !!shift?.job && !shift.job.carrying && Math.hypot(dest?.at[0] - game.bike.px, dest?.at[1] - game.bike.pz) < 90, done: () => !!shift?.job?.carrying },
+  ],
   cruise: [{ id: 'cruise', key: 'W', text: '마음껏 달리세요. Esc를 누르면 멈춥니다', when: () => true, done: () => game.bike.s > 90 },
     { id: 'cruise2', key: 'Shift', text: '일어서서 밟으면 더 빨라집니다. 지치지 않습니다', when: (g) => g.bike.s > 90, done: () => game.bike.sprinting || game.bike.s > 500 }],
   downhill: [
@@ -734,12 +864,17 @@ function handle(e) {
   switch (e.type) {
     case 'gain': pop(`${e.label} +${e.pts.toLocaleString()}`, e.big ? 'big' : ''); break;
     case 'near': sfx.near(e.combo, e.tight, e.side); if (e.tight) { shake = Math.max(shake, 0.12); rumble(0, 0.35, 70); } break;
-    case 'crash':
-      sfx.crash(); rumble(1, 0.6, 320); shake = 0.9; freeze = 0.09; sparks(40, '#ffe08a'); sparks(14, '#ffffff');
-      for (let i = 0; i < 9; i++) fx.spawn([x, y - 0.1, z], [(Math.random() - 0.5) * 4, Math.random() * 1.6, (Math.random() - 0.5) * 4], '#d9cfc4', { life: 0.8, size: 0.3, grow: 1.1, alpha: 0.45 });
+    case 'crash': {
+      const hard = Math.min(1, impact / 15); // 빨리 달리다 부딪힐수록 세다
+      sfx.crash(e.kind, hard); rumble(0.4 + hard * 0.6, 0.6, 180 + hard * 240); shake = 0.45 + hard * 0.6; freeze = 0.05 + hard * 0.06;
+      if (hard > 0.5 && !reduced) slowmo = 0.45;
+      if (e.kind !== 'ped') { sparks(Math.round(10 + hard * 34), '#ffe08a'); sparks(Math.round(hard * 14), '#ffffff'); }
+      for (let i = 0; i < 5 + hard * 10; i++) fx.spawn([x, y - 0.1, z], [(Math.random() - 0.5) * 5, Math.random() * 1.8, (Math.random() - 0.5) * 5], '#d9cfc4', { life: 0.8, size: 0.3, grow: 1.3, alpha: 0.45 });
+      if (shift?.spill()) notice(`음식이 쏟아졌습니다. 남은 상태 ${shift.job.intact}%`, 2.5);
       if (e.kind !== 'ped') pop({ car: '차량 충돌', door: '차 문 충돌', barrier: '공사장 충돌', digger: '공사장 충돌', wall: '벽 충돌', curb: '턱에 걸림' }[e.kind], 'bad');
       if (!reduced) $('flash').animate([{ opacity: game.free ? 0.3 : 0.85 }, { opacity: 0 }], 600);
       break;
+    }
     case 'scrape': sfx.scrape(); rumble(0.5, 0.3, 140); shake = Math.max(shake, 0.3); sparks(12, '#ffd27a'); pop('긁힘', 'bad'); break;
     case 'curb':
       if (clock < curbT) break;
@@ -754,7 +889,7 @@ function handle(e) {
     case 'door': sfx.door(); notice(`${e.car.dir > 0 ? '오른쪽' : '왼쪽'} 차 문 열림`, 1.4, 1); break;
     case 'warn': sfx.warn(); notice(e.text, 1.8, 2); break;
     case 'hop': sfx.hop(); break;
-    case 'land': sfx.land(); shake = Math.max(shake, 0.08); break;
+    case 'land': sfx.land(); rumble(0.45, 0.2, 90); shake = Math.max(shake, 0.12); for (const d of [-0.5, 0.5]) for (let i = 0; i < 4; i++) fx.spawn(path.point(b.s + d, b.x, 0.08), [(Math.random() - 0.5) * 2, 0.5, (Math.random() - 0.5) * 2], '#d9cfc4', { life: 0.4, size: 0.16, grow: 0.9, alpha: 0.35 }); break;
     case 'long': $('slide').textContent = `롱 스키드 ${e.m}m`; $('slide').className = 'on'; slideT = 1.4; break;
     case 'edge': notice('지도의 끝입니다. 다른 길로 가 보세요', 2.5); break;
     case 'boost': sfx.boost(); rumble(0, 0.5, 90); break;
@@ -781,6 +916,9 @@ let roadT = 0;
 let mapT = 3;
 let warned = null;
 let km = 0;
+let impact = 0; // 부딪히기 직전의 속도
+let slowmo = 0; // 크게 넘어지는 순간을 늘려 보여 주는 실제 시간(초)
+let slid = 0; // 이어서 미끄러진 시간
 let resultAt = 0;
 let goalText = '';
 let countTimer = 0;
@@ -789,10 +927,12 @@ const NONE = { steer: 0, pedal: false, resist: false, skid: false, sprint: false
 function tick(dt) {
   if (freeze > 0) { freeze -= dt; return; }
   clock += dt;
+  impact = game.bike.v;
   let input = NONE;
   const b = game.bike;
   if (screen === 'play') {
     if (game.state === 'ready') {
+      if (store.mode === 'courier' && !shift) countT = 2.4; // 주문을 받아 오는 동안 기다린다
       countT -= dt;
       const label = countT > 0.5 ? String(Math.ceil((countT - 0.5) / 0.63)) : '출발';
       if (label !== lastCount) { lastCount = label; $('count').textContent = label; sfx.tick(label === '출발'); if (label === '출발') { game.state = 'run'; countTimer = setTimeout(() => { $('count').textContent = ''; }, 550); } }
@@ -825,6 +965,7 @@ function tick(dt) {
     moveGhost(dt);
     for (const e of game.events.splice(0)) handle(e);
     hud(input, dt);
+    if (shift) stepShift(dt);
   }
 
   path.follow?.(b, dt);
@@ -842,13 +983,23 @@ function tick(dt) {
   bike.flutter(dt, clock);
   bike.fade(game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 24) > -0.2 ? 1 : 0.35);
 
+  const surface = b.floor > 0 ? 'block' : snowNow() ? 'snow' : wetNow() ? 'wet' : 'asphalt';
+  const speedy = Math.min(1, b.v / 18);
+  const sliding = screen === 'play' && b.skidding && b.v > 1;
+  if (sliding && !slid) { sfx.bite(speedy * (b.long ? 0.4 : 1)); rumble(0.15, 0.3 + speedy * 0.3, 60); }
+  if (!sliding && slid > 0.15 && b.v > 2 && !b.stun) { sfx.grab(speedy); rumble(0.35, 0.15, 70); if (slid > 0.4) shake = Math.max(shake, 0.1); }
+  slid = sliding ? slid + dt : 0;
+  if (screen === 'play') buzz(surface);
+
   // 스키드 연기와 자국
   if (b.skidding && b.v > 1) {
     const back = b.s - 0.47 * Math.cos(vis.yaw);
     const side = b.x - 0.47 * Math.sin(vis.yaw);
     fx.mark(path.point(back, side - 0.035, 0.05), path.point(back, side + 0.035, 0.05));
     const p = path.point(back, side, 0.1);
-    fx.spawn(p, [(Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.7, (Math.random() - 0.5) * 1.2], '#f3efe9', { life: 0.75, size: 0.25, grow: 1.3, alpha: 0.42 });
+    // 빠를수록 연기가 짙고, 젖은 길에서는 물이 튄다
+    if (surface === 'wet') for (let i = 0; i < 2; i++) fx.spawn(p, [(Math.random() - 0.5) * 3, 0.8 + Math.random() * 2 * speedy, (Math.random() - 0.5) * 3], '#dfe8f5', { life: 0.45, size: 0.13, g: 7, alpha: 0.6 });
+    else if (Math.random() < 0.35 + speedy) fx.spawn(p, [(Math.random() - 0.5) * 1.4, 0.4 + Math.random() * 0.8, (Math.random() - 0.5) * 1.4], '#f3efe9', { life: 0.5 + speedy * 0.7, size: 0.2 + speedy * 0.15, grow: 1 + speedy * 1.1, alpha: (b.long ? 0.22 : 0.3) + speedy * 0.2 });
   } else fx.mark(null);
   // 눈길: 바퀴가 자국을 남기고 눈을 차올린다
   const snowy = snowNow();
@@ -872,14 +1023,14 @@ function tick(dt) {
   const dusk = duskNow();
   const wet = wetNow();
   world.update(b.s, path.loop, dusk, wet, game.free ? null : game.job, skyNow().night);
-  if ((store.mode === 'cruise' || game.city) && screen === 'play' && Math.floor(b.s / 1000) > km) { km++; notice(`${km}km 달렸습니다`, 2.2); }
+  if ((store.mode === 'cruise' || store.mode === 'seoul') && screen === 'play' && Math.floor(b.s / 1000) > km) { km++; notice(`${km}km 달렸습니다`, 2.2); }
   fx.rain(wet);
   if (wet && b.v > 5 && Math.random() < dt * 30) fx.spawn(path.point(b.s - 0.5, b.x, 0.08), [(Math.random() - 0.5) * 1.2, 1.6, (Math.random() - 0.5) * 1.2], '#dfe8f5', { life: 0.35, size: 0.12, g: 6, alpha: 0.5 });
   actors.update(game, path, clock, dt, screen === 'result' || screen === 'title' ? 11 : 0, wet || snowy ? 1 : dusk);
   world.lights.forEach((set, i) => set(game.lights[i].state));
   placeCamera(dt);
   fx.update(dt, screen === 'play' ? b.v : 0, b.sprinting);
-  updateAudio({ v: b.v, skidding: b.skidding && screen === 'play', playing: screen === 'play', combo: game.combo, sprinting: b.sprinting, resisting: input.resist && b.v > 3, urgent: !game.free && game.time < 20, calm: game.free, rain: wet });
+  updateAudio({ v: b.v, surface, air: b.hopY > 0, long: b.long, skidding: b.skidding && screen === 'play', playing: screen === 'play', combo: game.combo, sprinting: b.sprinting, resisting: input.resist && b.v > 3, urgent: !game.free && game.time < 20, calm: game.free, rain: wet });
 }
 
 // 끝없는 코스는 달릴수록 해가 기울고, 배달은 주문마다 시간이 정해져 있다
@@ -912,7 +1063,7 @@ function placeCamera(dt) {
     first = store.first && (game.state === 'run' || game.state === 'ready');
     const at = path.cam || path.point;
     camX += (b.x * 0.9 - camX) * (1 - Math.exp(-dt * 7));
-    wantFov = 62 + Math.min(1, b.v / 21) * 20 + (b.sprinting ? 9 : 0);
+    wantFov = 62 + Math.min(1, b.v / 21) * 20 + (b.sprinting ? 9 : 0) - (b.skidding && !b.long ? Math.min(1, b.v / 18) * 5 : 0); // 급히 세울 때는 살짝 조인다
     let back = 4.8 - Math.min(1, b.v / 21) * 1.2;
     if (path.back) back = camBack += (path.back(back) - camBack) * (1 - Math.exp(-dt * 8));
     camera.position.set(...at(b.s - back, camX, 2.95 - Math.min(1, b.v / 21) * 0.2 - (b.sprinting ? 0.1 : 0)));
@@ -1046,9 +1197,11 @@ function frame(now) {
   if (bot) return; // 테스트가 직접 tick을 부른다
   adapt(now - prev);
   pollPad(Math.min(0.1, (now - prev) / 1000));
-  acc = Math.min(0.1, acc + (now - prev) / 1000);
+  const real = Math.min(0.1, (now - prev) / 1000);
+  if (slowmo > 0) slowmo -= real;
+  acc = Math.min(0.1, acc + real * (slowmo > 0 ? 0.4 : 1));
   prev = now;
-  if (screen === 'pause') { acc = 0; updateAudio({}); }
+  if (screen === 'pause' || screen === 'jobs') { acc = 0; updateAudio({}); }
   else while (acc >= DT) { tick(DT); acc -= DT; }
   world.frame?.(3, game.elapsed);
   draw();
@@ -1061,11 +1214,11 @@ async function boot() {
   [kit, crowd] = await Promise.all([loadBike(), loadCrowd(Object.keys(PARTS.rider)), loadSkies(), loadTrees(matchMedia('(pointer: coarse)').matches)]);
   actors = makeActors(scene, models, crowd);
   await mountBike();
-  if (store.mode === 'seoul') await loadCity().catch(() => { store.mode = 'delivery'; });
+  if (inSeoul()) await loadCity().catch(() => { store.mode = 'delivery'; });
   toGarage();
   // 테스트용 손잡이
   window.fixie = {
-    get game() { return game; }, get screen() { return screen; }, get path() { return path; }, get stage() { return world; }, renderer, start,
+    get game() { return game; }, get screen() { return screen; }, get path() { return path; }, get stage() { return world; }, get dest() { return dest; }, get shift() { return shift; }, renderer, start,
     drive(fn, seed = 7) { bot = fn; seedOverride = seed; }, advance(sec) { for (let i = 0; i < sec / DT; i++) { tick(DT); if (i % 6 === 0) world.frame?.(8, game.elapsed); } draw(); },
   };
   requestAnimationFrame((t) => { prev = t; frame(t); });

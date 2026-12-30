@@ -10,6 +10,7 @@ export const MODES = {
   delivery: { lanes: LANES, curb: CURB },
   cruise: { free: true, lanes: LANES, curb: CURB, same: 13, oncoming: 10, reach: 330 },
   seoul: { free: true, lanes: LANES, curb: 1e9, same: 0, oncoming: 0, reach: 330 }, // 길과 조향은 city.js가 맡는다
+  courier: { free: true, lanes: LANES, curb: 1e9, same: 0, oncoming: 0, reach: 330 }, // 서울에서 하는 배달. 주문은 courier.js가 맡는다
   downhill: { free: true, lanes: [1.85], curb: 4.3, same: 1, oncoming: 3, reach: 480, skid: 0.62, vmax: 1.12, pull: 1, rush: 0.034 },
 };
 // 배달 주문. 앞 주문을 끝내면 다음 주문이 열린다. busy는 차 간격, grip은 접지력 배율이다.
@@ -126,8 +127,8 @@ export function stepBike(b, input, dt, st, env = {}) {
 
   // 스키드 중에는 옆으로 더 크게 흐르고, 고속에서는 조향이 둔해진다.
   // 멈춰 서도 1.4m/s로는 옆걸음칠 수 있어야 정체 뒤에 갇히지 않는다.
-  const latMax = b.skidding && !b.long ? Math.min(9, b.v * 0.95) : clamp(b.v * 0.6, 1.4, 5.6);
-  const resp = (b.skidding && !b.long ? 34 : 28 - 13 * clamp(b.v / 20, 0, 1)) * (st.grip || 1) * (b.slip > 0 ? 0.12 : 1); // 젖은 길에서는 방향이 늦게 바뀌고 물웅덩이에서는 거의 안 먹는다
+  const latMax = b.skidding && !b.long ? Math.min(9, b.v * 0.95) : clamp(b.v * 0.6, 1.4, 5.6 * (st.turn || 1));
+  const resp = (b.skidding && !b.long ? 34 : 28 - 13 * clamp(b.v / 20, 0, 1)) * (st.grip || 1) * (st.turn || 1) * (b.slip > 0 ? 0.12 : 1); // 젖은 길에서는 방향이 늦게 바뀌고 물웅덩이에서는 거의 안 먹는다
   if (!air) b.vx = approach(b.vx, steer * latMax, resp * dt);
   b.x += (b.vx - (env.curv || 0) * b.v * b.v * (0.35 + (env.rush || 0) * Math.max(0, b.v - 15))) * dt;
 
@@ -255,7 +256,7 @@ function cruiseParked(rand, job) {
   return buildCourse(rand, job).parked.filter((c) => c.pull === undefined && c.type !== 'bus').map((c) => ({ ...c, opens: 0 }));
 }
 
-export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), mode = 'delivery', order = 0, wet = false } = {}) {
+export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), mode = 'delivery', order = 0, wet = false, tune = {} } = {}) {
   const job = mode === 'delivery' ? ORDERS[order] : { ...ORDERS[order], grip: wet ? WET : 1 };
   const rand = rng(seed);
   const rules = MODES[mode];
@@ -264,7 +265,9 @@ export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), 
   const stats = gearStats(gear);
   stats.grip = job.grip;
   stats.skid *= (rules.skid || 1) * job.grip;
-  stats.vmax *= rules.vmax || 1;
+  stats.vmax *= (rules.vmax || 1) * (tune.vmax || 1);
+  stats.accel *= tune.accel || 1;
+  stats.turn = tune.turn || 1;
   return {
     rand, env, stats, mode: rules, job, free: !!rules.free,
     bike: { s: 0, x: mode === 'downhill' ? 1.85 : 3.4, v: 0, vx: 0, hp: 100, crank: 0, stun: 0, ghost: 0, boost: 0, skidTime: 0, hopY: 0, hopV: 0, skidding: false, sprinting: false, acc: 0 },

@@ -26,6 +26,7 @@
         <label><input type="radio" name="tab" value="bike"><span>자전거</span></label>
         <label><input type="radio" name="tab" value="rider"><span>라이더</span></label>
         <label><input type="radio" name="tab" value="light"><span>빛</span></label>
+        <label><input type="radio" name="tab" value="sound"><span>소리</span></label>
       </div>
       <div data-for="ride">
       <fieldset><legend>코스</legend><div class="opts" id="courses"></div></fieldset>
@@ -43,9 +44,9 @@
       <fieldset data-kind="gear"><legend>기어비</legend><div class="opts"></div><p id="gearNote"></p></fieldset>
       </div>
       <div data-for="bike">
+        <div id="shop"><p id="rideNote"></p><p id="tryNote" role="status"></p><button type="button" id="buy" hidden></button></div>
         <fieldset data-kind="model"><legend>프레임</legend><div class="opts"></div></fieldset>
         <fieldset data-kind="frame"><legend>프레임 색</legend><div class="opts"></div></fieldset>
-        <p id="tryNote" role="status"></p>
         <fieldset data-kind="wheel"><legend>휠</legend><div class="opts"></div></fieldset>
         <fieldset data-kind="rim"><legend>림</legend><div class="opts"></div></fieldset>
         <fieldset data-kind="tire"><legend>타이어</legend><div class="opts"></div></fieldset>
@@ -61,6 +62,10 @@
       <div data-for="light">
         <p>누르면 켜지고 꺼집니다. 달리다가 일시정지 화면에서도 바꿀 수 있습니다.</p>
         <div class="lights"></div>
+      </div>
+      <div data-for="sound">
+        <p>달리다가 일시정지 화면에서도 바꿀 수 있습니다.</p>
+        <div class="sounds"></div>
       </div>
       <button class="go" id="start">출발하기 <kbd>Enter</kbd></button>
     </form>
@@ -81,6 +86,7 @@
   <section id="hud" aria-hidden="true">
     <div class="sign"><span id="distLabel">배달지</span><b id="dist"></b><div class="track"><i id="prog"></i></div></div>
     <div id="nav" hidden><b id="navTurn"></b><span id="navLeft"></span></div>
+    <div id="job" hidden><b id="jobTime"></b><span id="jobText"></span></div>
     <div class="clock"><b id="time"></b><span id="delta"></span></div>
     <div class="score"><b id="score">0</b><span id="goal"></span><div id="combo"><em id="mult"></em><span id="comboN"></span><i id="comboBar"></i></div></div>
     <div class="speed"><i id="slide"></i><b id="kmh">0</b><span>km/h</span></div>
@@ -101,7 +107,9 @@
     <div class="tools"><button id="tDest">목적지</button><button id="tView">시점</button><button id="tPause">일시정지</button></div>
   </section>
 
-  <section id="pause"><div class="slip small"><h2>잠시 멈춤</h2><div id="destBox" hidden><p>목적지를 고르면 길을 안내합니다</p><div id="dests"></div></div><p>빛 효과</p><div class="lights"></div><button class="go" id="resume">계속 달리기 <kbd>Esc</kbd></button><button id="retry">처음부터 다시 <kbd>R</kbd></button><button id="quit">차고로 나가기</button></div></section>
+  <section id="pause"><div class="slip small"><h2>잠시 멈춤</h2><div id="destBox" hidden><p>목적지를 고르면 길을 안내합니다</p><div id="dests"></div></div><p id="shiftNote" hidden></p><p>소리</p><div class="sounds"></div><p>빛 효과</p><div class="lights"></div><button class="go" id="resume">계속 달리기 <kbd>Esc</kbd></button><button id="retry">처음부터 다시 <kbd>R</kbd></button><button id="quit">차고로 나가기</button></div></section>
+
+  <section id="jobs"><div class="slip small"><h2 id="jobsTitle"></h2><p id="jobsNote"></p><div id="offers"></div><button class="go" id="closeJobs">그냥 달리기 <kbd>Esc</kbd></button></div></section>
 
   <section id="result">
     <div class="slip receipt">

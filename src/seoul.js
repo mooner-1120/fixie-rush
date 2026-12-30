@@ -731,6 +731,25 @@ export function buildSeoul(scene, city, models) {
 // ---------- 작은 지도 ----------
 const MAP = 0.4; // 지도 그림에서 1m의 크기(px)
 const LABELS = [['서울타워', -160, 1531], ['시청', -1030, -190], ['명동', -430, 150], ['DDP', 1730, -200], ['종묘', 400, -900], ['경복궁', -1140, -1450], ['창덕궁', 80, -1550], ['서울역', -1640, 900], ['북촌', -440, -1500], ['홍대', -5790, 960], ['신촌', -4700, 1050], ['여의도공원', -5870, 4330], ['국회의사당', -6700, 3680], ['63빌딩', -4400, 5020], ['용산역', -2240, 3900], ['이태원', 350, 3400], ['반포한강공원', 500, 6000], ['고속터미널', 1300, 6700], ['강남역', 3330, 7450], ['코엑스', 6070, 5880], ['서울숲', 4170, 2250], ['성수', 5800, 2300], ['건대입구', 7060, 2750], ['잠실', 9700, 5700], ['석촌호수', 9500, 6170]];
+// 서울 배달에서 멈춰 설 자리: 바닥 고리와 멀리서도 보이는 빛기둥
+export function makeBeacon(scene, reach) {
+  const root = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
+  const fade = (g, of) => { const p = g.attributes.position; g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => [1, 1, 1, of(p.getX(i), p.getY(i), p.getZ(i))]).flat(), 4)); return new THREE.Mesh(g, mat); };
+  const beam = fade(new THREE.CylinderGeometry(1.3, 1.3, 46, 20, 6, true).translate(0, 23, 0), (x, y) => 0.5 * (1 - y / 46) ** 1.6);
+  const ring = fade(new THREE.RingGeometry(reach - 0.9, reach, 48).rotateX(-Math.PI / 2).translate(0, 0.16, 0), () => 0.75);
+  root.add(beam, ring);
+  root.visible = false;
+  scene.add(root);
+  return (goal, y, color, t) => {
+    root.visible = !!goal;
+    if (!goal) return;
+    root.position.set(goal[0], y, goal[1]);
+    mat.color.set(color);
+    beam.scale.x = beam.scale.z = 1 + Math.sin(t * 3) * 0.12;
+  };
+}
+
 export function makeMinimap(canvas, city) {
   const pieces = new Map();
   const wide = city.side;

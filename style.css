@@ -9,7 +9,7 @@ html, body { height: 100%; overflow: hidden; background: #f0cdb0; color: var(--i
 #hud > * { zoom: var(--h, 1); }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 section { position: fixed; inset: 0; display: none; }
-body[data-screen=loading] #loading, body[data-screen=title] #title, body[data-screen=play] #hud, body[data-screen=pause] :is(#hud, #pause), body[data-screen=result] #result { display: block; }
+body[data-screen=loading] #loading, body[data-screen=title] #title, body[data-screen=play] #hud, body[data-screen=pause] :is(#hud, #pause), body[data-screen=jobs] :is(#hud, #jobs), body[data-screen=result] #result { display: block; }
 #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 140px 50px var(--stamp); }
 
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
@@ -38,14 +38,14 @@ legend { color: #54678c; padding: 0; }
 .opts .dot { width: 34px; height: 34px; padding: 0; border: 2px solid var(--rule); border-radius: 50%; }
 .opts .face { width: 62px; height: 62px; padding: 0; border: 2px solid var(--rule); border-radius: 8px; }
 .opts input:checked + :is(.dot, .face) { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--sign); }
-.tabs { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 10px; border-bottom: 2px solid var(--rule); }
+.tabs { display: grid; grid-template-columns: repeat(5, auto); margin-top: 10px; border-bottom: 2px solid var(--rule); }
 .tabs label { position: relative; text-align: center; cursor: pointer; }
 .tabs input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.tabs span { display: block; padding: 4px; margin-bottom: -2px; font: 21px/1.3 "Do Hyeon"; color: #54678c; border-bottom: 4px solid transparent; }
+.tabs span { display: block; padding: 4px 2px; margin-bottom: -2px; font: 20px/1.3 "Do Hyeon"; color: #54678c; border-bottom: 4px solid transparent; }
 .tabs input:checked + span { color: var(--sign); border-color: var(--sign); }
 .tabs input:focus-visible + span { outline: 3px solid var(--ginkgo); }
 [data-for] { display: none; min-height: 430px; }
-body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[data-tab=rider] [data-for=rider], body[data-tab=light] [data-for=light] { display: block; }
+body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[data-tab=rider] [data-for=rider], body[data-tab=light] [data-for=light], body[data-tab=sound] [data-for=sound] { display: block; }
 .opts input:checked + span:not(.dot, .face) { border-color: var(--sign); background: var(--sign); color: #fff; }
 :is(.opts, .tabs) input:is(:focus-visible, [data-pad] :focus) + span { outline: 3px solid var(--ginkgo); outline-offset: 2px; }
 .opts :is(input:disabled + span, .locked) { color: #62708c; border-style: dashed; font-size: 13px; padding: 4px 7px; }
@@ -106,7 +106,7 @@ body[data-free]:not([data-free=""]) #notice:not(.danger) { top: 18px; font-size:
 #count { position: absolute; inset: 0; display: grid; place-items: start center; padding-top: 92px; font-size: 150px; color: #fff; -webkit-text-stroke: 14px var(--sign); paint-order: stroke fill; }
 
 /* 일시정지, 결과 */
-#pause, #result { background: #1b2a4a80; }
+#pause, #jobs, #result { background: #1b2a4a80; }
 .small { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 330px; padding: 26px; border-top: 10px solid var(--sign); }
 .slip h2 { font: 400 36px/1.1 "Do Hyeon"; }
 .slip button:not(.go) { display: block; width: 100%; padding: 10px; margin-top: 8px; border: 1.5px solid var(--rule); border-radius: 5px; }
@@ -127,7 +127,7 @@ body[data-free]:not([data-free=""]) #notice:not(.danger) { top: 18px; font-size:
 @keyframes stamp { from { transform: scale(3); opacity: 0; } }
 .row { display: grid; gap: 0; }
 
-body:is([data-screen=play], [data-screen=loading]) #mute { display: none; }
+body:is([data-screen=play], [data-screen=jobs], [data-screen=loading]) #mute { display: none; }
 #mute { position: fixed; right: 20px; bottom: 20px; padding: 8px 12px; background: #1b2a4ab0; color: #fff; border-radius: 6px; font-size: 13px; }
 body[data-screen=title] #mute { bottom: 128px; right: 32px; }
 body:is([data-screen=pause], [data-screen=result]) #mute { right: auto; left: 24px; bottom: 104px; }
@@ -138,7 +138,7 @@ body:is([data-screen=pause], [data-screen=result]) #mute { right: auto; left: 24
 body[data-screen=title] { cursor: grab; }
 body[data-screen=title]:active { cursor: grabbing; }
 #garage { cursor: default; }
-body:is([data-tab=bike], [data-tab=rider], [data-tab=light]) #title h1 { font-size: min(11vh, 6.2vw); }
+body:is([data-tab=bike], [data-tab=rider], [data-tab=light], [data-tab=sound]) #title h1 { font-size: min(11vh, 6.2vw); }
 #count.end { place-items: end center; padding: 0 0 70px; font-size: 120px; }
 #nextGrade { margin-top: 10px; color: var(--stamp); font-size: 16px; }
 #nextGrade:empty { display: none; }
@@ -151,8 +151,8 @@ body:is([data-tab=bike], [data-tab=rider], [data-tab=light]) #title h1 { font-si
 #delta.late { color: #ffb9ad; }
 #delta:empty { display: none; }
 @media (max-height: 500px) { .keys { display: none; } }
-body:is([data-tab=bike], [data-tab=rider], [data-tab=light]) .keys { display: none; }
-body[data-screen=pause] #hint { visibility: hidden; }
+body:is([data-tab=bike], [data-tab=rider], [data-tab=light], [data-tab=sound]) .keys { display: none; }
+body:is([data-screen=pause], [data-screen=jobs]) #hint { visibility: hidden; }
 #map { position: absolute; left: 24px; bottom: 24px; width: 190px; height: 190px; display: none; }
 body[data-free=seoul] #map { display: block; }
 body[data-free=seoul] #hint { left: 232px; bottom: 24px; }
@@ -163,14 +163,35 @@ body[data-free=seoul] .sign { width: auto; min-width: 236px; gap: 0 18px; }
 #nav[hidden] { display: none; }
 #nav b { font-weight: 400; font-size: 22px; color: var(--ginkgo); }
 #nav b:empty { display: none; }
-#pause .slip:has(#destBox:not([hidden])) { width: 430px; max-height: calc(96vh / var(--z, 1)); overflow: auto; }
-#destBox p, .small > p, [data-for=light] p { font-size: 14px; color: #54678c; margin: 8px 0; }
+#pause .slip { width: 430px; max-height: calc(96vh / var(--z, 1)); overflow: auto; }
+#destBox p, .small > p, [data-for=light] p, [data-for=sound] p { font-size: 14px; color: #54678c; margin: 8px 0; }
 #dests, .lights { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .slip :is(#dests, .lights) button { width: auto; margin: 0; padding: 5px 10px; font-size: 14px; }
 .slip :is(#dests, .lights) button[aria-pressed=true] { background: var(--sign); border-color: var(--sign); color: #fff; }
 /* 빛을 바꾸는 동안에는 어두운 막을 걷어 차이가 보이게 한다 */
 #pause:has(.lights:is(:hover, :focus-within)) { background: none; }
 .slip :is(#dests, .lights) button:disabled { opacity: .4; }
+
+/* 소리 크기 */
+.sounds { display: grid; gap: 4px; margin-bottom: 8px; }
+.sounds label { display: grid; grid-template-columns: 92px 1fr 34px; align-items: center; gap: 10px; }
+.sounds input { width: 100%; height: 28px; margin: 0; accent-color: var(--sign); cursor: pointer; touch-action: none; }
+.sounds output { text-align: right; font-variant-numeric: tabular-nums; }
+/* 상점: 고른 부품의 성능과 값 */
+#shop { position: sticky; top: -18px; z-index: 1; margin: 0 -22px; padding: 8px 22px; background: var(--paper); border-bottom: 1px solid var(--rule); font-size: 13px; color: #54678c; }
+#shop #buy { margin-top: 6px; padding: 7px; font-size: 15px; background: var(--ginkgo); color: var(--ink); border-color: var(--ginkgo); }
+#shop #buy:disabled { background: none; color: #62708c; border: 1.5px dashed var(--rule); cursor: not-allowed; }
+/* 서울 배달: 남은 시간과 음식. 길을 가리지 않게 맨 위에 작게 */
+#job { position: absolute; left: 50%; top: 18px; translate: -50% 0; display: flex; align-items: baseline; gap: 12px; padding: 4px 16px; white-space: nowrap; font-size: 18px; color: #fff; background: #1b2a4ab0; border-radius: 7px; }
+#job b { font-size: 28px; color: var(--ginkgo); }
+#job b:empty { display: none; }
+#job.late b { color: #ffb9ad; }
+#hud:has(#job:not([hidden])) #notice:not(.danger) { top: 66px !important; }
+#offers button { text-align: left; line-height: 1.35; }
+#offers b { display: block; font: 400 20px/1.3 "Do Hyeon"; }
+#offers span { font-size: 14px; color: #54678c; }
+#jobs .slip { width: 380px; }
+#jobsNote { font-size: 14px; color: #54678c; margin: 6px 0; }
 
 /* ---------- 터치: 왼쪽 화면은 핸들, 오른쪽 아래는 단추 ---------- */
 #view, #title, #touch { touch-action: none; }
@@ -224,12 +245,14 @@ body[data-touch][data-free=seoul] #hint { left: 162px; top: 124px; bottom: auto;
   body[data-touch][data-free=""] #hint { top: 206px; }
 }
 @media (orientation: portrait) {
+  body[data-touch] #job { left: 14px; top: 102px; translate: none; }
+  body[data-touch] #hud:has(#job:not([hidden])) #notice:not(.danger) { top: 300px !important; }
   .tools { top: 58px; }
   body[data-touch] .speed { top: 20px; }
   body[data-touch] #nav { top: 142px; }
   body[data-touch] #map { top: 186px; }
   body[data-touch] :is(#garage, .receipt) { left: 0; right: 0; margin: 0 auto; top: auto; bottom: 0; translate: 0 0; width: 100%; max-width: 560px; max-height: calc(60dvh / var(--z, 1)); padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
-  body[data-touch] #title h1, body[data-touch]:is([data-tab=bike], [data-tab=rider], [data-tab=light]) #title h1 { left: 14px; right: auto; top: calc(14px + env(safe-area-inset-top)); text-align: left; font-size: 46px; }
+  body[data-touch] #title h1, body[data-touch]:is([data-tab=bike], [data-tab=rider], [data-tab=light], [data-tab=sound]) #title h1 { left: 14px; right: auto; top: calc(14px + env(safe-area-inset-top)); text-align: left; font-size: 46px; }
   body[data-touch]:is([data-screen=title], [data-screen=result]) #mute { inset: calc(12px + env(safe-area-inset-top)) 12px auto auto; }
   body[data-touch] .clock { left: 14px; top: 156px; translate: none; font-size: 44px; min-width: 0; }
   body[data-touch] .score { right: 20px; top: 156px; }
