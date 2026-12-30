@@ -37,6 +37,19 @@ test('서울: 핸들을 꺾고 있으면 한 바퀴를 돌고, 빠를수록 크�
   assert.ok(slow < 9 && fast > slow * 3, `${slow} ${fast}`);
 });
 
+test('비가 오면 서울에서는 더 넓게 돌고, 모든 자유 코스에서 스키드로 멈추는 거리가 길다', async () => {
+  const run = async (wet, input, sec) => {
+    const g = Object.assign(await start(), createGame({ mode: 'seoul', wet }), { city: { ...city, touch: () => null, level: () => 0 }, traffic: false, state: 'run' });
+    Object.assign(g.bike, { px: 0, pz: 0, h: 0, w: 0, v: 12 });
+    return go(g, { ...idle, ...input }, sec).bike;
+  };
+  const [dry, rain] = [await run(false, { steer: 1 }, 1.2), await run(true, { steer: 1 }, 1.2)];
+  assert.ok(rain.h > 0.2 && rain.h < dry.h * 0.75 && rain.px < dry.px * 0.75, `${dry.h} ${rain.h} ${dry.px} ${rain.px}`);
+  const [stop, slide] = [await run(false, { skid: true }, 8), await run(true, { skid: true }, 8)];
+  assert.ok(-slide.pz > -stop.pz * 1.4, `${stop.pz} ${slide.pz}`);
+  for (const mode of ['cruise', 'downhill']) assert.ok(createGame({ mode, wet: true }).stats.skid < createGame({ mode }).stats.skid * 0.7, mode);
+});
+
 test('서울: 멈춰 선 채 벽을 보고 있어도 핸들을 꺾으면 빠져나온다. 어디를 달려도 건물 안으로 들어가지 않는다', async () => {
   for (const [i, s] of SPOTS.entries()) {
     const g = await start(s);

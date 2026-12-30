@@ -83,6 +83,7 @@ export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const approach = (v, t, d) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
 export const multiplier = (combo) => Math.min(8, 1 + Math.floor(combo / 2));
 
+const WET = 0.6; // 점수 없는 코스에서 비가 올 때의 접지력. 배달의 빗길(0.72)보다 더 미끄럽다
 export const LONG_SKID = 0.9; // m/s², 짧은 스키드의 10분의 1쯤
 
 const HOP = 3.5; // 뛰어오르는 속도(m/s). 0.6m쯤 떠서 0.7초 뒤에 내려앉는다
@@ -109,7 +110,7 @@ export function stepBike(b, input, dt, st, env = {}) {
 
   let a = 0;
   if (air) a = -0.2;
-  else if (b.long) a = -LONG_SKID;
+  else if (b.long) a = -LONG_SKID * (st.grip || 1);
   else if (b.skidding) a = -st.skid;
   else if (stunned) a = -1;
   else if (input.resist) a = -st.resist * Number(input.resist) * (1 - 0.5 * clamp(b.v / 22, 0, 1)); // 빠를수록 다리로 못 버틴다
@@ -254,8 +255,8 @@ function cruiseParked(rand, job) {
   return buildCourse(rand, job).parked.filter((c) => c.pull === undefined && c.type !== 'bus').map((c) => ({ ...c, opens: 0 }));
 }
 
-export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), mode = 'delivery', order = 0 } = {}) {
-  const job = mode === 'delivery' ? ORDERS[order] : { ...ORDERS[order], grip: 1 };
+export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), mode = 'delivery', order = 0, wet = false } = {}) {
+  const job = mode === 'delivery' ? ORDERS[order] : { ...ORDERS[order], grip: wet ? WET : 1 };
   const rand = rng(seed);
   const rules = MODES[mode];
   const course = rules.free ? { parked: mode === 'cruise' ? cruiseParked(rand, job) : [], statics: [], jay: [], crowds: [] } : buildCourse(rand, job);

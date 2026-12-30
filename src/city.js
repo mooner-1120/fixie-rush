@@ -257,7 +257,7 @@ function crash(g, kind, side) {
 
 // 진짜 조향: 핸들은 방향을 바꾸고, 도는 속도는 앞바퀴 각도와 옆으로 버틸 수 있는 힘이 정한다
 export function ride(g, input, dt) {
-  const { bike: b, city } = g;
+  const { bike: b, city, stats: { grip } } = g;
   if (g.state !== 'run') return;
   g.elapsed += dt;
   const slope = (city.level(b.px + Math.sin(b.h) * 2, b.pz - Math.cos(b.h) * 2) - city.level(b.px - Math.sin(b.h) * 2, b.pz + Math.cos(b.h) * 2)) / 4;
@@ -270,12 +270,13 @@ export function ride(g, input, dt) {
   b.stun = Math.max(0, b.stun - dt);
   b.ghost = Math.max(0, b.ghost - dt);
 
-  const hold = b.long ? 4.5 : b.skidding ? 11 : 7; // 옆으로 버티는 힘(m/s²). 스키드는 뒷바퀴를 흘려 더 급하게 돈다.
+  const hold = (b.long ? 4.5 : b.skidding ? 11 : 7) * grip; // 옆으로 버티는 힘(m/s²). 스키드는 뒷바퀴를 흘려 더 급하게 돈다.
   const most = Math.min(2.1, hold / Math.max(1.5, b.v));
-  if (b.hopY === 0) b.w = approach(b.w, b.stun > 0 ? 0 : input.steer * most, Math.max(0.6, most) * 5 * dt);
+  if (b.hopY === 0) b.w = approach(b.w, b.stun > 0 ? 0 : input.steer * most, Math.max(0.6, most) * 5 * grip * dt);
   b.h += b.w * dt;
-  b.px += Math.sin(b.h) * b.v * dt;
-  b.pz -= Math.cos(b.h) * b.v * dt;
+  const go = b.h - b.w * (1 - grip) * (b.skidding ? 1.1 : 0.5); // 젖은 길에서는 몸이 도는 만큼 바로 따라가지 못하고 바깥으로 흐른다
+  b.px += Math.sin(go) * b.v * dt;
+  b.pz -= Math.cos(go) * b.v * dt;
   b.x = 0;
   b.vx = (b.v * b.w) / 1.3; // 화면에서 몸을 기울이는 데 쓴다
 

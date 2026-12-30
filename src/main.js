@@ -115,7 +115,7 @@ function newGame(keepRoad) {
   const seed = seedOverride ?? (store.mode === 'delivery' && ORDERS[store.order].seed || (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : Math.floor(Math.random() * 1e9)));
   useStage(seed);
   endT = freeze = noticeT = 0;
-  game = createGame({ mode: store.mode, order: store.mode === 'delivery' ? store.order : town(), seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample });
+  game = createGame({ wet: !!SKIES[store.sky].rain, mode: store.mode, order: store.mode === 'delivery' ? store.order : town(), seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample });
   document.body.dataset.free = game.free ? store.mode : '';
   if (store.mode === 'seoul') {
     Object.assign(game, { city, traffic: true });
