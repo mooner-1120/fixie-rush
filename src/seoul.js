@@ -2,7 +2,7 @@
 // 칸을 만드는 일은 한 프레임에 몇 ms씩만 나눠서 한다(city.work).
 import * as THREE from '../vendor/three.js';
 import { Builder, flatMaterial, mat, canvasTexture } from './geo.js';
-import { buildSky, signTexture, shopUV, frontUV, frontOf, SHOPS } from './world.js';
+import { buildSky, signTexture, signLight, shopUV, frontUV, frontOf, SHOPS } from './world.js';
 import { rng } from './sim.js';
 import { STEP, unpack, light, walkLight, STOP } from './city.js';
 
@@ -105,7 +105,7 @@ export function buildSeoul(scene, city, models) {
 
   const paint = [0, 1].map((k) => new THREE.MeshLambertMaterial({ map: facade(k), emissiveMap: facade(k, true), emissive: '#ffffff', emissiveIntensity: 0, vertexColors: true, side: THREE.DoubleSide }));
   const signTex = signTexture();
-  const signMat = new THREE.MeshLambertMaterial({ map: signTex, vertexColors: true, emissive: '#ffffff', emissiveMap: signTex, emissiveIntensity: 0.22 });
+  const signMat = new THREE.MeshLambertMaterial({ map: signTex, vertexColors: true, emissive: '#ffffff', emissiveMap: signLight(), emissiveIntensity: 0.22 });
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, visible: false });
 
@@ -347,6 +347,7 @@ export function buildSeoul(scene, city, models) {
       const c = [0, 1].map((n) => pts.reduce((s, p) => s + p[n], 0) / pts.length);
       const w = Math.min(2.2, Math.min(...pts.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1]))) * 0.45);
       if (w > 0.8) box(out.solid, c, w, y1, r() < 0.3 ? 1.8 : 2.8, r() < 0.3 ? C('#4f86c6') : tint);
+      if (w > 1.2) rooftop(out.solid, c, w, y1, r);
     }
   };
   const box = (sheet, [x, z], w, y, h, k) => {
@@ -354,6 +355,28 @@ export function buildSeoul(scene, city, models) {
     p.forEach((a, i) => { const b = p[(i + 1) % 4]; sheet.quad([b[0], y, b[1]], [a[0], y, a[1]], [a[0], y + h, a[1]], [b[0], y + h, b[1]], k); });
     sheet.quad(...p.map(([a, b]) => [a, y + h, b]).reverse(), k);
   };
+
+  // 옥상 살림: 다리 달린 물탱크, 줄지은 실외기, 안테나를 건물마다 다르게 만든다
+  function rooftop(sheet, [x, z], w, y, r) {
+    const at = (a, d) => [x + Math.cos(a) * d, z + Math.sin(a) * d];
+    const turn = r() * Math.PI * 2;
+    if (r() < 0.6) {
+      const [cx, cz] = at(turn, w + 1.1);
+      const [rad, tall, k] = [0.7 + r() * 0.35, 1.2 + r() * 0.7, C(['#e2b13c', '#4f86c6', '#c9ced4'][Math.floor(r() * 3)])];
+      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(sheet, [cx + i * rad * 0.55, cz + j * rad * 0.55], 0.05, y, 0.6, POLE);
+      const ring = (i, q, h) => [cx + Math.cos((i * Math.PI) / 5) * q, y + h, cz + Math.sin((i * Math.PI) / 5) * q];
+      for (let i = 0; i < 10; i++) {
+        sheet.quad(ring(i + 1, rad, 0.6), ring(i, rad, 0.6), ring(i, rad, 0.6 + tall), ring(i + 1, rad, 0.6 + tall), k);
+        sheet.tri(ring(i + 1, rad, 0.6 + tall), ring(i, rad, 0.6 + tall), [cx, y + 0.95 + tall, cz], k);
+      }
+    }
+    for (let i = Math.floor(r() * 4); i > 0; i--) {
+      const p = at(turn + 2, w + 0.7);
+      p[0] += Math.sin(turn) * i * 1.05; p[1] -= Math.cos(turn) * i * 1.05;
+      box(sheet, p, 0.38, y, 0.85, C('#dfe2e4')); box(sheet, p, 0.24, y + 0.85, 0.05, C('#5b616b'));
+    }
+    if (r() < 0.5) { const p = at(turn + 4, w * 0.6); box(sheet, p, 0.03, y + 1.8, 3.4, POLE); for (const h of [4.2, 4.6, 5]) box(sheet, p, 0.32, y + h, 0.03, POLE); }
+  }
 
   const [TILE_DARK, TILE_EDGE, WOOD, PLASTER, STONE] = ['#4b525e', '#6a7280', '#8e3b2c', '#f2ead9', '#b9b2a6'].map(C);
   // 기와지붕: 네모난 집은 팔작지붕, 나머지는 처마를 두른 평평한 지붕

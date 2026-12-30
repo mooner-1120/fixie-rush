@@ -1,6 +1,7 @@
 // 도로 경로와 도심 풍경
 import * as THREE from '../vendor/three.js';
-import { shadowBlob, Builder, flatMaterial, mat, canvasTexture } from './geo.js';
+import { wetRoad } from './mirror.js';
+import { shadowBlob, Builder, flatMaterial, mat, canvasTexture, emissiveOf } from './geo.js';
 import { LEN, CURB, ORDERS, rng } from './sim.js';
 
 const STEP = 2;
@@ -328,6 +329,9 @@ export function buildSky(scene, sun, city = true) {
 let roadTex;
 let signTex;
 export const signTexture = () => (signTex ||= signAtlas());
+let signGlow; // 밤에는 간판 바탕보다 글자가 밝다
+export const signLight = () => (signGlow ||= emissiveOf(signTexture(), 150, 235, 0.3));
+let roadGlow;
 export function buildWorld(scene, models, path, town = 0) {
   const look = TOWNS[town];
   const { crossings } = ORDERS.find((o) => o.town === town);
@@ -344,7 +348,8 @@ export function buildWorld(scene, models, path, town = 0) {
   const tile = new THREE.Group(); // 반복되는 0~LEN 구간
   const rest = new THREE.Group(); // 배달 모드에서만 보이는 앞뒤와 도착 지점
   scene.add(tile, rest);
-  const roadMat = new THREE.MeshLambertMaterial({ map: roadTex ||= roadTexture() });
+  const roadMat = new THREE.MeshLambertMaterial({ map: roadTex ||= roadTexture(), emissive: '#ffffff', emissiveMap: roadGlow ||= emissiveOf(roadTex, 190, 230), emissiveIntensity: 0 });
+  wetRoad(roadMat);
   for (const [s0, s1, parent] of [[-BACK, 0, scene], [0, LEN, tile], [LEN, LEN + AHEAD - 6, rest]]) {
     const road = new THREE.Mesh(ribbon(path, s0, s1, -CURB, CURB, 0, 0, 3, 12), roadMat);
     road.receiveShadow = true;
@@ -353,7 +358,7 @@ export function buildWorld(scene, models, path, town = 0) {
 
   signTexture();
   // 해가 지면 간판과 가게가 켜진다
-  const signMat = new THREE.MeshLambertMaterial({ map: signTex, vertexColors: true, emissive: '#ffffff', emissiveMap: signTex, emissiveIntensity: 0.22 });
+  const signMat = new THREE.MeshLambertMaterial({ map: signTex, vertexColors: true, emissive: '#ffffff', emissiveMap: signLight(), emissiveIntensity: 0.22 });
 
   // 건물, 벽 색 조합을 미리 만들어 둔다
   const walls = {};
@@ -653,17 +658,18 @@ export function buildWorld(scene, models, path, town = 0) {
     smear(s, d * (6.4 + rand()), 1.1 + rand(), 3.4 + rand() * 2, pick(['#ff9a5a', '#ffd9a0', '#ff5a4a', '#6fa8ff', '#ffc84a', '#7fe0b0']));
     if (rand() < 0.4) smear(s + rand() * 5, (rand() - 0.5) * 14, 1 + rand() * 2.2, 0.6 + rand() * 0.9, '#8fa3c0');
   }
-  const wet = new THREE.Mesh(wetB.build(), new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: shadowBlob.alphaMap, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const wet = new THREE.Mesh(wetB.build(), new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: shadowBlob.alphaMap, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }));
   tile.add(wet);
 
   // 지오메트리를 공유하는 복사본 둘을 자전거 위치에 맞춰 옮겨 놓는다
   const next = tile.clone();
   scene.add(next);
   const put = (t, k) => { const p = path.lap(k); t.position.set(p.x, p.y, p.z); t.rotation.y = -p.h; };
-  function update(s, loop, dusk = 0, rain = false, job = ORDERS[0]) {
+  function update(s, loop, dusk = 0, rain = false, job = ORDERS[0], night = 0) {
     zoneFloor.forEach((d, i) => { d.visible = ORDERS[i] === job; });
     wet.visible = rain;
     roadMat.color.set(rain ? '#7d8798' : '#ffffff');
+    roadMat.emissiveIntensity = Math.max(0, dusk - 0.4) * 0.2 + night * 0.25; // 전조등을 받은 차선
     if (rain) dusk = Math.max(dusk, 0.6);
     signMat.emissiveIntensity = 0.22 + dusk * 0.95;
     glow.visible = litMat.visible = dusk > 0.25;

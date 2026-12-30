@@ -1,5 +1,6 @@
 // 정점 색을 쓰는 지오메트리 조립 도구와 glb 로더. 구간마다 하나로 합쳐 드로우콜을 줄인다.
 import * as THREE from '../vendor/three.js';
+import { wetRoad } from './mirror.js';
 
 const v = new THREE.Vector3();
 const n = new THREE.Vector3();
@@ -7,7 +8,7 @@ const c = new THREE.Color();
 const nm = new THREE.Matrix3();
 const I = new THREE.Matrix4();
 
-export const flatMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+export const flatMaterial = wetRoad(new THREE.MeshLambertMaterial({ vertexColors: true }));
 
 // 바닥에 까는 부드러운 그림자
 export const shadowBlob = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.5, color: '#1b1d2c', alphaMap: canvasTexture(64, 64, (x) => {
@@ -248,6 +249,22 @@ export function simplify(g, cell = 0.3) {
     b.add(t, c.fromBufferAttribute(k, ids[i]).clone());
   }
   return b.build();
+}
+
+// 이미시브 맵: 그림에서 밝은 글자와 선만 남기고 바탕은 어둡게 한 그림. lo보다 어두우면 빛나지 않는다
+export function emissiveOf(tex, lo, hi, floor = 0) {
+  if (!tex) return null; // node 테스트
+  const out = canvasTexture(tex.image.width, tex.image.height, (x, w, h) => {
+    x.drawImage(tex.image, 0, 0);
+    const img = x.getImageData(0, 0, w, h);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const k = floor + (1 - floor) * THREE.MathUtils.smoothstep(Math.max(d[i], d[i + 1], d[i + 2]), lo, hi);
+      d[i] *= k; d[i + 1] *= k; d[i + 2] *= k;
+    }
+    x.putImageData(img, 0, 0);
+  });
+  return Object.assign(out, { wrapS: tex.wrapS, wrapT: tex.wrapT, anisotropy: tex.anisotropy });
 }
 
 export function canvasTexture(w, h, draw) {

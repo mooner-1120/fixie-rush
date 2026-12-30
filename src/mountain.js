@@ -1,6 +1,7 @@
 // 산길 다운힐: 달리는 만큼 길과 지형을 새로 만들고 지나온 곳은 버린다.
 import * as THREE from '../vendor/three.js';
-import { Builder, flatMaterial, mat, canvasTexture } from './geo.js';
+import { wetRoad } from './mirror.js';
+import { Builder, flatMaterial, mat, canvasTexture, emissiveOf } from './geo.js';
 import { frames, ribbon, buildSky } from './world.js';
 import { rng, MODES } from './sim.js';
 
@@ -80,7 +81,9 @@ let roadMat;
 const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
 export function buildMountain(scene, models, seed) {
-  roadMat ||= new THREE.MeshLambertMaterial({ map: roadTexture() });
+  roadMat ||= new THREE.MeshLambertMaterial({ map: roadTexture(), emissive: '#ffffff', emissiveIntensity: 0 });
+  roadMat.emissiveMap ||= emissiveOf(roadMat.map, 190, 230);
+  wetRoad(roadMat);
   const root = new THREE.Group();
   scene.add(root);
   const path = makeMountainPath(seed);
@@ -307,7 +310,8 @@ export function buildMountain(scene, models, seed) {
   }
 
   const chunks = new Map();
-  function update(s) {
+  function update(s, loop, dusk = 0, rain = false, job = null, night = 0) {
+    roadMat.emissiveIntensity = Math.max(0, dusk - 0.4) * 0.2 + night * 0.25; // 전조등을 받은 차선
     const at = Math.floor(s / CHUNK);
     const want = [];
     for (let i = at - 2; i <= at + VIEW; i++) if (!chunks.has(i)) want.push(i);

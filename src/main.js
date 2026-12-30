@@ -12,6 +12,7 @@ import { makeFx } from './fx.js';
 import { initAudio, setMuted, updateAudio, sfx } from './audio.js';
 import { readPad, padNames } from './pad.js';
 import { makeLight } from './light.js';
+import { makeMirror } from './mirror.js';
 import { load, save, record, ITEMS, rule, unlocked, orderOpen, loadGhost, saveGhost, SKIES, LIGHTS } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -193,6 +194,7 @@ function moveMates(dt) {
       if (!m.root.visible) return;
       m.pose({ v: o.v, crank: o.crank, steer: 0, lean: 0, skid: false, crash: 0, side: 1, rest: o.v < 0.4 ? 'ready' : null, t: clock }, dt);
       path.place(m.root, o.s, o.x, 0, -o.turn);
+      m.flutter(dt, clock + i * 9);
     });
     mates.run = null;
     return;
@@ -206,6 +208,7 @@ function moveMates(dt) {
     m.crank += (v / (0.34 * 2.8)) * dt;
     m.pose({ v, crank: m.crank, steer: 0, lean: 0, stand: i === 1 && Math.sin(clock * 0.4) > 0.6, skid: false, crash: 0, side: 1, rest: v < 0.5 ? 'ready' : null, t: clock }, dt);
     path.place(m.root, m.s, m.x + Math.sin(clock * 0.5 + i * 2) * 0.12);
+    m.flutter(dt, clock + i * 9);
   });
 }
 
@@ -395,7 +398,7 @@ function drawFaces() {
 for (const t of document.querySelectorAll('input[name=tab]')) t.onchange = () => { document.body.dataset.tab = t.value; spin = 0; };
 // 차고에서 끌어서 자전거를 돌려 본다
 // 차고와 일시정지 화면에 같은 단추를 둔다
-let tooSlow = false; // 느린 기기에서 그림자를 저절로 껐다
+let tooSlow = false; // 느린 기기에서 그림자와 빗길 반사를 저절로 껐다
 function applyLights() {
   sunLight.castShadow = store.lights.shadow && !tooSlow;
   shadowBlob.visible = store.lights.shadow;
@@ -404,7 +407,7 @@ function applyLights() {
 for (const box of document.querySelectorAll('.lights')) box.append(...Object.entries(LIGHTS).map(([id, name]) => {
   const el = Object.assign(document.createElement('button'), { type: 'button', name: 'light', textContent: name });
   el.dataset.light = id;
-  el.onclick = () => { store.lights[id] = !store.lights[id]; if (id === 'shadow') tooSlow = false; save(store); applyLights(); initAudio(); sfx.click(); };
+  el.onclick = () => { store.lights[id] = !store.lights[id]; if (id === 'shadow' || id === 'mirror') tooSlow = false; save(store); applyLights(); initAudio(); sfx.click(); };
   return el;
 }));
 applyLights();
@@ -843,6 +846,7 @@ function tick(dt) {
   bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, long: b.long, dark: duskNow() > 0.5, air: b.hopY, rise: b.hopV, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / b.stunFor : 0, side: b.fallSide, flat: b.fallBy,
     rest: game.state === 'won' && b.v < 0.5 ? 'win' : game.state === 'lost' && b.v < 0.5 && !b.stun ? 'fail' : game.state === 'ready' ? 'ready' : null, t: clock }, dt);
   path.place(bike.root, b.s, b.x, b.hopY + (b.lift || 0), -vis.yaw);
+  bike.flutter(dt, clock);
   bike.fade(game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 24) > -0.2 ? 1 : 0.35);
 
   // 스키드 연기와 자국
@@ -879,6 +883,7 @@ const duskNow = () => skyNow().dusk ?? (1 - Math.cos(game.bike.s / 1000)) / 2;
 const wetNow = () => !!skyNow().rain;
 const DUSK = Object.fromEntries(Object.entries({ wet: '#8b93a3', far0: '#ffffff', far1: '#8d6a94', fog: '#c98a86', sun0: '#ffe2b8', sun1: '#ff9a62', hemi0: '#dcebfa', hemi1: '#a99ad6', nightFog: '#242c48', nightSun: '#a9bcff', nightHemi: '#7c87b4', nightFar: '#2b3354' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const look = new THREE.Vector3();
+let isFirst = false;
 function placeCamera(dt) {
   const b = game.bike;
   let wantFov = 50;
@@ -938,7 +943,7 @@ function placeCamera(dt) {
     }
     shake = Math.max(0, shake - dt * 1.6);
   }
-  bike.firstPerson(first);
+  bike.firstPerson(isFirst = first);
   const near = first ? 0.09 : 0.2;
   if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
   camFov += (wantFov - camFov) * (screen === 'play' ? 1 - Math.exp(-dt * 4) : 1);
@@ -974,7 +979,28 @@ function adapt(ms) {
   if (slow > 60 && tiers.length) { tiers.shift()(); slow = 0; resize(); }
 }
 
-const draw = () => paintLight(camera, store.lights, { sun: world.sun, sunColor: sunLight.color, fogColor: world.fog.color, dusk: duskNow(), night: skyNow().night || 0, wet: wetNow() ? 1 : 0, ground: path.point(game.bike.s, 0, 0)[1], t: reduced ? 0 : clock });
+const reflect = makeMirror(renderer, scene);
+const ground = { o: new THREE.Vector3(), n: new THREE.Vector3() };
+// 자전거가 있는 자리의 길바닥을 평면으로 본다. 서울에서는 인도 턱을 뺀 높이를 쓴다
+function roadPlane() {
+  const { s } = game.bike;
+  const at = (d, out) => { out.set(...path.point(s + d, 0, 0)); if (game.city) out.y = city.height(out.x, out.z, true) + 0.12; return out; };
+  at(7, look).sub(at(-1, ground.o));
+  const flat = Math.hypot(look.x, look.z);
+  ground.n.set(-look.x * look.y / flat, flat, -look.z * look.y / flat).normalize();
+  at(0, ground.o);
+  return { ...ground, pool: game.free ? 1 : 0, t: reduced ? 0 : clock }; // 배달에서는 피해야 할 물웅덩이와 헷갈리지 않게 고인 물을 그리지 않는다
+}
+function drawMirror() {
+  const on = wetNow() && store.lights.mirror && !tooSlow;
+  if (on) bike.firstPerson(false); // 1인칭이어도 길에는 온몸이 비친다
+  reflect(camera, on, on ? roadPlane() : undefined);
+  if (on) bike.firstPerson(isFirst);
+}
+function draw() {
+  drawMirror();
+  paintLight(camera, store.lights, { sun: world.sun, sunColor: sunLight.color, fogColor: world.fog.color, dusk: duskNow(), night: skyNow().night || 0, wet: wetNow() ? 1 : 0, ground: path.point(game.bike.s, 0, 0)[1], t: reduced ? 0 : clock });
+}
 
 let prev = 0;
 let acc = 0;
