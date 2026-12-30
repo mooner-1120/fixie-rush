@@ -59,7 +59,8 @@ let camBack = 4.8;
 let eyeY = null; // 1인칭 눈높이를 부드럽게 따라간다
 let vis = { lean: 0, yaw: 0, steer: 0 };
 const keys = new Set();
-const seenHints = new Set();
+const seenHints = new Set(Object.keys(store.hints)); // 한 번 본 안내는 다시 띄우지 않는다
+let hintLeft = 0;
 let bot = null; // 자동 테스트에서만 쓴다
 let seedOverride = null;
 let freeze = 0; // 충돌 순간 멈칫, 일시정지에서 돌아올 때 숨 고르기
@@ -700,10 +701,13 @@ function hud(input, dt) {
 
   const hints = FREE_HINTS[store.mode] || HINTS;
   for (const h of hints) if (h.when(game) && h.done(input)) seenHints.add(h.id);
+  const shown = $('hint').className === 'on' ? $('hint').dataset.id : '';
+  if (shown && ((hintLeft -= dt) <= 0 || seenHints.has(shown))) { seenHints.add(shown); store.hints[shown] = 1; save(store); }
   const hint = game.state === 'run' && game.bike.stun <= 0 ? hints.find((h) => (game.free || store.wins < (h.id === 'skid' ? 6 : 2)) && !seenHints.has(h.id) && h.when(game)) : null; // 스키드는 해낼 때까지 알려 준다
   if (hint) {
     if ($('hint').dataset.id !== hint.id) {
       $('hint').dataset.id = hint.id;
+      hintLeft = 4;
       $('hint').replaceChildren(Object.assign(document.createElement('kbd'), { textContent: keyName(hint.key) }), hintText(hint.text));
     }
   }
