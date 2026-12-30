@@ -656,7 +656,7 @@ function hazardAhead(g) {
 // 뛰어오르고 내려앉는 순간을 소리와 화면에 알린다
 export function hopEvents(g) {
   const { bike: b } = g;
-  if (b.hopY > 0 !== !!g.airborne) { g.airborne = b.hopY > 0; emit(g, g.airborne ? 'hop' : 'land'); }
+  if (b.hopY > 0 !== !!g.airborne) { g.airborne = b.hopY > 0; if (!g.airborne) emit(g, 'land'); else if (b.hopV > 0) emit(g, 'hop'); }
 }
 export function longSkid(g) {
   const b = g.bike;

@@ -70,6 +70,8 @@ export const DESTS = [...SPOTS,
   { id: 'yeouidopark', name: '여의도 한강공원', at: [-5030, 4051], path: true }, { id: 'forest', name: '서울숲', at: [4170, 2350] },
   { id: 'coex', name: '코엑스', at: [6070, 6000] }, { id: 'lotte', name: '롯데월드타워', at: [9850, 5750] },
 ];
+export const STEP = 0.2; // 보도 턱의 높이(m)
+const KERB = 160; // 보도를 나눠 담은 칸의 크기
 const LOAD = 900;
 const DROP = 2000;
 export function makeCity(index, fetchSector) {
@@ -80,6 +82,7 @@ export function makeCity(index, fetchSector) {
   const walls = grid(16);
   const trunks = grid(16);
   const lines = grid(40);
+  const kerbs = grid(16);
   const nodes = new Map();
   const listeners = []; // 섹터가 들어오고 나갈 때 화면이 할 일
   const jobs = []; // 조금씩 나눠 할 일. 한 프레임에 몰아서 하면 화면이 끊긴다
@@ -102,8 +105,33 @@ export function makeCity(index, fetchSector) {
     const [a, b, c, d] = [H[j * n + i], H[j * n + i + 1], H[(j + 1) * n + i], H[(j + 1) * n + i + 1]];
     return (u >= v ? a + (b - a) * u + (d - b) * v : a + (c - a) * v + (d - c) * u) / 10;
   };
-  // 바퀴가 닿는 높이: 물 위에서는 다리 상판
-  const level = (x, z) => height(x, z, true);
+  // 한 단 높은 보도 위인가
+  function raised(x, z) {
+    const q = sectors.get(Math.floor((x - x0) / side) * 100 + Math.floor((z - z0) / side));
+    if (!q?.walkways) return false;
+    for (const { rings, a, b, c, d } of q.walkways[Math.floor((x - q.x) / KERB) * (side / KERB) + Math.floor((z - q.z) / KERB)]) {
+      if (x < a || x > c || z < b || z > d) continue;
+      let inside = false;
+      for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        const [p, o] = [r[i], r[j]];
+        if (p[1] > z !== o[1] > z && x < ((o[0] - p[0]) * (z - p[1])) / (o[1] - p[1]) + p[0]) inside = !inside;
+      }
+      if (inside) return true;
+    }
+    return false;
+  }
+  // 가장 가까운 차도 쪽 턱. n은 차도를 향한다
+  function curb(x, z, reach) {
+    let best = null;
+    for (const [a, b] of kerbs.near(x, z, reach)) {
+      const [cx, cz] = closest(x, z, a, b);
+      const d = Math.hypot(x - cx, z - cz);
+      if (d < reach && (!best || d < best.d)) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; best = { d, nx: (b[1] - a[1]) / l, nz: -(b[0] - a[0]) / l }; }
+    }
+    return best;
+  }
+  // 바퀴가 닿는 높이: 물 위에서는 다리 상판, 보도에서는 턱 위
+  const level = (x, z) => height(x, z, true) + (raised(x, z) ? STEP : 0);
 
   const wall = (q, a, b) => walls.add(q, [a, b], Math.min(a[0], b[0]) - 1, Math.min(a[1], b[1]) - 1, Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1);
   const gates = index.gates.map(([name, x, z, a, w, d]) => ({ name, x: x / 10, z: z / 10, a, w: w / 10, d: d / 10 }));
@@ -150,6 +178,13 @@ export function makeCity(index, fetchSector) {
     // 걷는 길: 보도가 있는 큰길과 골목, 보행자 거리
     q.walks = [...q.edges.filter((e) => e.walk), ...q.roads.filter((r) => r.kind >= 3 && r.kind !== 6).map((r) => { const at = span(r.pts); return { ...r, cut: [0, 0], sig: [-1, -1], zebra: [0, 0], at, len: at.at(-1), sec: q }; })].filter((e) => e.len > 18 && !e.deck);
     q.rides = q.roads.filter((r) => r.kind === 6 && r.pts.length > 1).map((r) => { const at = span(r.pts); return { ...r, at, len: at.at(-1), sec: q }; }).filter((e) => e.len > 8);
+    q.walkways = Array.from({ length: (side / KERB) ** 2 }, () => []);
+    for (const [k, ...rings] of data.walks) {
+      const w = { rings: rings.map((r) => unpack(r)) };
+      const [xs, zs] = [0, 1].map((n) => w.rings[0].map((p) => p[n]));
+      q.walkways[k].push(Object.assign(w, { a: Math.min(...xs), b: Math.min(...zs), c: Math.max(...xs), d: Math.max(...zs) }));
+    }
+    for (const f of data.curbs) { const c = unpack(f); for (let i = 1; i < c.length; i++) kerbs.add(q, [c[i - 1], c[i]], Math.min(c[i - 1][0], c[i][0]), Math.min(c[i - 1][1], c[i][1]), Math.max(c[i - 1][0], c[i][0]), Math.max(c[i - 1][1], c[i][1])); }
     q.data = data;
     q.height = data.height; // 여기까지 오면 달릴 수 있다
     yield;
@@ -176,7 +211,7 @@ export function makeCity(index, fetchSector) {
       if (q && far < reach) wait.push(q);
       if (q?.ready && far > DROP && gap(q, ...pin) > LOAD) {
         sectors.delete(k);
-        for (const g of [walls, trunks, lines]) g.drop(q);
+        for (const g of [walls, trunks, lines, kerbs]) g.drop(q);
         for (const e of q.edges) for (const n of [e.u, e.v]) { const left = (nodes.get(n) || []).filter((o) => o.e.sec !== q); if (left.length) nodes.set(n, left); else nodes.delete(n); }
         for (const l of listeners) l.drop(q);
       }
@@ -217,7 +252,7 @@ export function makeCity(index, fetchSector) {
   }
 
   const local = (key, x, z, reach) => { const out = []; for (const q of sectors.values()) if (q.height && gap(q, x, z) < reach) for (const e of q[key]) if (Math.hypot(e.pts[0][0] - x, e.pts[0][1] - z) < reach) out.push(e); return out; };
-  return { index, box: [x0, z0, x1, z1], cell, side, height, level, sectors, listeners, jobs, work, around, open, gates, nodes, road, touch, local };
+  return { index, box: [x0, z0, x1, z1], cell, side, height, level, sectors, listeners, jobs, work, around, open, gates, nodes, road, touch, local, raised, curb };
 }
 
 // ---------- 신호등 ----------
@@ -237,7 +272,8 @@ export function place(b, city, spot) {
   const side = Math.max(0.8, r.road.half - 1.9);
   b.px = r.x + Math.cos(b.h) * side;
   b.pz = r.z + Math.sin(b.h) * side;
-  b.x = b.vx = b.w = 0;
+  b.x = b.vx = b.w = b.lift = 0;
+  b.floor = city.raised(b.px, b.pz) ? STEP : 0;
 }
 
 const RIDER = 0.42;
@@ -260,7 +296,7 @@ export function ride(g, input, dt) {
   const { bike: b, city, stats: { grip } } = g;
   if (g.state !== 'run') return;
   g.elapsed += dt;
-  const slope = (city.level(b.px + Math.sin(b.h) * 2, b.pz - Math.cos(b.h) * 2) - city.level(b.px - Math.sin(b.h) * 2, b.pz + Math.cos(b.h) * 2)) / 4;
+  const slope = (city.height(b.px + Math.sin(b.h) * 2, b.pz - Math.cos(b.h) * 2, true) - city.height(b.px - Math.sin(b.h) * 2, b.pz + Math.cos(b.h) * 2, true)) / 4;
   stepBike(b, { ...input, steer: 0 }, dt, g.stats, { slope, pull: 0.6 });
   longSkid(g);
   hopEvents(g);
@@ -289,9 +325,32 @@ export function ride(g, input, dt) {
     if (!t) break;
     bump(g, t, dt, 'wall');
   }
+  stepCurb(g, dt);
   stepPeds(g, dt);
   stepRiders(g, dt);
   stepCars(g, dt);
+}
+
+// 보도 턱: 뛰어오르거나, 횡단보도와 골목 어귀의 낮은 곳으로 오르거나, 걷는 속도로 넘는다. 달리다 그냥 부딪히면 막힌다
+const CLIMB = 2.2;
+function stepCurb(g, dt) {
+  const { bike: b, city } = g;
+  const nose = [b.px + Math.sin(b.h) * 0.5, b.pz - Math.cos(b.h) * 0.5]; // 앞바퀴
+  if (!b.floor && b.hopY < STEP * 0.6 && (b.v > CLIMB || g.elapsed < (b.balk || 0)) && !b.stun && b.ghost <= 0) {
+    const at = city.raised(b.px, b.pz) ? [b.px, b.pz] : city.raised(...nose) ? nose : null;
+    const c = at && city.curb(...at, 0.9);
+    if (c) { g.curbed = true; if (b.v > CLIMB) b.balk = g.elapsed + 0.7; bump(g, { nx: c.nx, nz: c.nz, deep: c.d + 0.02 }, dt, 'curb'); }
+  }
+  const floor = city.raised(b.px, b.pz) ? STEP : 0;
+  const up = floor - (b.floor || 0);
+  b.floor = floor;
+  // 화면의 높이는 땅(floor) + 뛴 높이(hopY) + lift. 셋을 함께 옮겨 바퀴가 순간이동하지 않게 한다
+  if (up > 0) {
+    if (b.hopY > 0) { g.mounted = true; b.lift += Math.min(0, b.hopY - up); b.hopY = Math.max(0, b.hopY - up); if (!b.hopY) b.hopV = 0; } else { b.lift -= up; if (city.curb(b.px, b.pz, 0.9)) b.v *= 0.7; }
+  } else if (up < 0) {
+    if (b.hopY > 0 || (b.v > CLIMB && city.curb(b.px, b.pz, 0.9))) b.hopY -= up; else b.lift -= up;
+  }
+  b.lift *= Math.exp(-dt * 14);
 }
 
 // 벽을 비스듬히 스치면 따라 미끄러지고, 정면으로 빠르게 박으면 넘어진다

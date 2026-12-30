@@ -4,12 +4,12 @@ import * as THREE from '../vendor/three.js';
 import { Builder, flatMaterial, mat, canvasTexture } from './geo.js';
 import { buildSky, signTexture, shopUV, frontUV, frontOf, SHOPS } from './world.js';
 import { rng } from './sim.js';
-import { unpack, light, walkLight, STOP } from './city.js';
+import { STEP, unpack, light, walkLight, STOP } from './city.js';
 
 const TILE = 8; // 한 칸은 높이 격자 8개 = 160m
 const VIEW = 560;
 const CLOSE = 240; // 간판과 나무 기둥은 이 안에서만 그린다
-const LIFT = { area: 0.03, walk: 0.05, path: 0.06, plaza: 0.07, alley: 0.09, curb: 0.1, road: 0.12, paint: 0.145 };
+const LIFT = { step: 0.12 + STEP,  area: 0.03, walk: 0.05, path: 0.06, plaza: 0.07, alley: 0.09, curb: 0.1, road: 0.12, paint: 0.145 };
 export const ROAD_Y = 0.12;
 const ROAD_LOOK = [['#666a76', LIFT.road], ['#666a76', LIFT.road], ['#666a76', LIFT.road], ['#7d7f88', LIFT.alley], ['#cba38b', LIFT.plaza], ['#c2ab8b', LIFT.path], ['#56657c', LIFT.alley]];
 
@@ -114,7 +114,7 @@ export function buildSeoul(scene, city, models) {
   const SIDE = city.side / span; // 섹터 한 변의 칸 수
   const packs = new Map(); // 섹터 -> 칸들과 신호등
   function* pack(q) {
-    const tiles = Array.from({ length: SIDE * SIDE }, (_, k) => ({ x: q.x + Math.floor(k / SIDE) * span, z: q.z + (k % SIDE) * span, seed: k + q.i * 640 + q.j * 6400, flats: [], homes: [], trees: [], mesh: null }));
+    const tiles = Array.from({ length: SIDE * SIDE }, (_, k) => ({ x: q.x + Math.floor(k / SIDE) * span, z: q.z + (k % SIDE) * span, seed: k + q.i * 640 + q.j * 6400, flats: [], homes: [], rises: [], trees: [], mesh: null }));
     const at = (v, from) => Math.max(0, Math.min(SIDE - 1, Math.floor((v - from) / span)));
     const tileAt = (x, z) => tiles[at(x, q.x) * SIDE + at(z, q.z)];
     const flat = (poly, look, lift, deck) => {
@@ -139,6 +139,21 @@ export function buildSeoul(scene, city, models) {
       flat([[a[0] + rx * from, a[1] + rz * from], [a[0] + rx * to, a[1] + rz * to], [b[0] + rx * to, b[1] + rz * to], [b[0] + rx * from, b[1] + rz * from]], look, lift, deck);
     };
     const disc = (p, w, look, lift, deck) => flat(Array.from({ length: 10 }, (_, i) => [p[0] + Math.cos((i * Math.PI) / 5) * w, p[1] + Math.sin((i * Math.PI) / 5) * w]), look, lift, deck);
+    // 한 단 높은 보도: 윗면, 차도 쪽 연석, 옆면
+    const rises = [];
+    let m = 0;
+    for (const { rings } of q.walkways.flat()) {
+      const [outer, ...holes] = rings.map((r) => r.map(([x, z]) => new THREE.Vector2(x, z)));
+      const all = [outer, ...holes].flat();
+      for (const t of THREE.ShapeUtils.triangulateShape(outer, holes)) flat(t.map((i) => [all[i].x, all[i].y]), '#c8b5a6', LIFT.step, true);
+      for (const r of rings) r.forEach((a, i) => {
+        const b = r[(i + 1) % r.length];
+        if ([0, 1].some((k) => a[k] === b[k] && Math.abs((a[k] - (k ? q.z : q.x)) % span) < 0.01)) return; // 칸을 나눈 선
+        rises.push([a, b]);
+      });
+      if (++m % 12 === 0) yield;
+    }
+    for (const f of q.data.curbs) { const c = unpack(f); for (let i = 1; i < c.length; i++) strip(c[i - 1], c[i], 0, 0.3, '#e4e4e6', LIFT.step + 0.006, true); if (++m % 40 === 0) yield; }
     const lamps = [];
     for (const [n, r] of q.roads.entries()) {
       const layers = [[r.half, ...ROAD_LOOK[r.kind]]];
@@ -203,6 +218,7 @@ export function buildSeoul(scene, city, models) {
       if (n % 12 === 11) yield;
     }
     for (const s of signals) tileAt(s.x, s.z).homes.push([{ signal: s }]);
+    for (const [a, b] of rises) tileAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).rises.push([a, b]);
     for (const l of lamps) tileAt(l.x, l.z).homes.push([{ lamp: l }]);
     q.buildings.forEach((b, k) => {
       let [x, z] = [0, 0];
@@ -267,8 +283,8 @@ export function buildSeoul(scene, city, models) {
   // 밤에 켜지는 것: 더하기로 섞는 재질이라 색이 곧 밝기다. 바닥의 빛 웅덩이는 가장자리로 갈수록 검어져 사라진다
   const BLACK = C('#000000');
   const pool = (out, p, r, k, deck = true) => {
-    const at = (i) => { const [x, z] = [p[0] + Math.cos((i * Math.PI) / 4) * r, p[2] + Math.sin((i * Math.PI) / 4) * r]; return [x, height(x, z, deck) + 0.2, z]; };
-    const mid = [p[0], height(p[0], p[2], deck) + 0.2, p[2]];
+    const at = (i) => { const [x, z] = [p[0] + Math.cos((i * Math.PI) / 4) * r, p[2] + Math.sin((i * Math.PI) / 4) * r]; return [x, height(x, z, deck) + 0.3, z]; };
+    const mid = [p[0], height(p[0], p[2], deck) + 0.3, p[2]];
     for (let i = 0; i < 8; i++) out.glow.tri(mid, at(i + 1), at(i), [k, BLACK, BLACK]);
   };
   const WARM = C('#ffd9a0');
@@ -445,6 +461,15 @@ export function buildSeoul(scene, city, models) {
     yield;
     const out = { walls: [new Sheet(true), new Sheet(true)], signs: new Sheet(true), solid: new Sheet(), glow: new Sheet() };
     let n = 0;
+    for (const [p, q] of tile.rises) { // 땅의 굴곡을 따라가게 6m마다 끊는다
+      if (++n % 80 === 0) yield;
+      const cuts = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 6);
+      const at = (t) => { const [x, z] = [p[0] + ((q[0] - p[0]) * t) / cuts, p[1] + ((q[1] - p[1]) * t) / cuts]; return [x, height(x, z, true), z]; };
+      for (let t = 0; t < cuts; t++) {
+        const [a, c] = [at(t), at(t + 1)];
+        out.solid.quad([a[0], a[1], a[2]], [c[0], c[1], c[2]], [c[0], c[1] + LIFT.step + 0.006, c[2]], [a[0], a[1] + LIFT.step + 0.006, a[2]], C('#6d6e78'));
+      }
+    }
     for (const [b, k] of tile.homes) {
       if (++n % 6 === 0) yield;
       if (b.lamp) { lamp(out, b.lamp); continue; }
@@ -574,7 +599,7 @@ export function buildSeoul(scene, city, models) {
   root.add(spire);
 
   // ---------- 가까운 칸 고르기 ----------
-  const pose = { x: 0, z: 0, h: 0, s: 0, camH: 0 };
+  const pose = { x: 0, z: 0, h: 0, s: 0, camH: 0, step: 0 };
   const free = (t) => { t.dead = true; if (!t.mesh) return; root.remove(t.mesh); t.mesh.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else o.geometry?.dispose(); }); t.mesh = null; };
   const every = () => [...packs.values()].flatMap((p) => p.tiles);
   city.listeners.push({
@@ -635,10 +660,12 @@ export function buildSeoul(scene, city, models) {
   // 다른 코스와 같은 길 좌표: s는 자전거 앞뒤, x는 좌우. 자전거가 보는 방향을 따라 돈다.
   const spot = (s, off, h) => [pose.x + Math.sin(h) * (s - pose.s) + Math.cos(h) * off, pose.z - Math.cos(h) * (s - pose.s) + Math.sin(h) * off];
   const lifted = ([x, z], up) => [x, level(x, z) + ROAD_Y + up, z];
+  const eased = ([x, z], up) => [x, height(x, z, true) + pose.step + ROAD_Y + up, z]; // 카메라: 턱마다 덜컥거리지 않게 천천히 오르내린다
   const path = {
     sample: () => ({ x: pose.x, y: level(pose.x, pose.z), z: pose.z, h: pose.h, curv: 0, slope: 0 }),
     point: (s, off = 0, up = 0) => lifted(spot(s, off, pose.h), up),
-    cam: (s, off = 0, up = 0) => lifted(spot(s, off, pose.camH), up),
+    cam: (s, off = 0, up = 0) => eased(spot(s, off, pose.camH), up),
+    view: (s, off = 0, up = 0) => eased(spot(s, off, pose.h), up),
     // 카메라와 자전거 사이에 벽이 있으면 벽 앞까지만 물러난다
     back(want) {
       for (let d = 0.8; d < want; d += 0.4) { const [x, z] = spot(pose.s - d, 0, pose.camH); if (city.touch(x, z, 0.35)?.deep > 0) return Math.max(1.2, d - 0.4); }
@@ -654,6 +681,7 @@ export function buildSeoul(scene, city, models) {
     follow(b, dt) {
       if (dt === 0) pose.camH = b.h;
       else pose.camH += Math.atan2(Math.sin(b.h - pose.camH), Math.cos(b.h - pose.camH)) * (1 - Math.exp(-dt * 4.5));
+      pose.step += ((b.floor || 0) - pose.step) * (dt === 0 ? 1 : 1 - Math.exp(-dt * 7));
       Object.assign(pose, { x: b.px, z: b.pz, h: b.h, s: b.s });
     },
   };

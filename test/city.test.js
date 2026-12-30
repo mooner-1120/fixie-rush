@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createGame } from '../src/sim.js';
-import { light, makeCity, place, ride, SPOTS, walkLight } from '../src/city.js';
+import { light, makeCity, place, ride, SPOTS, STEP, walkLight } from '../src/city.js';
 
 const read = (name) => JSON.parse(readFileSync(new URL(`../assets/seoul/${name}.json`, import.meta.url)));
 const city = makeCity(read('index'), async (i, j) => read(`${i}_${j}`));
@@ -37,6 +37,42 @@ test('서울: 핸들을 꺾고 있으면 한 바퀴를 돌고, 빠를수록 크�
   assert.ok(slow < 9 && fast > slow * 3, `${slow} ${fast}`);
 });
 
+test('서울: 보도 턱은 뛰거나 천천히 가야 넘고, 횡단보도 앞은 그냥 지나간다', async () => {
+  await city.open(...SPOTS[0].at);
+  // 곧은 큰길 한가운데에서 오른쪽 턱을 찾는다
+  const e = [...city.sectors.values()].flatMap((q) => q.edges || []).find((o) => {
+    if (!o.walk || o.len < 80 || o.pts.length > 2 || o.half < 5) return false;
+    const [a, b] = o.pts; const at = (off) => [(a[0] + b[0]) / 2 - ((b[1] - a[1]) / o.len) * off, (a[1] + b[1]) / 2 + ((b[0] - a[0]) / o.len) * off];
+    return [0.6, 1.6].every((d) => city.raised(...at(o.half + d))) && !city.raised(...at(o.half - 0.6)) && !city.touch(...at(o.half + 1), 1.5);
+  });
+  const [a, b] = e.pts;
+  const h = Math.atan2(b[0] - a[0], -(b[1] - a[1])) + Math.PI / 2; // 길을 가로질러 오른쪽으로
+  const run = (v, back, input, sec) => {
+    const g = Object.assign(createGame({ mode: 'seoul' }), { city, traffic: false, state: 'run' });
+    const off = e.half - back;
+    Object.assign(g.bike, { px: (a[0] + b[0]) / 2 + Math.sin(h) * off, pz: (a[1] + b[1]) / 2 - Math.cos(h) * off, h, w: 0, v, floor: 0, lift: 0 });
+    let jump = 0; let y = 0; let top = 0;
+    go(g, input, sec, () => { const o = g.bike; const now = o.floor + o.hopY + o.lift; jump = Math.max(jump, Math.abs(now - y)); y = now; top = Math.max(top, o.floor); });
+    return { g, jump, top };
+  };
+  const blocked = run(5, 2.5, idle, 0.8);
+  assert.ok(blocked.top === 0 && blocked.g.curbed && !blocked.g.crashes, '그냥 가면 막힌다');
+  assert.equal(run(9, 2.5, idle, 0.5).g.crashes, 1, '빠르게 정면으로 박으면 넘어진다');
+  const hop = run(6, 2.5, (g) => ({ ...idle, hop: g.elapsed < 0.1 }), 0.55);
+  assert.ok(hop.top === STEP && hop.g.mounted && !hop.g.crashes, '뛰면 올라탄다');
+  assert.ok(hop.jump < 0.09, `높이가 튄다 ${hop.jump}`);
+  const slow = run(1.8, 0.7, idle, 1.2);
+  assert.ok(slow.top === STEP && !slow.g.curbed && slow.jump < 0.09, `걷는 속도로 넘는다 ${slow.jump}`);
+  // 신호 있는 횡단보도의 양 끝은 턱이 낮다
+  let [low, all] = [0, 0];
+  for (const o of city.local('edges', ...SPOTS[0].at, 500)) if (o.zebra[0] && o.walk) {
+    const [p, q] = o.pts; const l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < o.cut[0] + 4) continue;
+    const d = o.cut[0] + 2.2;
+    for (const s of [-1, 1]) { all++; if (!city.raised(p[0] + ((q[0] - p[0]) / l) * d - ((q[1] - p[1]) / l) * s * (o.half + 0.8), p[1] + ((q[1] - p[1]) / l) * d + ((q[0] - p[0]) / l) * s * (o.half + 0.8))) low++; }
+  }
+  assert.ok(all > 20 && low / all > 0.97, `${low}/${all}`);
+});
+
 test('비가 오면 서울에서는 더 넓게 돌고, 모든 자유 코스에서 스키드로 멈추는 거리가 길다', async () => {
   const run = async (wet, input, sec) => {
     const g = Object.assign(await start(), createGame({ mode: 'seoul', wet }), { city: { ...city, touch: () => null, level: () => 0 }, traffic: false, state: 'run' });
@@ -62,7 +98,7 @@ test('서울: 멈춰 선 채 벽을 보고 있어도 핸들을 꺾으면 빠져�
       assert.ok(still < 6, `${s.name}에서 갇힘`);
       assert.ok((city.touch(g.bike.px, g.bike.pz, 0.42)?.deep || 0) < 0.3, `${s.name} 벽 속`);
     });
-    assert.ok(far > 40, `${s.name} ${far}`);
+    assert.ok(far > 15, `${s.name} ${far}`); // 앞을 보지 않는 운전자라 보도 턱에 자주 막힌다
   }
 });
 

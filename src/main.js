@@ -650,11 +650,11 @@ const HINTS = [
 ];
 const FREE_HINTS = {
   seoul: [
+    { id: 'hop', key: 'Q', text: '인도 턱 앞에서 뛰면 올라탑니다', when: (g) => g.curbed || g.bike.s > 700, done: () => game.mounted || game.bike.s > 1500 },
     { id: 'seoul1', key: 'A D', text: '핸들을 꺾는 대로 돕니다. 골목으로도 들어가 보세요', when: () => true, done: () => game.bike.s > 120 },
     { id: 'dest', key: 'G', text: '목적지를 고르면 길을 안내합니다', when: (g) => g.bike.s > 120 && g.bike.s < 420, done: () => dest || game.bike.s > 400 },
     { id: 'seoul2', key: 'Space', text: '모퉁이에서 함께 누르면 더 급하게 돕니다', when: (g) => g.bike.s > 420, done: () => game.skidBest > 0.4 || game.bike.s > 560 },
     { id: 'seoul3', key: 'E', text: '속도를 거의 잃지 않고 길게 미끄러집니다', when: (g) => g.bike.s > 560, done: (i) => i.long || game.bike.s > 700 },
-    { id: 'hop', key: 'Q', text: '바니홉으로 뛰어오릅니다', when: (g) => g.bike.s > 700, done: () => game.airborne || game.bike.s > 900 },
     { id: 'seoul4', key: 'V', text: '1인칭으로 바꿔 보세요', when: (g) => g.bike.s > 900, done: () => store.first || game.bike.s > 1100 },
   ],
   cruise: [{ id: 'cruise', key: 'W', text: '마음껏 달리세요. Esc를 누르면 멈춥니다', when: () => true, done: () => game.bike.s > 90 },
@@ -721,7 +721,7 @@ function handle(e) {
     case 'crash':
       sfx.crash(); rumble(1, 0.6, 320); shake = 0.9; freeze = 0.09; sparks(40, '#ffe08a'); sparks(14, '#ffffff');
       for (let i = 0; i < 9; i++) fx.spawn([x, y - 0.1, z], [(Math.random() - 0.5) * 4, Math.random() * 1.6, (Math.random() - 0.5) * 4], '#d9cfc4', { life: 0.8, size: 0.3, grow: 1.1, alpha: 0.45 });
-      if (e.kind !== 'ped') pop({ car: '차량 충돌', door: '차 문 충돌', barrier: '공사장 충돌', digger: '공사장 충돌', wall: '벽 충돌' }[e.kind], 'bad');
+      if (e.kind !== 'ped') pop({ car: '차량 충돌', door: '차 문 충돌', barrier: '공사장 충돌', digger: '공사장 충돌', wall: '벽 충돌', curb: '턱에 걸림' }[e.kind], 'bad');
       if (!reduced) $('flash').animate([{ opacity: game.free ? 0.3 : 0.85 }, { opacity: 0 }], 600);
       break;
     case 'scrape': sfx.scrape(); rumble(0.5, 0.3, 140); shake = Math.max(shake, 0.3); sparks(12, '#ffd27a'); pop('긁힘', 'bad'); break;
@@ -822,7 +822,7 @@ function tick(dt) {
   vis.yaw += ((b.v > 1 && !game.city ? Math.atan2(b.vx, Math.max(4, b.v)) : 0) + drift - vis.yaw) * k;
   bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, long: b.long, dark: duskNow() > 0.5, air: b.hopY, rise: b.hopV, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / b.stunFor : 0, side: b.fallSide, flat: b.fallBy,
     rest: game.state === 'won' && b.v < 0.5 ? 'win' : game.state === 'lost' && b.v < 0.5 && !b.stun ? 'fail' : game.state === 'ready' ? 'ready' : null, t: clock }, dt);
-  path.place(bike.root, b.s, b.x, b.hopY, -vis.yaw);
+  path.place(bike.root, b.s, b.x, b.hopY + (b.lift || 0), -vis.yaw);
   bike.fade(game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 24) > -0.2 ? 1 : 0.35);
 
   // 스키드 연기와 자국
@@ -895,7 +895,7 @@ function placeCamera(dt) {
       eyeY += (look.y - eyeY) * (1 - Math.exp(-dt * 14)); // 페달질의 잔떨림은 눌러 준다
       camera.position.set(look.x, reduced ? eyeY : look.y * 0.4 + eyeY * 0.6, look.z);
       const [fx1, , fz1] = path.point(b.s, b.x);
-      const [fx2, fy2, fz2] = path.point(b.s + 9, b.x + vis.steer * 1.6 + b.vx * 0.25);
+      const [fx2, fy2, fz2] = (path.view || path.point)(b.s + 9, b.x + vis.steer * 1.6 + b.vx * 0.25);
       look.set(camera.position.x + fx2 - fx1, fy2 - 1.7 + b.hopY * 0.7, camera.position.z + fz2 - fz1);
       camera.lookAt(look);
       if (b.stun > 0) camera.rotateZ(-(b.fallSide || 1) * Math.sin(Math.PI * (1 - b.stun / b.stunFor)) * 0.5);
