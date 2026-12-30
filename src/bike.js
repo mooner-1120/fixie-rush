@@ -110,6 +110,38 @@ function helmetShell(c, r, material, inner) {
   return [new THREE.Mesh(make(1, true), material), new THREE.Mesh(make(0.92), inner)];
 }
 
+// 다운튜브에 붙는 가짜 상표. base(관의 색)가 밝으면 어둡게, 어두우면 밝게 찍는다
+function logoTexture({ logo }, ratio, base) {
+  const c = new THREE.Color(base);
+  const ink = c.r * 0.3 + c.g * 0.6 + c.b * 0.1 > 0.32 ? '#171922' : '#f7f4ea';
+  const [W, H] = [1024, Math.round(1024 / ratio)];
+  return canvasTexture(W, H, (x) => {
+    x.fillStyle = x.strokeStyle = ink;
+    x.font = logo.font;
+    x.letterSpacing = `${logo.gap || 0}px`;
+    x.textBaseline = 'alphabetic';
+    const m = x.measureText(logo.text);
+    const tall = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+    const k = Math.min((W * (logo.art === 'none' ? 0.8 : 0.6)) / m.width, (H * (logo.art === 'none' ? 0.8 : 0.62)) / tall);
+    const [w, h] = [m.width * k, tall * k];
+    const [left, top] = [(W - w) / 2, (H - h) / 2];
+    const bar = (at, wide, y = 0, high = H) => x.fillRect(at, y, wide, high);
+    if (logo.art === 'block') { bar(left - 40, w + 80, H * 0.1, H * 0.8); x.globalCompositeOperation = 'destination-out'; }
+    x.setTransform(k, 0, 0, k, left, top + m.actualBoundingBoxAscent * k);
+    x.fillText(logo.text, 0, 0);
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.globalCompositeOperation = 'source-over';
+    for (const side of [-1, 1]) for (let i = 0; i < 5; i++) {
+      const at = side < 0 ? left - 60 - i * 34 : left + w + 40 + i * 34;
+      if (logo.art === 'slash') { x.beginPath(); x.moveTo(at, H); x.lineTo(at + 18 - i * 3, H); x.lineTo(at + 18 - i * 3 + H * 0.4, 0); x.lineTo(at + H * 0.4, 0); x.fill(); }
+      if (logo.art === 'checks') for (let j = 0; j < 4; j++) if ((i + j) % 2) bar(at, 34, (j * H) / 4, H / 4);
+      if (logo.art === 'dots') { x.beginPath(); x.arc(at + 14, H / 2, 13 - i * 2.2, 0, 7); x.fill(); }
+      if (logo.art === 'speed' && i < 3) side < 0 ? bar(30 + i * 45, left - 80 - i * 45, H * (0.25 + i * 0.2), H * 0.08) : bar(left + w + 40, W - left - w - 80 - i * 45, H * (0.25 + i * 0.2), H * 0.08);
+      if (logo.art === 'lines' && i < 2) side < 0 ? bar(0, left - 40, H * (0.36 + i * 0.18), H * 0.07) : bar(left + w + 40, W, H * (0.36 + i * 0.18), H * 0.07);
+    }
+  });
+}
+
 // look: PARTS의 종류마다 고른 id. kit: 자전거 부품, who: loadRider가 준 사람
 export function makeBike(look, kit, who) {
   const root = new THREE.Group();   // 도로 위 위치
@@ -133,10 +165,13 @@ export function makeBike(look, kit, who) {
   };
 
   // 프레임: 고른 모델의 지오메트리대로 관을 잇는다
-  const { L, frame, metal, fork, forkMetal, post } = frameTubes(PARTS.model[look.model]);
+  const model = PARTS.model[look.model];
+  const { L, frame, metal, fork, forkMetal, label: spot, ratio, post } = frameTubes(model);
+  Object.assign(skins, { dark: pbr('#1d1f27', 0.3, 0.2, { clearcoat: 1, clearcoatRoughness: 0.1 }), light: pbr('#efeadd', 0.4, 0, { clearcoat: 1, clearcoatRoughness: 0.08 }) });
   const side = ([y, z], x = 0) => V(x, y, z);
   const BB = side(L.bb);
-  mesh(lean, merge(frame), skins.paint);
+  for (const m in frame) mesh(lean, merge(frame[m]), skins[m]);
+  mesh(lean, spot, new THREE.MeshStandardMaterial({ map: logoTexture(model, ratio, model.tone.dt === 'light' ? '#efeadd' : hex('frame')), transparent: true, alphaTest: 0.05, roughness: 0.4 })).castShadow = false;
   mesh(lean, merge(metal), skins.chrome);
   // 조향축을 따라 기울인 묶음 안에서 돌리고, 안쪽에서는 다시 자전거 좌표를 쓴다
   const tilt = new THREE.Group();
@@ -147,7 +182,7 @@ export function makeBike(look, kit, who) {
   nose.rotation.x = -tilt.rotation.x;
   nose.position.copy(tilt.position).negate().applyQuaternion(nose.quaternion);
   lean.add(tilt.add(steer.add(nose)));
-  mesh(nose, merge(fork), skins.paint);
+  for (const m in fork) mesh(nose, merge(fork[m]), skins[m]);
   mesh(nose, merge(forkMetal), skins.chrome);
   const wheelAt = (name, parent, at, kind) => {
     if (kind === 'spoke') return part(name, parent, at);
@@ -293,12 +328,12 @@ export function makeBike(look, kit, who) {
   const LOW = V(0, -CRANK, 0).add(BB).sub(SOLE[0].clone().applyAxisAngle(V(1, 0, 0), -0.2)); // 가장 낮은 페달 위의 발목
   const SEAT = V(0, 0, 0);
   const saddle = part('saddle', lean);
-  for (let d = 1; d > 0.4; d -= 0.002) {
+  for (let d = 1; d > Math.hypot(post[0] - L.bb[0], post[1]) + 0.05; d -= 0.002) {
     saddle.position.set(0, L.bb[0] + L.seat[0] * d, L.seat[1] * d);
     SEAT.copy(saddle.position).add(V(0, 0.142, 0.03));
     if (dir.subVectors(LOW, SEAT).length() < LEG * 0.95) break;
   }
-  mesh(lean, merge([sweep([side(post), saddle.position.clone().add(V(0, 0.004, 0))], () => (PARTS.model[look.model].seat[1] > 40 ? [22, 38] : [27, 27]), 1, 16), sweep([saddle.position.clone().setX(-0.024), saddle.position.clone().setX(0.024)], () => [22, 30], 1, 12)]), skins.trim);
+  mesh(lean, merge([sweep([side(post), saddle.position.clone().add(V(0, 0.004, 0))], () => (model.seat[1] > 40 ? [22, 38] : [27, 27]), 1, 16), sweep([saddle.position.clone().setX(-0.024), saddle.position.clone().setX(0.024)], () => [22, 30], 1, 12)]), skins.trim);
 
   const pt = { hip: V(0, 0, 0), sh: V(0, 0, 0), foot: V(0, 0, 0), knee: V(0, 0, 0), a: V(0, 0, 0), b: V(0, 0, 0), e: V(0, 0, 0) };
   const fwd = V(0, 0.35, -1);

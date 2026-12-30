@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FRAMES, R, layout, frameTubes } from '../src/frames.js';
+import * as THREE from '../vendor/three.js';
+import { FRAMES, sweep, R, layout, frameTubes } from '../src/frames.js';
 
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * 1000;
 test('프레임은 표에 적힌 길이와 각도대로 풀린다', () => {
@@ -17,6 +18,18 @@ test('프레임은 표에 적힌 길이와 각도대로 풀린다', () => {
 test('표에 휠베이스가 함께 있는 프레임은 그 값과 1.5cm 안에서 맞는다', () => {
   for (const [id, base] of [['tipo', 969], ['bianchi', 959], ['vortex', 971]]) { const L = layout(FRAMES[id]); const w = gap(L.front, L.rear); assert.ok(Math.abs(w - base) < 15, `${id} ${w}`); }
 });
+test('차고가 색 견본으로 착각할 값이 없다', () => { for (const f of Object.values(FRAMES)) assert.ok(!f.color && !f.img && f.name); });
 test('모든 관에 깨진 점이 없다', () => {
-  for (const [id, f] of Object.entries(FRAMES)) for (const list of Object.values(frameTubes(f)).filter((v) => v[0]?.attributes)) for (const g of list) assert.ok(g.attributes.position.array.every(Number.isFinite), id);
+  for (const [id, f] of Object.entries(FRAMES)) { const { frame, fork, metal, forkMetal, label } = frameTubes(f); for (const g of [...Object.values(frame), ...Object.values(fork), metal, forkMetal, label].flat()) assert.ok(g.attributes.position.array.every(Number.isFinite), id); }
+});
+test('관의 면은 바깥을 본다', () => {
+  for (const to of [[0, 1, 0], [0, 0.6, -0.8], [1, 0, 0]]) {
+    const { position: p } = sweep([new THREE.Vector3(), new THREE.Vector3(...to)], () => [100, 100]).attributes;
+    const { index } = sweep([new THREE.Vector3(), new THREE.Vector3(...to)], () => [100, 100]);
+    const at = (i) => new THREE.Vector3().fromBufferAttribute(p, index.getX(i));
+    // 면마다 원점까지의 부피를 더하면, 모두 바깥을 볼 때만 관의 부피가 나온다
+    let v = 0;
+    for (let i = 0; i < index.count; i += 3) v += at(i).dot(at(i + 1).cross(at(i + 2))) / 6;
+    assert.ok(Math.abs(v - Math.PI * 0.05 ** 2) < 0.0003, `${to} ${v}`);
+  }
 });

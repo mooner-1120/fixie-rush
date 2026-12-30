@@ -4,21 +4,36 @@
 import * as THREE from '../vendor/three.js';
 
 export const R = 0.336; // 700C 바퀴 반지름
+// box 모난 정도(1 둥근 관, 작을수록 네모), low 시트스테이가 붙는 자리(탑튜브에서 아래로 mm), arch 탑튜브가 휜 높이, cut 뒷바퀴를 따라 파낸 시트튜브
+// tone 부위별 색(paint 고른 색, dark 카본, light 크림, chrome), bands 띠 [관, 시작, 끝, 색], logo는 이 게임에서 지어낸 가짜 상표다
 const steel = { tt: [28, 28], dt: [32, 32], seat: [28, 28], stay: [16, 22], seatstay: [14, 14], head: 34, fork: 'curved' };
 const alu = { tt: [36, 40], dt: [44, 54], seat: [33, 33], stay: [20, 28], seatstay: [15, 20], head: 44, fork: 'straight' };
 const aero = { tt: [32, 40], dt: [34, 72], seat: [27, 56], stay: [18, 30], seatstay: [13, 26], head: 46, fork: 'blade' };
+const SANS = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
+const SERIF = 'Georgia, "Times New Roman", serif';
 export const FRAMES = {
-  vigorelli: { name: '치넬리 비고렐리', hta: 73.5, sta: 74, cs: 392, drop: 50, stack: 520, reach: 401, off: 35, st: 480, ...alu, dt: [46, 64], seatstay: [16, 24], fork: 'blade' },
-  tipo: { name: '치넬리 티포 피스타', hta: 73.5, sta: 74.4, cs: 392, drop: 55, stack: 542, reach: 400, off: 35, st: 490, ...alu, dt: [42, 46], tt: [34, 34] },
-  bianchi: { name: '비앙키 피스타', hta: 74, sta: 75.5, cs: 383, drop: 58, stack: 532.9, reach: 411.2, off: 35, ...steel },
-  vortex: { name: '엔진11 볼텍스', hta: 73, sta: 76, cs: 400, drop: 81, stack: 544.3, reach: 392.8, off: 43, st: 483, ...aero },
-  precursa: { name: '돌란 프리커사', hta: 74, sta: 75, cs: 400, drop: 52, stack: 539.5, reach: 408, off: 35, st: 500, ...aero, dt: [32, 66], tt: [34, 36] },
-  lopro: { name: '어피니티 로프로', hta: 73.5, sta: 75.5, cs: 385, drop: 55, stack: 511, reach: 381, off: 35, st: 530, ...steel, tt: [32, 32], dt: [35, 35] },
-  kissena: { name: '어피니티 키세나', hta: 75, sta: 74, cs: 391.2, drop: 55, stack: 530.1, reach: 412.9, off: 35, st: 480, ...alu, dt: [44, 60] },
-  look: { name: '룩 875 매디슨', hta: 73, sta: 73.5, cs: 380, drop: 50, stack: 510, reach: 410, off: 43, st: 470, ...aero, dt: [42, 74], tt: [40, 34], seat: [30, 44] },
-  langster: { name: '스페셜라이즈드 랭스터 프로', hta: 73, sta: 74, cs: 385, drop: 52.5, stack: 518, reach: 390, off: 45, st: 440, ...alu, dt: [48, 58], tt: [38, 42] },
-  feather: { name: '후지 페더', hta: 73.5, sta: 73, cs: 408, drop: 58, stack: 521, reach: 394, off: 40, ...steel, tt: [26, 26], dt: [29, 29] },
-  classic: { name: '후지 트랙 클래식', hta: 74.5, sta: 74, cs: 390, drop: 45, stack: 508, reach: 409, off: 30, ...steel, dt: [35, 35], tt: [32, 32] },
+  vigorelli: { name: '치넬리 비고렐리', hta: 73.5, sta: 74, cs: 392, drop: 50, stack: 520, reach: 401, off: 35, st: 480, ...alu, dt: [50, 74], tt: [40, 46], seatstay: [16, 24], fork: 'blade', box: 0.72, low: 30,
+    tone: { fork: 'dark', seat: 'dark' }, bands: [['tt', 0.06, 0.3, 'light'], ['tt', 0.33, 0.36, 'light']], logo: { text: 'VENTORE', font: `italic 900 100px ${SANS}`, art: 'slash' } },
+  tipo: { name: '치넬리 티포 피스타', hta: 73.5, sta: 74.4, cs: 392, drop: 55, stack: 542, reach: 400, off: 35, st: 490, ...alu, dt: [42, 44], tt: [32, 32], box: 0.5, low: 0,
+    tone: { fork: 'chrome' }, bands: [['seat', 0.4, 0.62, 'light'], ['dt', 0.05, 0.08, 'light'], ['dt', 0.1, 0.13, 'light']], logo: { text: 'pistino', font: `900 100px ${SANS}`, art: 'none' } },
+  bianchi: { name: '비앙키 피스타', hta: 74, sta: 75.5, cs: 383, drop: 58, stack: 532.9, reach: 411.2, off: 35, ...steel, lugs: 'chrome',
+    tone: { fork: 'chrome', stays: 'chrome' }, bands: [['seat', 0.42, 0.66, 'dark']], logo: { text: 'Lago di Sera', font: `italic 700 100px ${SERIF}`, art: 'none' } },
+  vortex: { name: '엔진11 볼텍스', hta: 73, sta: 76, cs: 400, drop: 81, stack: 544.3, reach: 392.8, off: 43, st: 483, ...aero, dt: [36, 86], tt: [30, 46], cut: 64, low: 70,
+    tone: { fork: 'dark', stays: 'dark', tt: 'dark' }, bands: [], logo: { text: 'HANGANG', font: `900 100px ${SANS}`, art: 'block', gap: 14 } },
+  precursa: { name: '돌란 프리커사', hta: 74, sta: 75, cs: 400, drop: 52, stack: 539.5, reach: 408, off: 35, st: 500, ...aero, dt: [32, 70], tt: [34, 34], cut: 54, low: 10,
+    tone: { fork: 'light', stays: 'light', head: 'light' }, bands: [['seat', 0.62, 0.8, 'light']], logo: { text: 'MERSEY', font: `italic 700 100px ${SANS}`, art: 'lines', gap: 18 } },
+  lopro: { name: '어피니티 로프로', hta: 73.5, sta: 75.5, cs: 385, drop: 55, stack: 511, reach: 381, off: 35, st: 535, ...steel, tt: [32, 32], dt: [35, 35], lugs: 'paint',
+    tone: { fork: 'dark' }, bands: [['seat', 0.3, 0.34, 'light'], ['seat', 0.37, 0.41, 'light'], ['seat', 0.44, 0.48, 'light'], ['tt', 0.4, 0.44, 'light']], logo: { text: 'LOWTIDE', font: `900 100px ${SANS}`, art: 'none', gap: 30 } },
+  kissena: { name: '어피니티 키세나', hta: 75, sta: 74, cs: 391.2, drop: 55, stack: 530.1, reach: 412.9, off: 35, st: 480, ...alu, dt: [48, 64], tt: [38, 44], stay: [22, 32], box: 0.6, low: 60,
+    tone: { fork: 'dark', head: 'dark', stays: 'dark' }, bands: [['dt', 0.02, 0.14, 'dark']], logo: { text: 'QNS 75', font: `900 100px ${SANS}`, art: 'checks' } },
+  look: { name: '룩 875 매디슨', hta: 73, sta: 73.5, cs: 380, drop: 50, stack: 510, reach: 410, off: 43, st: 470, ...aero, dt: [44, 80], tt: [44, 34], seat: [32, 46], low: 95,
+    tone: { fork: 'light', dt: 'light', seat: 'dark' }, bands: [['tt', 0.62, 0.8, 'dark']], logo: { text: 'loire', font: `900 100px ${SANS}`, art: 'dots' } },
+  langster: { name: '스페셜라이즈드 랭스터 프로', hta: 73, sta: 74, cs: 385, drop: 52.5, stack: 518, reach: 390, off: 45, st: 405, ...alu, dt: [50, 60], tt: [40, 46], arch: 26, low: 45,
+    tone: { fork: 'dark' }, bands: [['tt', 0.02, 0.22, 'dark'], ['seat', 0.02, 0.3, 'dark']], logo: { text: 'SIERRA', font: `italic 900 100px ${SANS}`, art: 'speed' } },
+  feather: { name: '후지 페더', hta: 73.5, sta: 73, cs: 408, drop: 58, stack: 521, reach: 394, off: 40, ...steel, tt: [26, 26], dt: [29, 29],
+    tone: { head: 'light' }, bands: [['seat', 0.4, 0.7, 'light'], ['dt', 0.22, 0.24, 'light'], ['dt', 0.8, 0.82, 'light'], ['tt', 0.1, 0.12, 'light'], ['tt', 0.88, 0.9, 'light']], logo: { text: 'Hoshi', font: `italic 400 100px ${SERIF}`, art: 'none' } },
+  classic: { name: '후지 트랙 클래식', hta: 74.5, sta: 74, cs: 390, drop: 45, stack: 508, reach: 409, off: 30, ...steel, dt: [35, 35], tt: [32, 32], lugs: 'light',
+    tone: { dt: 'light', fork: 'paint' }, bands: [['seat', 0.35, 0.65, 'light']], logo: { text: 'KUMO TRACK', font: `700 100px ${SERIF}`, art: 'lines', gap: 10 } },
 };
 
 const FORK = 367; // 앞축에서 포크 크라운까지
@@ -47,7 +62,8 @@ export function layout(f) {
 const V = (x, [y, z]) => new THREE.Vector3(x, y, z);
 const X = new THREE.Vector3(1, 0, 0);
 // 점들을 지나는 관. size(k)는 k(0~1) 자리의 [폭, 높이](mm), shift는 단면을 앞으로 미는 거리
-export function sweep(points, size, steps = 1, sides = 16, shift = 0) {
+export function sweep(points, size, steps = 1, sides = 16, shift = 0, box = 1) {
+  const bend = (v) => Math.sign(v) * Math.abs(v) ** box;
   const curve = points.length > 2 ? new THREE.CatmullRomCurve3(points) : new THREE.LineCurve3(...points);
   const [pos, idx, t, n, p] = [[], [], new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const x = new THREE.Vector3();
@@ -56,16 +72,17 @@ export function sweep(points, size, steps = 1, sides = 16, shift = 0) {
     if (n.crossVectors(X, t).lengthSq() < 1e-6) n.set(0, 0, 1); // 좌우로 누운 관
     n.normalize(); x.crossVectors(t, n).normalize();
     const [w, h] = size(i / steps);
+    const off = typeof shift === 'function' ? shift(i / steps) : shift;
     for (let s = 0; s < sides; s++) {
       const a = (s / sides) * Math.PI * 2;
-      const [u, v] = [(Math.cos(a) * w) / 2000, (Math.sin(a) * h) / 2000 + shift];
+      const [u, v] = [(bend(Math.cos(a)) * w) / 2000, (bend(Math.sin(a)) * h) / 2000 + off];
       pos.push(p.x + x.x * u + n.x * v, p.y + x.y * u + n.y * v, p.z + x.z * u + n.z * v);
     }
   }
   const tri = (a, b, c) => idx.push(a, b, c);
-  for (let i = 0; i < steps; i++) for (let s = 0; s < sides; s++) { const [a, b] = [i * sides + s, i * sides + ((s + 1) % sides)]; tri(a, b, a + sides); tri(b, b + sides, a + sides); }
+  for (let i = 0; i < steps; i++) for (let s = 0; s < sides; s++) { const [a, b] = [i * sides + s, i * sides + ((s + 1) % sides)]; tri(a, a + sides, b); tri(b, a + sides, b + sides); }
   // 막힌 끝은 점을 따로 써서 모서리가 뭉개지지 않게 한다
-  for (const [ring, flip] of [[0, true], [steps, false]]) { const at = pos.length / 3; for (let s = 0; s < sides; s++) pos.push(...pos.slice((ring * sides + s) * 3, (ring * sides + s) * 3 + 3)); for (let s = 1; s + 1 < sides; s++) flip ? tri(at, at + s + 1, at + s) : tri(at, at + s, at + s + 1); }
+  for (const [ring, flip] of [[0, true], [steps, false]]) { const at = pos.length / 3; for (let s = 0; s < sides; s++) pos.push(...pos.slice((ring * sides + s) * 3, (ring * sides + s) * 3 + 3)); for (let s = 1; s + 1 < sides; s++) flip ? tri(at, at + s, at + s + 1) : tri(at, at + s + 1, at + s); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
@@ -73,7 +90,31 @@ export function sweep(points, size, steps = 1, sides = 16, shift = 0) {
   return g;
 }
 
-// 프레임과 포크의 관들. { frame, fork, metal(드롭아웃과 헤드셋), forkMetal } 지오메트리 목록
+// 관 옆면에 붙는 상표 자리. 관의 k0~k1을 덮고, 어느 쪽에서 보아도 글자가 바로 읽히게 uv를 매긴다
+function decal(a, b, k0, k1, [w, h], shift, box) {
+  const t = b.clone().sub(a).normalize();
+  const n = new THREE.Vector3().crossVectors(X, t);
+  const bend = (v) => Math.sign(v) * Math.abs(v) ** box;
+  const [pos, nor, uv, idx] = [[], [], [], []];
+  const ROW = 8;
+  for (const s of [1, -1]) {
+    const at = pos.length / 3;
+    for (let i = 0; i <= 1; i++) for (let j = 0; j <= ROW; j++) {
+      const q = (j / ROW - 0.5) * 2.3; // 옆에서 위아래로 66도씩 감싼다
+      const [u, v] = [s * bend(Math.cos(q)) * (w / 2000 + 0.0007), bend(Math.sin(q)) * (h / 2000 + 0.0007) + shift];
+      const p = a.clone().lerp(b, i ? k1 : k0).addScaledVector(X, u).addScaledVector(n, v);
+      pos.push(...p); nor.push(...X.clone().multiplyScalar((s * Math.cos(q)) / w).addScaledVector(n, Math.sin(q) / h).normalize());
+      uv.push(s > 0 ? i : 1 - i, 0.5 + Math.sin(q) / 2 / Math.sin(1.15));
+    }
+    for (let j = 0; j < ROW; j++) { const [p, q] = [at + j, at + j + ROW + 1]; s > 0 ? idx.push(p, q, p + 1, q, q + 1, p + 1) : idx.push(p, p + 1, q, q, p + 1, q + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, list, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+  g.setIndex(idx);
+  return g;
+}
+
+// 프레임과 포크의 관들. frame과 fork는 { 색: 지오메트리 목록 }, label은 다운튜브의 상표 자리와 그 가로세로 비
 export function frameTubes(f) {
   const L = layout(f);
   const same = (s) => () => s;
@@ -84,36 +125,66 @@ export function frameTubes(f) {
   const up = (d) => [L.bb[0] + L.seat[0] * d, L.seat[1] * d]; // 시트튜브를 따라 d(m)
   const topLen = Math.hypot(L.ttSeat[0] - L.bb[0], L.ttSeat[1]) + 0.024;
   const dtHead = lerp(L.crown, L.headTop, Math.min(0.42, 26 / Math.max(60, L.ht)));
-  const wide = f.seat[1] > f.seat[0];
-  const frame = [
-    sweep([V(0, L.crown), V(0, L.headTop)], (k) => [f.head + (k < 0.12 || k > 0.88 ? 3 : 0), f.head + (k < 0.12 || k > 0.88 ? 3 : 0) + (f.fork === 'blade' ? 16 : 0)], 12, 20),
-    sweep([V(0, L.ttSeat), V(0, L.ttHead)], f.fork === 'curved' ? same(f.tt) : taper(f.tt, [f.tt[0], f.tt[1] + 6]), 1, 20),
-    sweep([bb, V(0, dtHead)], f.fork === 'curved' ? same(f.dt) : taper([f.dt[0] + 8, f.dt[1] - 6], f.dt), 1, 20),
-    sweep([bb, V(0, up(topLen))], same(f.seat), 1, 20, wide ? -(f.seat[1] / 2 - 15) / 1000 : 0), // 깊은 관은 뒷바퀴에 닿지 않게 앞으로 민다
-    sweep([V(-0.035, L.bb), V(0.035, L.bb)], same([42, 42]), 1, 20),
-    sweep([V(-0.02, up(topLen - 0.002)), V(0.02, up(topLen - 0.002))], same([12, 12]), 1, 10),
-  ];
+  const box = f.box ?? 1;
+  const [frame, fork] = [{}, {}];
+  const put = (to, part, g) => (to[f.tone[part] || 'paint'] ||= []).push(g);
+  const band = (color, g) => (frame[color] ||= []).push(g);
+  const blade = f.fork === 'blade' ? 16 : 0;
+  const ring = (k) => (k < 0.12 || k > 0.88 ? 3 : 0);
+  put(frame, 'head', sweep([V(0, L.crown), V(0, L.headTop)], (k) => [f.head + ring(k), f.head + ring(k) + blade], 12, 20));
+  // 관마다 [시작, 끝, k 자리의 굵기, 치우침]. 띠도 같은 값으로 살짝 굵게 두른다
+  const round = f.fork === 'curved';
+  const fin = (k) => { // 시트튜브 뒷날: 뒷바퀴와 1cm 떨어져 바퀴를 따라 파인다
+    const [y, z] = up(topLen * k);
+    for (let e = f.cut; e > 14; e--) if (Math.hypot(y - (L.seat[1] * e) / 1000 - L.rear[0], z + (L.seat[0] * e) / 1000 - L.rear[1]) > R + 0.01) return e;
+    return 14;
+  };
+  const deep = f.seat[1] > f.seat[0] && !f.cut ? -(f.seat[1] / 2 - 15) / 1000 : 0; // 깊은 관은 뒷바퀴에 닿지 않게 앞으로 민다
+  const tubes = {
+    tt: [V(0, L.ttSeat), V(0, L.ttHead), round ? same(f.tt) : taper(f.tt, [f.tt[0], f.tt[1] + 6]), 0],
+    dt: [bb, V(0, dtHead), round ? same(f.dt) : taper([f.dt[0] + 8, f.dt[1] - 6], f.dt), 0],
+    // 시트튜브의 단면은 앞날(16mm)과 뒷날을 더한 깊이다. 관이 위로 서 있어 단면의 +쪽이 뒤다
+    seat: [bb, V(0, up(topLen)), f.cut ? (k) => [f.seat[0], fin(k) + 16] : same(f.seat), f.cut ? (k) => (fin(k) - 16) / 2000 : deep],
+  };
+  const run = (name, k0, k1, extra) => {
+    const [a, b, size, shift] = tubes[name];
+    const lift = (k) => (name === 'tt' && f.arch ? (f.arch / 1000) * Math.sin(Math.PI * k) : 0);
+    const n = name === 'seat' && f.cut ? 28 : lift(0.5) ? 16 : 1;
+    const pts = lift(0.5) ? Array.from({ length: 9 }, (_, i) => { const k = mix(k0, k1, i / 8); const p = a.clone().lerp(b, k); p.y += lift(k); return p; }) : [a.clone().lerp(b, k0), a.clone().lerp(b, k1)];
+    const at = (k) => mix(k0, k1, k);
+    return sweep(pts, (k) => size(at(k)).map((v) => v + extra), n, 24, typeof shift === 'function' ? (k) => shift(at(k)) : shift, box);
+  };
+  for (const name of ['tt', 'dt', 'seat']) put(frame, name, run(name, 0, 1, 0));
+  for (const [name, k0, k1, color] of f.bands) band(color, run(name, k0, k1, 0.8));
+  if (f.lugs) { // 러그: 관이 만나는 자리를 감싼 소매
+    for (const [name, k0, k1] of [['tt', 0, 0.07], ['tt', 0.91, 1], ['dt', 0, 0.08], ['dt', 0.92, 1], ['seat', 0, 0.09], ['seat', 0.88, 1]]) band(f.lugs, run(name, k0, k1, 4));
+  }
+  put(frame, 'dt', sweep([V(-0.035, L.bb), V(0.035, L.bb)], same([42, 42]), 1, 20));
+  put(frame, 'seat', sweep([V(-0.02, up(topLen - 0.002)), V(0.02, up(topLen - 0.002))], same([12, 12]), 1, 10));
   const metal = [];
   for (const s of [-1, 1]) {
     const end = V(s * 0.062, L.rear);
-    frame.push(sweep([V(s * 0.022, lerp(L.bb, L.rear, 0.03)), V(s * 0.034, lerp(L.bb, L.rear, 0.3)), V(s * 0.052, lerp(L.bb, L.rear, 0.65)), end], taper(f.stay, [f.stay[0] * 0.8, f.stay[1] * 0.65]), 8, 12));
-    const high = up(topLen - 0.03);
-    frame.push(sweep([V(s * 0.012, high), V(s * 0.03, lerp(high, L.rear, 0.3)), end], taper(f.seatstay, [f.seatstay[0], f.seatstay[1] * 0.8]), 8, 12));
+    put(frame, 'stays', sweep([V(s * 0.022, lerp(L.bb, L.rear, 0.03)), V(s * 0.034, lerp(L.bb, L.rear, 0.3)), V(s * 0.052, lerp(L.bb, L.rear, 0.65)), end], taper(f.stay, [f.stay[0] * 0.8, f.stay[1] * 0.65]), 8, 12));
+    const high = up(topLen - 0.03 - (f.low || 0) / 1000);
+    put(frame, 'stays', sweep([V(s * 0.012, high), V(s * 0.03, lerp(high, L.rear, 0.3)), end], taper(f.seatstay, [f.seatstay[0], f.seatstay[1] * 0.8]), 8, 12));
     metal.push(sweep([V(s * 0.058, [L.rear[0], L.rear[1] - 0.016]), V(s * 0.058, [L.rear[0], L.rear[1] + 0.03])], same([6, 26]), 1, 8)); // 뒤로 열린 트랙 드롭아웃
   }
   metal.push(sweep([V(0, L.headTop), V(0, lerp(L.crown, L.headTop, 1 + 0.012 / (L.ht / 1000)))], same([f.head + 2, f.head + 2]), 1, 20));
-  const fork = [sweep([V(-0.044, lerp(L.crown, L.headTop, -0.02)), V(0.044, lerp(L.crown, L.headTop, -0.02))], same(f.fork === 'curved' ? [26, 24] : [34, 40]), 1, 12)];
+  put(fork, 'fork', sweep([V(-0.044, lerp(L.crown, L.headTop, -0.02)), V(0.044, lerp(L.crown, L.headTop, -0.02))], same(round ? [26, 24] : [34, 40]), 1, 12));
   const forkMetal = [];
   for (const s of [-1, 1]) {
     const from = lerp(L.crown, L.headTop, -0.02);
     // 철 포크는 끝에서 앞으로 휘고, 나머지는 곧게 뻗는다
-    const bend = (k, b) => [from[0] - L.steer[0] * FORK * k * 0.001, from[1] - L.steer[1] * FORK * k * 0.001 - f.off * b * 0.001];
-    const pts = f.fork === 'curved' ? [[0, 0], [0.35, 0.02], [0.68, 0.22], [0.9, 0.7]].map(([k, b]) => V(s * mix(0.04, 0.05, k), bend(k, b))) : [V(s * 0.041, from), V(s * 0.046, lerp(from, L.front, 0.5))];
-    const blade = f.fork === 'blade' ? [[17, 48], [11, 30]] : f.fork === 'straight' ? [[20, 32], [15, 20]] : [[20, 26], [12, 13]];
-    fork.push(sweep([...pts, V(s * 0.051, L.front)], taper(...blade), 14, 12));
+    const curve = (k, b) => [from[0] - L.steer[0] * FORK * k * 0.001, from[1] - L.steer[1] * FORK * k * 0.001 - f.off * b * 0.001];
+    const pts = round ? [[0, 0], [0.35, 0.02], [0.68, 0.22], [0.9, 0.7]].map(([k, b]) => V(s * mix(0.04, 0.05, k), curve(k, b))) : [V(s * 0.041, from), V(s * 0.046, lerp(from, L.front, 0.5))];
+    const leg = blade ? [[17, 48], [11, 30]] : round ? [[20, 26], [12, 13]] : [[20, 32], [15, 20]];
+    put(fork, 'fork', sweep([...pts, V(s * 0.051, L.front)], taper(...leg), 14, 12));
     forkMetal.push(sweep([V(s * 0.05, [L.front[0] + 0.012, L.front[1]]), V(s * 0.05, [L.front[0] - 0.012, L.front[1]])], same([6, 20]), 1, 8));
   }
-  return { L, frame, metal, fork, forkMetal, post: up(topLen) };
+  const [k0, k1] = [0.25, 0.9];
+  const long = bb.distanceTo(V(0, dtHead)) * (k1 - k0);
+  const label = decal(bb, V(0, dtHead), k0, k1, round ? f.dt : [f.dt[0] + 8 * (1 - k0), f.dt[1]], 0, box);
+  return { L, frame, metal, fork, forkMetal, label, ratio: long / ((f.dt[1] / 1000) * Math.sin(1.15)), post: up(topLen) };
 }
 
 export function merge(list) {
