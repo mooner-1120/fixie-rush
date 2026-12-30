@@ -295,6 +295,11 @@ export function makeBike(look, kit, people) {
   blob.position.y = 0.035;
   root.add(blob);
 
+  // 밤길을 비추는 앞등: 바닥에 번지는 빛
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(8, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#5c5440', alphaMap: shadowBlob.alphaMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  beam.position.set(0, 0.05, -9.5);
+  root.add(beam);
+
   // p: { v, crank, steer, lean, stand, skid, crash, side, rest, t }
   // crash: 충돌 진행도 0~1 (0이면 평상시), rest: 서 있을 때 자세 'ready' | 'win' | 'fail'
   function pose(p, dt) {
@@ -321,6 +326,8 @@ export function makeBike(look, kit, people) {
     lean.rotation.z = -p.lean + sway - (p.side || 1) * fall * 1.42 * (p.flat ?? 1) - state.rest * 0.13;
     lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75 + (p.air > 0 ? p.rise * 0.09 : 0); // 앞바퀴부터 들고 앞바퀴부터 내린다
     blob.position.y = 0.035 - (p.air || 0);
+    beam.position.y = 0.05 - (p.air || 0);
+    beam.visible = !!p.dark;
     lean.position.y = Math.sin(buck * Math.PI) * 0.22 + fall * 0.1;
 
     pt.hip.set(sway * 1.1, SEAT.y + state.air * 0.13 - state.rest * 0.05 + state.stand * 0.25 + state.skid * 0.11 + state.long * 0.05 + fall * 0.3, SEAT.z + state.air * 0.12 - state.rest * 0.05 - state.stand * 0.2 - state.skid * 0.32 - state.long * 0.1 - fall * 0.26 + state.resist * 0.05);
@@ -369,7 +376,7 @@ export function makeBike(look, kit, people) {
   }
   // 다시 일어선 뒤 잠깐 비쳐 보인다
   const mats = new Set();
-  root.traverse((o) => { if (o !== blob && o.material) for (const m of [o.material].flat()) mats.add(m); });
+  root.traverse((o) => { if (o !== blob && o !== beam && o.material) for (const m of [o.material].flat()) mats.add(m); });
   let shown = 1;
   const fade = (k) => { if (k !== shown) for (const m of mats) { m.transparent = k < 1; m.opacity = k; m.needsUpdate = true; } shown = k; };
   // 1인칭: 머리와 몸통은 화면에서만 빼고(그림자는 남는다) 눈 자리를 알려 준다. 스키드로 몸을 실으면 몸통이 눈앞까지 나온다

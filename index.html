@@ -28,6 +28,7 @@
       <fieldset><legend>코스</legend><div class="opts" id="courses"></div></fieldset>
       <p id="slipText" hidden></p>
       <fieldset id="spotBox" hidden><legend>출발지</legend><div class="opts" id="spots"></div><p>지도 © OpenStreetMap 기여자, Overture Maps</p></fieldset>
+      <fieldset id="skyBox" hidden><legend>시간과 날씨</legend><div class="opts" id="skies"></div></fieldset>
       <fieldset id="orderBox"><legend>주문</legend><div class="opts" id="orders"></div></fieldset>
       <dl id="slipRows">
         <div><dt>물건</dt><dd id="slipItem"></dd></div>
@@ -62,6 +63,7 @@
       <li><kbd>E</kbd>롱 스키드</li>
       <li><kbd>Q</kbd>바니홉</li>
       <li><kbd>V</kbd>1인칭</li>
+      <li id="destKey" hidden><kbd>G</kbd>목적지</li>
       <li><kbd>Shift</kbd><span id="sprintKey">댄싱, 체력 소모</span></li>
       <li id="padNote" hidden>소리를 켜려면 화면을 한 번 클릭하세요</li>
     </ul>
@@ -69,6 +71,7 @@
 
   <section id="hud" aria-hidden="true">
     <div class="sign"><span id="distLabel">배달지</span><b id="dist"></b><div class="track"><i id="prog"></i></div></div>
+    <div id="nav" hidden><b id="navTurn"></b><span id="navLeft"></span></div>
     <div class="clock"><b id="time"></b><span id="delta"></span></div>
     <div class="score"><b id="score">0</b><span id="goal"></span><div id="combo"><em id="mult"></em><span id="comboN"></span><i id="comboBar"></i></div></div>
     <div class="speed"><i id="slide"></i><b id="kmh">0</b><span>km/h</span></div>
@@ -80,7 +83,7 @@
     <div id="count"></div>
   </section>
 
-  <section id="pause"><div class="slip small"><h2>잠시 멈춤</h2><button class="go" id="resume">계속 달리기 <kbd>Esc</kbd></button><button id="retry">처음부터 다시 <kbd>R</kbd></button><button id="quit">차고로 나가기</button></div></section>
+  <section id="pause"><div class="slip small"><h2>잠시 멈춤</h2><div id="destBox" hidden><p>목적지를 고르면 길을 안내합니다</p><div id="dests"></div></div><button class="go" id="resume">계속 달리기 <kbd>Esc</kbd></button><button id="retry">처음부터 다시 <kbd>R</kbd></button><button id="quit">차고로 나가기</button></div></section>
 
   <section id="result">
     <div class="slip receipt">

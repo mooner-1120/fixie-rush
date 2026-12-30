@@ -276,9 +276,9 @@ export function buildSky(scene, sun, city = true) {
     new THREE.SphereGeometry(480, 32, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { sun: { value: sun }, dusk: { value: 0 }, rain: { value: 0 } },
+      uniforms: { sun: { value: sun }, dusk: { value: 0 }, rain: { value: 0 }, night: { value: 0 } },
       vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-      fragmentShader: `varying vec3 d; uniform vec3 sun; uniform float dusk; uniform float rain;
+      fragmentShader: `varying vec3 d; uniform vec3 sun; uniform float dusk; uniform float rain; uniform float night;
         void main(){
           vec3 n = normalize(d); float h = max(n.y, 0.);
           vec3 c = mix(vec3(1., .80, .60), vec3(.55, .78, .93), smoothstep(0., .22, h));
@@ -290,6 +290,10 @@ export function buildSky(scene, sun, city = true) {
           c += vec3(1., .72, .38) * (pow(g, 9.) * .28 + pow(g, 350.) * 1.4);
           float w = sin(n.x * 7. + n.z * 3.) * .5 + sin(n.x * 17. - n.z * 11.) * .25 + sin(n.y * 38. + n.x * 5.) * .55;
           c = mix(c, vec3(1., .95, .88), smoothstep(.55, 1.15, w) * smoothstep(.06, .2, h) * (1. - smoothstep(.42, .7, h)) * .55);
+          vec3 dark = mix(vec3(.17, .20, .34), vec3(.03, .05, .13), smoothstep(0., .45, h));
+          vec3 q = floor(n * 90.); float s = fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+          dark += vec3(.9, .92, 1.) * step(.9975, s) * smoothstep(.1, .35, h) * (1. - smoothstep(.12, .42, length(fract(n * 90.) - .5)));
+          c = mix(c, dark, night);
           gl_FragColor = vec4(c, 1.);
         }`,
     }),
@@ -315,7 +319,7 @@ export function buildSky(scene, sun, city = true) {
   }
   const far = new THREE.Mesh(b.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
   sky.add(far);
-  sky.userData = { dusk: dome.material.uniforms.dusk, rain: dome.material.uniforms.rain, far };
+  sky.userData = { dusk: dome.material.uniforms.dusk, rain: dome.material.uniforms.rain, night: dome.material.uniforms.night, far };
   sky.traverse((o) => { o.frustumCulled = false; o.renderOrder = -1; });
   scene.add(sky);
   return sky;

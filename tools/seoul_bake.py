@@ -5,6 +5,7 @@ import sys, os, math, json, io, time, urllib.request, collections
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, shapely, pyarrow.parquet as pq
 from shapely.geometry import LineString, Polygon, Point, box
+import shapely.affinity
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 from scipy.ndimage import gaussian_filter, minimum_filter, map_coordinates
@@ -73,11 +74,12 @@ for r in rows('water'):
 W_ = unary_union(water)
 RIVER = unary_union([p for p in polys(W_.buffer(-12).buffer(12)) if p.area > 20000])  # 다리를 놓을 만큼 넓은 물
 shapely.prepare(RIVER)
-segs = []
+segs, joint = [], []  # joint: 그리지는 않지만 길찾기에서 길을 잇는 보도와 짧은 토막
 for r in rows('segment'):
     c = r['class']
     if r['subtype'] != 'road' or c not in SPEC or part(r, 'is_tunnel') or flag(r, 'is_indoor') or flag(r, 'is_under_construction') or not r['g'].intersects(AREA): continue
-    if c == 'footway' and r['subclass'] in ('sidewalk', 'crosswalk'): continue
+    if c == 'footway' and r['subclass'] in ('sidewalk', 'crosswalk'):
+        r.update(kind=5, way=0, half=1, walk=0); joint.append(r); continue
     if c == 'service' and r['subclass'] == 'parking_aisle': continue
     if c in ('motorway', 'trunk') and part(r, 'is_bridge') and r['g'].intersection(RIVER).length < 30: continue  # 도심 위로 지나는 고가는 뺀다
     segs.append(r)
@@ -109,8 +111,11 @@ for r in segs:
             if 5 < u.distance(mid) < 30 and abs(math.sin(a - b)) < 0.25: half = min(half, max(lo * 0.8, u.distance(mid) / 2 + 0.2))
     if r['n'] not in names: names.append(r['n'])
     if r['subclass'] == 'link': half = min(half, 3.2)  # 갈아타는 길과 우회전 길은 좁다
-    r.update(g=g, half=half, way=abs(way), kind=KIND.get(c, 3), walk=walk)
-segs = [r for r in segs if not (r['kind'] == 5 and r['g'].length < 6)]
+    kind = KIND.get(c, 3)
+    if c == 'cycleway' and ('자전거' in r['n'] or RIVER.dwithin(g, 400)): kind, half = 6, 1.9  # 한강과 지천의 자전거길
+    r.update(g=g, half=half, way=abs(way) if kind < 5 else 0, kind=kind, walk=walk)
+joint += [r for r in segs if r['kind'] >= 5 and r['g'].length < 6]
+segs = [r for r in segs if not (r['kind'] >= 5 and r['g'].length < 6)]
 
 # ---- 도로가 지나는 건물은 깎는다
 cut = STRtree(wide := [r['g'].buffer(r['half'] + (1.2 if r['walk'] else 0.4), cap_style='flat') for r in segs if r['kind'] < 5])
@@ -150,6 +155,21 @@ for i, (p, r) in enumerate(order):
         if c.centroid.within(RIVER): continue
         SECS[sector(c.centroid.x, c.centroid.y)]['buildings'].append([dm(h), (2 if hanok else 1 if near < 25 else 0), *flat(list(c.exterior.coords)[:-1])]); solid.append(c); buildings.append(1)
 
+# 한강 편의점: 자전거길을 따라 600m쯤마다 빈 자리에 놓는다
+near = STRtree(solid); ways = STRtree([r['g'].buffer(r['half'] + 1.5) for r in segs]); shops = []
+for r in segs:
+    if r['kind'] != 6 or not RIVER.dwithin(r['g'], 300): continue
+    for d in np.arange(20, r['g'].length, 40):
+        p, q = r['g'].interpolate(d), r['g'].interpolate(d + 1)
+        if any(p.distance(o) < 600 for o in shops) or q.distance(p) < .5: continue
+        a = math.atan2(q.y - p.y, q.x - p.x)
+        for side in (1, -1):
+            c = shapely.affinity.translate(shapely.affinity.rotate(box(-6, -3.5, 6, 3.5), a, use_radians=True, origin=(0, 0)), p.x - math.sin(a) * 8 * side, p.y + math.cos(a) * 8 * side)
+            if not AREA.contains(c) or W_.dwithin(c, 6) or len(near.query(c, 'intersects')) or len(ways.query(c, 'intersects')): continue
+            c = shapely.geometry.polygon.orient(c, 1)
+            SECS[sector(p.x, p.y)]['buildings'].append([36, 3, *flat(list(c.exterior.coords)[:-1])]); solid.append(c); shops.append(p); break
+say('편의점', len(shops))
+
 # ---- 땅의 쓰임
 say('땅', len(buildings))
 green, sand, plaza = [], [], []
@@ -174,7 +194,7 @@ say('물가')
 shapely.prepare(W_)
 edge = lambda r: r['half'] + (r['walk'] and 1.5)
 asphalt = unary_union([r['g'].buffer(edge(r)) for r in segs if r['kind'] < 5 and W_.dwithin(r['g'], 16)])
-paths = unary_union([r['g'].buffer(r['half'] + 0.6) for r in segs if r['kind'] == 5 and flag(r, 'is_bridge') and W_.intersects(r['g'])])
+paths = unary_union([r['g'].buffer(r['half'] + 0.6) for r in segs if r['kind'] >= 5 and flag(r, 'is_bridge') and W_.intersects(r['g'])])
 wet = W_.difference(asphalt).difference(paths)
 dry = asphalt.buffer(0.3)
 def fence(l, deck):
@@ -192,7 +212,7 @@ for p in polys(wet.intersection(AREA)):
 
 # 다리 난간: 물 위를 지나는 길의 가장자리
 say('다리')
-over = unary_union([r['g'].buffer(r['half'] + (r['walk'] and 1.5)) for r in segs if r['kind'] < 5 and r['g'].intersects(RIVER)] + [r['g'].buffer(r['half'] + 0.6) for r in segs if r['kind'] == 5 and flag(r, 'is_bridge') and r['g'].intersects(RIVER)])
+over = unary_union([r['g'].buffer(r['half'] + (r['walk'] and 1.5)) for r in segs if r['kind'] < 5 and r['g'].intersects(RIVER)] + [r['g'].buffer(r['half'] + 0.6) for r in segs if r['kind'] >= 5 and flag(r, 'is_bridge') and r['g'].intersects(RIVER)])
 for p in polys(over):
     for ring in [p.exterior, *p.interiors]:
         ln = ring.simplify(0.4).intersection(RIVER)
@@ -233,7 +253,7 @@ say('높이', H.min(), H.max(), nx, nz)
 
 # ---- 나무: 실제 위치 + 큰길 가로수 + 숲
 rng = np.random.default_rng(3)
-block = STRtree(solid); lanes = STRtree([r['g'].buffer(edge(r) + 0.8) for r in segs if r['kind'] < 5])
+block = STRtree(solid); lanes = STRtree([r['g'].buffer(4.5 if r['kind'] == 6 else edge(r) + 0.8) for r in segs if r['kind'] != 5])
 trees = []
 def plant(x, z, big):
     p = Point(x, z)
@@ -261,34 +281,38 @@ for x, z, b in sorted(trees, key=lambda t: (t[0] // 160, t[1] // 160)): SECS[sec
 say('나무', len(trees))
 
 # ---- 차가 다니는 길의 그래프: 연결점마다 끊은 선분
-ids, raw = {}, []
+ids = {}
 nid = lambda k: ids.setdefault(k, len(ids))
-for r in main:
-    g = r['g']
-    con = sorted(({'at': c['at'], 'id': c['connector_id']} for c in r['connectors']), key=lambda c: c['at'])
-    # 일방 도로를 뒤집었으면 연결점도 뒤집는다
-    first = shapely.from_wkb(r['geometry']).coords[0]; a, b = xz(first[0], first[1])
-    if Point(g.coords[0]).distance(Point(a, b)) > 0.5: con = [{'at': 1 - c['at'], 'id': c['id']} for c in reversed(con)]
-    for u, v in zip(con, con[1:]):
-        ln = shapely.ops.substring(g, u['at'], v['at'], normalized=True)
-        if ln.length > 1 and AREA.contains(ln): raw.append(dict(u=nid(u['id']), v=nid(v['id']), r=r, ln=ln.simplify(0.3), cut=[0, 0], sig=[-1, -1], zebra=[0, 0]))
-# 중간 연결점으로 토막 난 같은 길은 이어 붙인다. 그래야 교차로까지의 길이가 제대로 나온다
-hang = collections.defaultdict(list)
-for e in raw: hang[e['u']].append(e); hang[e['v']].append(e)
-for n, two in list(hang.items()):
-    if len(two) != 2 or two[0] is two[1]: continue
-    a, b = two
-    if any(a['r'][k] != b['r'][k] for k in ('half', 'way', 'kind', 'walk')): continue
-    if a['r']['way']:
-        if a['v'] != n: a, b = b, a
-        if a['v'] != n or b['u'] != n: continue
-    else:
-        for e, tail in ((a, 'v'), (b, 'u')):
-            if e[tail] != n: e['u'], e['v'], e['ln'] = e['v'], e['u'], e['ln'].reverse()
-    if a['u'] == b['v']: continue
-    a['ln'] = LineString([*a['ln'].coords, *list(b['ln'].coords)[1:]]); a['v'] = b['v']; b['gone'] = True
-    hang[b['v']] = [a if e is b else e for e in hang[b['v']]]
-raw = [e for e in raw if 'gone' not in e]
+def graph(roads):
+    raw = []
+    for r in roads:
+        g = r['g']
+        con = sorted(({'at': c['at'], 'id': c['connector_id']} for c in r['connectors']), key=lambda c: c['at'])
+        # 일방 도로를 뒤집었으면 연결점도 뒤집는다
+        first = shapely.from_wkb(r['geometry']).coords[0]; a, b = xz(first[0], first[1])
+        if Point(g.coords[0]).distance(Point(a, b)) > 0.5: con = [{'at': 1 - c['at'], 'id': c['id']} for c in reversed(con)]
+        for u, v in zip(con, con[1:]):
+            ln = shapely.ops.substring(g, u['at'], v['at'], normalized=True)
+            if ln.length > 1 and AREA.contains(ln): raw.append(dict(u=nid(u['id']), v=nid(v['id']), r=r, ln=ln.simplify(0.3), cut=[0, 0], sig=[-1, -1], zebra=[0, 0]))
+    # 중간 연결점으로 토막 난 같은 길은 이어 붙인다. 그래야 교차로까지의 길이가 제대로 나온다
+    hang = collections.defaultdict(list)
+    for e in raw: hang[e['u']].append(e); hang[e['v']].append(e)
+    for n in list(hang):
+        two = hang[n]  # 앞에서 이은 결과를 봐야 한다
+        if len(two) != 2 or two[0] is two[1]: continue
+        a, b = two
+        if any(a['r'][k] != b['r'][k] for k in ('half', 'way', 'kind', 'walk')): continue
+        if a['r']['way']:
+            if a['v'] != n: a, b = b, a
+            if a['v'] != n or b['u'] != n: continue
+        else:
+            for e, tail in ((a, 'v'), (b, 'u')):
+                if e[tail] != n: e['u'], e['v'], e['ln'] = e['v'], e['u'], e['ln'].reverse()
+        if a['u'] == b['v']: continue
+        a['ln'] = LineString([*a['ln'].coords, *list(b['ln'].coords)[1:]]); a['v'] = b['v']; b['gone'] = True
+        hang[b['v']] = [a if e is b else e for e in hang[b['v']]]
+    return [e for e in raw if 'gone' not in e]
+raw = graph(main)
 meet = collections.defaultdict(list)
 for i, e in enumerate(raw): meet[e['u']].append(i); meet[e['v']].append(i)
 # 가까운 갈림점들을 한 교차로로 묶고, 마주 보는 길끼리 같은 신호를 준다
@@ -346,6 +370,24 @@ for (i, j), c in SECS.items():
     cut = lambda G: [int(round(v * 10)) for v in G[j * SEC:(j + 1) * SEC + 1, i * SEC:(i + 1) * SEC + 1].ravel()]
     river = wetc[j * SEC:(j + 1) * SEC + 1, i * SEC:(i + 1) * SEC + 1].any()
     dump(f'{i}_{j}', dict(names=names, height=cut(H), deck=cut(D) if river else None, **{k: c[k] for k in ('roads', 'buildings', 'green', 'sand', 'plaza', 'water', 'fences', 'trees', 'edges')}))
+# 길 찾기에 쓰는 도로망: 큰길 전체와, 강변과 남산에서는 작은 길까지
+net = graph([r for r in main if r['walk']] + [r for r in segs + joint if r['kind'] in (3, 5, 6) and (RIVER.dwithin(r['g'], 350) or r['g'].dwithin(Point(-70, 1552), 900))])
+hub = {}
+for e in net:
+    for k in 'uv': hub.setdefault(e[k], []).append(e)
+seenN, best = set(), []
+for n in hub:  # 어디로도 이어지지 않는 조각은 뺀다
+    if n in seenN: continue
+    grp, todo = [], [n]; seenN.add(n)
+    while todo:
+        m = todo.pop(); grp.append(m)
+        for e in hub[m]:
+            for o in (e['u'], e['v']):
+                if o not in seenN: seenN.add(o); todo.append(o)
+    if len(grp) > len(best): best = grp
+number = {n: i for i, n in enumerate(best)}
+dump('route', [[number[e['u']], number[e['v']], e['r']['way'], e['r']['kind'], *flat(e['ln'].simplify(2).coords)] for e in net if e['u'] in number])
+say('길찾기', len(number), len(net))
 # 멀리서 보이는 산은 주변에서 가장 낮은 값으로 그려 가까운 땅 위로 튀어나오지 않게 한다
 far = minimum_filter(H, size=17)[::8, ::8]
 dump('index', dict(origin=[LON, LAT], box=[x0, z0, x1, z1], cell=CELL, sec=SEC, nsx=NSX, nsz=NSZ, gates=seen, far=[int(round(v)) for v in far.ravel()]))

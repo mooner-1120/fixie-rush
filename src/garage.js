@@ -10,7 +10,9 @@ const yesterday = dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate(
 
 const KEY = 'fixie-rush';
 const RANK = { S: 4, A: 3, B: 2, C: 1 };
-const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', spot: 'gwanghwamun', first: false, frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
+// 점수 없는 코스의 시간과 날씨. dusk가 없으면 달린 거리에 따라 해가 지고 뜬다
+export const SKIES = { flow: { name: '달리며 바뀜' }, day: { name: '낮', dusk: 0 }, sunset: { name: '노을', dusk: 0.8 }, night: { name: '밤', dusk: 1, night: 1 }, rain: { name: '비', dusk: 0.3, rain: true } };
+const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', spot: 'gwanghwamun', first: false, sky: 'flow', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
 
 export function load() {
   const s = fresh();
@@ -30,6 +32,7 @@ export function load() {
   if (!ORDERS[s.order] || !orderOpen(s, s.order)) s.order = 0;
   if (!Object.hasOwn(MODES, s.mode)) s.mode = 'delivery';
   if (!SPOTS.some((o) => o.id === s.spot)) s.spot = SPOTS[0].id;
+  if (!Object.hasOwn(SKIES, s.sky)) s.sky = 'flow';
   for (const kind in ITEMS) if (!Object.hasOwn(ITEMS[kind], s[kind]) || !unlocked(s, kind, s[kind])) s[kind] = fresh()[kind];
   return s;
 }

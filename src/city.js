@@ -14,6 +14,8 @@ export const SPOTS = [
   { id: 'banpo', name: '반포대교', at: [315, 4730] },
   { id: 'gangnam', name: '강남', at: [3310, 7350] },
   { id: 'seongsu', name: '성수', at: [5874, 2450] },
+  { id: 'banpopark', name: '반포 한강공원', at: [529, 6060], path: true },
+  { id: 'ttukseom', name: '뚝섬 한강공원', at: [7015, 3962], path: true },
   { id: 'jamsil', name: '잠실', at: [9408, 5858] },
 ];
 
@@ -62,6 +64,12 @@ const closest = (x, z, [ax, az], [bx, bz]) => {
 
 // 지도는 1.28km 섹터로 나뉘어 있다. 가까운 섹터만 받아 두고 멀어지면 버린다.
 // fetchSector(i, j)는 섹터 자료를 돌려주는 약속이다.
+// 출발지 말고도 갈 수 있는 곳
+export const DESTS = [...SPOTS,
+  { id: 'ddp', name: 'DDP', at: [1640, -330] }, { id: 'station', name: '서울역', at: [-1600, 1143] }, { id: 'assembly', name: '국회의사당', at: [-6397, 4051] },
+  { id: 'yeouidopark', name: '여의도 한강공원', at: [-5030, 4051], path: true }, { id: 'forest', name: '서울숲', at: [4170, 2350] },
+  { id: 'coex', name: '코엑스', at: [6070, 6000] }, { id: 'lotte', name: '롯데월드타워', at: [9850, 5750] },
+];
 const LOAD = 900;
 const DROP = 2000;
 export function makeCity(index, fetchSector) {
@@ -140,7 +148,8 @@ export function makeCity(index, fetchSector) {
       return e;
     });
     // 걷는 길: 보도가 있는 큰길과 골목, 보행자 거리
-    q.walks = [...q.edges.filter((e) => e.walk), ...q.roads.filter((r) => r.kind === 3 || r.kind === 4).map((r) => { const at = span(r.pts); return { ...r, cut: [0, 0], sig: [-1, -1], zebra: [0, 0], at, len: at.at(-1), sec: q }; })].filter((e) => e.len > 18 && !e.deck);
+    q.walks = [...q.edges.filter((e) => e.walk), ...q.roads.filter((r) => r.kind >= 3 && r.kind !== 6).map((r) => { const at = span(r.pts); return { ...r, cut: [0, 0], sig: [-1, -1], zebra: [0, 0], at, len: at.at(-1), sec: q }; })].filter((e) => e.len > 18 && !e.deck);
+    q.rides = q.roads.filter((r) => r.kind === 6 && r.pts.length > 1).map((r) => { const at = span(r.pts); return { ...r, at, len: at.at(-1), sec: q }; }).filter((e) => e.len > 8);
     q.data = data;
     q.height = data.height; // 여기까지 오면 달릴 수 있다
     yield;
@@ -223,7 +232,7 @@ export const walkLight = (sig, t) => { const l = light(sig, t); return l.color =
 
 // 출발 자리: 가장 가까운 큰길의 오른쪽 차로
 export function place(b, city, spot) {
-  const r = city.road(...spot.at, 120, (o) => o.kind <= 3);
+  const r = city.road(...spot.at, spot.path ? 420 : 120, (o) => (spot.path ? o.kind === 6 : o.kind <= 3));
   b.h = r.h + (spot.flip && !r.road.way ? Math.PI : 0);
   const side = Math.max(0.8, r.road.half - 1.9);
   b.px = r.x + Math.cos(b.h) * side;
@@ -280,6 +289,7 @@ export function ride(g, input, dt) {
     bump(g, t, dt, 'wall');
   }
   stepPeds(g, dt);
+  stepRiders(g, dt);
   stepCars(g, dt);
 }
 
@@ -442,6 +452,44 @@ function settle(g, p) {
   p.side = best.right === p.way > 0 ? 1 : -1;
   p.d = p.way > 0 ? best.d : best.e.len - best.d;
   p.wait = undefined;
+}
+
+// ---------- 자전거길의 다른 자전거 ----------
+const RIDERS = 3;
+function stepRiders(g, dt) {
+  if (!g.traffic) return;
+  const { bike: b, city, rand } = g;
+  g.riders ||= [];
+  if (g.elapsed > (g.ridesTill || 0)) { g.ridesTill = g.elapsed + 1; g.rides = city.local('rides', b.px, b.pz, 260); }
+  for (let i = g.riders.length - 1; i >= 0; i--) if (g.riders[i].gone || !g.riders[i].e.sec.height || Math.hypot(g.riders[i].px - b.px, g.riders[i].pz - b.pz) > 260) g.riders.splice(i, 1);
+  if (g.riders.length < RIDERS && g.rides.length) {
+    const e = g.rides[Math.floor(rand() * g.rides.length)];
+    const way = rand() < 0.5 ? 1 : -1;
+    const d = rand() * e.len;
+    const [px, pz, h] = along(e, way, d, 0.95);
+    const far = Math.hypot(px - b.px, pz - b.pz);
+    if (far > (g.elapsed < 1 ? 12 : 90) && far < 230) g.riders.push({ e, way, d, px, pz, h, v: 0, pace: 4.5 + rand() * 3, crank: rand() * 6 });
+  }
+  for (const o of g.riders) {
+    // 앞을 막은 자전거 뒤에서는 속도를 줄인다
+    const slow = [b, ...g.riders].some((q) => { const [dx, dz] = [q.px - o.px, q.pz - o.pz]; const f = dx * Math.sin(o.h) - dz * Math.cos(o.h); return q !== o && f > 0 && f < 5 && Math.abs(dx * Math.cos(o.h) + dz * Math.sin(o.h)) < 0.9; });
+    o.v = approach(o.v, slow ? Math.min(o.pace, b.v * 0.8) : o.pace, 3 * dt);
+    o.d += o.v * dt;
+    if (o.d > o.e.len) { // 이어지는 자전거길로 옮겨 간다
+      const end = o.way > 0 ? o.e.pts.at(-1) : o.e.pts[0];
+      const on = g.rides.flatMap((e) => [[e, 1, e.pts[0]], [e, -1, e.pts.at(-1)]]).filter(([e, , p]) => e !== o.e && Math.hypot(p[0] - end[0], p[1] - end[1]) < 2 );
+      if (on.length) { const [e, way] = on[Math.floor(rand() * on.length)]; o.d -= o.e.len; Object.assign(o, { e, way }); } else { o.way *= -1; o.d = 0; }
+    }
+    const [x, z, h] = along(o.e, o.way, o.d, 0.95);
+    const k = Math.min(1, dt * 5);
+    o.px += (x - o.px) * k; o.pz += (z - o.pz) * k;
+    const turn = h - o.h;
+    o.h += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
+    o.crank += (o.v / (0.34 * 2.8)) * dt;
+    seen(b, o);
+    const far = Math.hypot(o.px - b.px, o.pz - b.pz);
+    if (far < 0.8 && b.ghost <= 0 && !b.stun) bump(g, { nx: (b.px - o.px) / (far || 1), nz: (b.pz - o.pz) / (far || 1), deep: 0.8 - far }, dt, 'car', Math.hypot(Math.sin(b.h) * b.v - Math.sin(o.h) * o.v, Math.cos(b.h) * b.v - Math.cos(o.h) * o.v));
+  }
 }
 
 export function stepCars(g, dt) {

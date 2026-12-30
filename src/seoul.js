@@ -11,7 +11,7 @@ const VIEW = 560;
 const CLOSE = 240; // 간판과 나무 기둥은 이 안에서만 그린다
 const LIFT = { area: 0.03, walk: 0.05, path: 0.06, plaza: 0.07, alley: 0.09, curb: 0.1, road: 0.12, paint: 0.145 };
 export const ROAD_Y = 0.12;
-const ROAD_LOOK = [['#666a76', LIFT.road], ['#666a76', LIFT.road], ['#666a76', LIFT.road], ['#7d7f88', LIFT.alley], ['#cba38b', LIFT.plaza], ['#c2ab8b', LIFT.path]];
+const ROAD_LOOK = [['#666a76', LIFT.road], ['#666a76', LIFT.road], ['#666a76', LIFT.road], ['#7d7f88', LIFT.alley], ['#cba38b', LIFT.plaza], ['#c2ab8b', LIFT.path], ['#56657c', LIFT.alley]];
 
 // 면을 바로 배열에 쌓는다. Builder보다 훨씬 빨라 달리는 중에 만들어도 끊기지 않는다.
 class Sheet {
@@ -22,7 +22,7 @@ class Sheet {
     const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     const l = Math.hypot(nx, ny, nz) || 1;
     this.pos.push(...a, ...b, ...c);
-    for (let i = 0; i < 3; i++) { this.nor.push(nx / l, ny / l, nz / l); this.col.push(k.r, k.g, k.b); }
+    for (let i = 0; i < 3; i++) { this.nor.push(nx / l, ny / l, nz / l); const q = k[i] || k; this.col.push(q.r, q.g, q.b); }
     if (this.uv) this.uv.push(...ua, ...ub, ...uc);
   }
 
@@ -107,6 +107,7 @@ export function buildSeoul(scene, city, models) {
   const signTex = signTexture();
   const signMat = new THREE.MeshLambertMaterial({ map: signTex, vertexColors: true, emissive: '#ffffff', emissiveMap: signTex, emissiveIntensity: 0.22 });
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, visible: false });
 
   // ---------- 섹터를 칸으로 나눠 담는다 ----------
   const span = cell * TILE;
@@ -122,7 +123,7 @@ export function buildSeoul(scene, city, models) {
       const item = [poly, C(look), lift, a, b, c, d, deck];
       for (let i = at(a, q.x); i <= at(c, q.x); i++) for (let j = at(b, q.z); j <= at(d, q.z); j++) tiles[i * SIDE + j].flats.push(item);
     };
-    const areas = [['sand', '#e6d2a8'], ['green', '#a9bd6c'], ['plaza', '#ddd3c6'], ['water', '#5fa9d6']];
+    const areas = [['sand', '#e6d2a8'], ['green', '#a9bd6c'], ['plaza', '#ddd3c6'], ['water', '#5a9fc6']];
     for (const [n, [key, hex]] of areas.entries()) for (const rings of q.data[key]) {
       const [outer, ...holes] = rings.map((ring) => unpack(ring).map(([x, z]) => new THREE.Vector2(x, z)));
       const all = [outer, ...holes].flat();
@@ -138,10 +139,25 @@ export function buildSeoul(scene, city, models) {
       flat([[a[0] + rx * from, a[1] + rz * from], [a[0] + rx * to, a[1] + rz * to], [b[0] + rx * to, b[1] + rz * to], [b[0] + rx * from, b[1] + rz * from]], look, lift, deck);
     };
     const disc = (p, w, look, lift, deck) => flat(Array.from({ length: 10 }, (_, i) => [p[0] + Math.cos((i * Math.PI) / 5) * w, p[1] + Math.sin((i * Math.PI) / 5) * w]), look, lift, deck);
+    const lamps = [];
     for (const [n, r] of q.roads.entries()) {
       const layers = [[r.half, ...ROAD_LOOK[r.kind]]];
       if (r.walk) layers.push([r.half + 0.32, '#e4e4e6', LIFT.curb], [r.half + r.walk, '#c8b5a6', LIFT.walk]);
       r.pts.forEach((p, i) => { for (const [w, look, lift] of layers) { if (i) strip(r.pts[i - 1], p, -w, w, look, lift, true); if (r.kind < 5) disc(p, w, look, lift, true); } });
+      if (r.kind === 6) { // 자전거길: 노란 점선 가운데 줄, 흰 가장자리 줄, 가로등
+        let d = 0;
+        let next = 18;
+        r.pts.forEach((b, i) => {
+          if (!i) return;
+          const a = r.pts[i - 1];
+          const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          const p = (s) => [a[0] + ((b[0] - a[0]) * s) / L, a[1] + ((b[1] - a[1]) * s) / L];
+          for (const s of [-1, 1]) strip(a, b, s * (r.half - 0.15) - 0.05, s * (r.half - 0.15) + 0.05, '#e6ebf2', LIFT.curb, true);
+          for (let s = -(d % 6); s < L; s += 6) if (s + 2.6 > 0) strip(p(Math.max(0, s)), p(Math.min(L, s + 2.6)), -0.06, 0.06, '#ffc21a', LIFT.curb, true);
+          for (; next < d + L; next += 34) { const [x, z] = p(next - d); const [ox, oz] = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L]; lamps.push({ x: x - ox * (r.half + 0.6), z: z - oz * (r.half + 0.6), ox, oz, h: 4.2, reach: 0.5 }); }
+          d += L;
+        });
+      }
       if (n % 25 === 24) yield;
     }
 
@@ -165,6 +181,7 @@ export function buildSeoul(scene, city, models) {
         const lines = [];
         if (e.way) { seg(from, to, -e.half + 0.4, 0.14, '#ffc21a'); for (let k = 1; k < lanes; k++) lines.push((k - lanes / 2) * 3.3); } else { for (const s of [-0.16, 0.16]) seg(from, to, s, 0.13, '#ffc21a'); for (let k = 1; k < lanes; k++) lines.push(e.half - 0.25 - k * 3.3, -(e.half - 0.25 - k * 3.3)); }
         for (const s of e.way ? [e.half - 0.4] : [e.half - 0.4, 0.4 - e.half]) seg(from, to, s, 0.12, '#eef1f6');
+        if (e.kind < 2 && e.walk) for (const [i, s] of (e.way ? [1] : [1, -1]).entries()) for (let d = from + 8 + i * 22; d < to - 4; d += 44) { const p = spot(d); const [ox, oz] = [p.dz * s, -p.dx * s]; lamps.push({ x: p.x - ox * (e.half + 0.6), z: p.z - oz * (e.half + 0.6), ox, oz, h: 7, reach: 2.4 }); }
         for (const off of lines) for (let s = from + 2; s < to - 3; s += 8) seg(s, s + 3.2, off, 0.14, '#eef1f6');
       }
       for (const k of [0, 1]) {
@@ -186,6 +203,7 @@ export function buildSeoul(scene, city, models) {
       if (n % 12 === 11) yield;
     }
     for (const s of signals) tileAt(s.x, s.z).homes.push([{ signal: s }]);
+    for (const l of lamps) tileAt(l.x, l.z).homes.push([{ lamp: l }]);
     q.buildings.forEach((b, k) => {
       let [x, z] = [0, 0];
       for (const p of b.pts) { x += p[0]; z += p[1]; }
@@ -227,6 +245,42 @@ export function buildSeoul(scene, city, models) {
   }
 
   // ---------- 건물 ----------
+  // 한강 편의점: 유리벽과 줄무늬 처마, 밤에는 환하다
+  const store = (out, pts, y0, y1) => {
+    const stripes = ['#ffffff', '#1f9d6b', '#0b5fb0'].map(C);
+    pts.forEach((a, i) => {
+      const c = pts[(i + 1) % pts.length];
+      const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      const [ox, oz] = [(c[1] - a[1]) / len, -(c[0] - a[0]) / len];
+      const at = (t, y, o) => [a[0] + (c[0] - a[0]) * t + ox * o, y, a[1] + (c[1] - a[1]) * t + oz * o];
+      out.solid.quad(at(0, y0, 0), at(1, y0, 0), at(1, y1, 0), at(0, y1, 0), C('#eef0ec'));
+      const n = Math.round(len / 4);
+      const g = Math.min(height(...a), height(...c)) + 0.1;
+      for (let k = 0; k < n; k++) out.signs.quad(at((k + 0.96) / n, g, 0.08), at((k + 0.04) / n, g, 0.08), at((k + 0.04) / n, g + 2.5, 0.08), at((k + 0.96) / n, g + 2.5, 0.08), C('#ffffff'), frontUV(0));
+      stripes.forEach((k, j) => out.solid.quad(at(-0.02, g + 2.65 + j * 0.28, 0.35), at(1.02, g + 2.65 + j * 0.28, 0.35), at(1.02, g + 2.93 + j * 0.28, 0.35), at(-0.02, g + 2.93 + j * 0.28, 0.35), k));
+      out.solid.quad(at(-0.02, g + 3.49, 0.35), at(1.02, g + 3.49, 0.35), at(1, y1, 0), at(0, y1, 0), C('#dfe3e6'));
+      out.glow.quad(at(0, g + 3.5, 0.36), at(1, g + 3.5, 0.36), at(1, g + 3.62, 0.36), at(0, g + 3.62, 0.36), C('#7dffcf'));
+      pool(out, at(0.5, 0, 2.2), 5, C('#6b6248'));
+    });
+    out.solid.quad(...pts.map(([x, z]) => [x, y1, z]), C('#c9ced2'));
+  };
+  // 밤에 켜지는 것: 더하기로 섞는 재질이라 색이 곧 밝기다. 바닥의 빛 웅덩이는 가장자리로 갈수록 검어져 사라진다
+  const BLACK = C('#000000');
+  const pool = (out, p, r, k, deck = true) => {
+    const at = (i) => { const [x, z] = [p[0] + Math.cos((i * Math.PI) / 4) * r, p[2] + Math.sin((i * Math.PI) / 4) * r]; return [x, height(x, z, deck) + 0.2, z]; };
+    const mid = [p[0], height(p[0], p[2], deck) + 0.2, p[2]];
+    for (let i = 0; i < 8; i++) out.glow.tri(mid, at(i + 1), at(i), [k, BLACK, BLACK]);
+  };
+  const WARM = C('#ffd9a0');
+  const lamp = (out, l) => {
+    const y = level(l.x, l.z) + 0.1;
+    box(out.solid, [l.x, l.z], 0.07, y, l.h, C('#596273'));
+    const tip = [l.x + l.ox * l.reach, l.z + l.oz * l.reach];
+    if (l.reach > 0.5) bar(out.solid, [l.x, l.z], tip, 0.05, y + l.h - 0.1, y + l.h, C('#596273'));
+    box(out.solid, tip, 0.16, y + l.h - 0.2, 0.12, C('#e9e3d4'));
+    box(out.glow, tip, 0.2, y + l.h - 0.3, 0.12, WARM);
+    pool(out, [tip[0], 0, tip[1]], l.h * 1.25, C(l.h > 5 ? '#5a4a30' : '#64553a'));
+  };
   const home = (out, b, k) => {
     const r = rng(k * 31 + 7);
     const { pts, h, type } = b;
@@ -234,6 +288,7 @@ export function buildSeoul(scene, city, models) {
     const y0 = Math.min(...ys) - 0.4;
     const y1 = Math.max(...ys) + h;
     if (type === 2) { hanok(out, pts, y0, y1); return; }
+    if (type === 3) { store(out, pts, y0, y1); return; }
     const office = h > 26 || (h > 16 && r() < 0.5);
     const list = office ? OFFICE : WALLS;
     const tint = list[Math.floor(r() * list.length)];
@@ -388,10 +443,11 @@ export function buildSeoul(scene, city, models) {
     const land = new Sheet();
     yield* drape(land, tile);
     yield;
-    const out = { walls: [new Sheet(true), new Sheet(true)], signs: new Sheet(true), solid: new Sheet() };
+    const out = { walls: [new Sheet(true), new Sheet(true)], signs: new Sheet(true), solid: new Sheet(), glow: new Sheet() };
     let n = 0;
     for (const [b, k] of tile.homes) {
       if (++n % 6 === 0) yield;
+      if (b.lamp) { lamp(out, b.lamp); continue; }
       if (b.signal) { signal(out, b.signal); continue; }
       if (!b.fence) { home(out, b, k); continue; }
       const low = b.deck ? -1.6 : 0; // 다리는 옆에서 상판 두께가 보인다
@@ -405,6 +461,21 @@ export function buildSeoul(scene, city, models) {
           const wall = (y0, y1, k) => out.solid.quad([a[0], ya + y0, a[1]], [c[0], yc + y0, c[1]], [c[0], yc + y1, c[1]], [a[0], ya + y1, a[1]], k);
           wall(low, 0.5, C('#cfc8bd'));
           wall(0.85, 1, C('#5d7f8f'));
+          if (b.deck) { // 밤의 다리: 난간 아래로 색이 흐르는 띠와 물에 비친 빛
+            const hue = C(`hsl(${Math.round((a[0] + a[1]) / 5 / 24) * 24 % 360}, 90%, 62%)`);
+            out.glow.quad([a[0], ya - 1.7, a[1]], [c[0], yc - 1.7, c[1]], [c[0], yc - 0.9, c[1]], [a[0], ya - 0.9, a[1]], hue);
+            out.glow.quad([a[0], ya + 1, a[1]], [c[0], yc + 1, c[1]], [c[0], yc + 1.08, c[1]], [a[0], ya + 1.08, a[1]], WARM);
+            const len = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1;
+            const [ox, oz] = [(c[1] - a[1]) / len, -(c[0] - a[0]) / len];
+            for (const s of [-1, 1]) { // 물 위에서만 비친다
+              const far = [a, c].map(([x, z]) => [x + ox * s * 13, z + oz * s * 13]);
+              if (level(...far[0]) - height(...far[0]) < 1.5) continue;
+              const [p, q2] = [a, c].map(([x, z]) => [x, height(x, z) + 0.12, z]);
+              const [u, v] = far.map(([x, z]) => [x, height(x, z) + 0.12, z]);
+              const dim = hue.clone().multiplyScalar(0.4);
+              out.glow.tri(p, q2, v, [dim, dim, BLACK]); out.glow.tri(p, v, u, [dim, BLACK, BLACK]);
+            }
+          }
         }
       }
     }
@@ -414,7 +485,7 @@ export function buildSeoul(scene, city, models) {
     yield;
     put(out.walls[0].mesh(paint[0], true)); put(out.walls[1].mesh(paint[1], true));
     yield;
-    put(out.signs.mesh(signMat), true); put(out.solid.mesh(solid, true));
+    put(out.signs.mesh(signMat), true); put(out.solid.mesh(solid, true)); put(out.glow.mesh(glow));
     yield;
     grove(tile, g);
     for (const m of g.children) m.userData.cast ??= m.castShadow;
@@ -587,6 +658,7 @@ export function buildSeoul(scene, city, models) {
     },
   };
 
+  const NIGHT = new THREE.Color('#1a2138');
   const [HILL, HAZE, DUSK] = ['#93a08f', '#b7bcc9', '#7d6a94'].map((c) => new THREE.Color(c));
   return {
     root, seed: 'seoul', path, sky, fog, sun, lights: [], city,
@@ -601,11 +673,13 @@ export function buildSeoul(scene, city, models) {
     },
     // 느린 PC에서는 보이는 거리를 줄인다
     nearer() { view = 340; fog.near = 90; fog.far = 325; },
-    update(s, loop, dusk = 0) {
+    update(s, loop, dusk = 0, rain = false, job = null, night = 0) {
       const far = Math.min(1, Math.hypot(pose.x - TOWER[0], pose.z - TOWER[1]) / 2600);
-      hillMat.color.copy(HILL).lerp(HAZE, 0.35 + far * 0.5).lerp(DUSK, dusk * 0.6);
-      towerMat.color.set('#ffffff').lerp(HAZE, far * 0.5).lerp(DUSK, dusk * 0.35);
-      for (const m of paint) m.emissiveIntensity = Math.max(0, dusk - 0.25) * 0.95;
+      hillMat.color.copy(HILL).lerp(HAZE, 0.35 + far * 0.5).lerp(DUSK, dusk * 0.6).lerp(NIGHT, night * 0.85);
+      towerMat.color.set('#ffffff').lerp(HAZE, far * 0.5).lerp(DUSK, dusk * 0.35).lerp(NIGHT, night * 0.45);
+      glow.visible = dusk > 0.35;
+      glow.opacity = Math.min(1, (dusk - 0.35) * 0.9 + night * 0.4);
+      for (const m of paint) m.emissiveIntensity = Math.max(0, dusk - 0.25) * 0.95 + night * 0.25;
       signMat.emissiveIntensity = 0.22 + dusk * 0.95;
     },
     dispose() { every().forEach(free); },
@@ -628,15 +702,15 @@ export function makeMinimap(canvas, city) {
     for (const [key, c] of [['green', '#3f6a4c'], ['water', '#4f9fd0']]) { g.fillStyle = c; for (const [ring] of q.data[key]) { trace(unpack(ring)); g.fill(); } }
     yield;
     g.lineCap = g.lineJoin = 'round';
-    const list = q.roads.filter((r) => r.kind < 5).sort((a, b) => b.kind - a.kind);
-    for (const [n, r] of list.entries()) { trace(r.pts); g.strokeStyle = r.kind < 2 ? '#ffffff' : r.kind === 2 ? '#c9d4e6' : '#74849f'; g.lineWidth = Math.max(r.kind < 3 ? 12 : 6, r.half * 2); g.stroke(); if (n % 80 === 79) yield; }
+    const list = q.roads.filter((r) => r.kind !== 5).sort((a, b) => b.kind - a.kind);
+    for (const [n, r] of list.entries()) { trace(r.pts); g.strokeStyle = r.kind === 6 ? '#5fe0c0' : r.kind < 2 ? '#ffffff' : r.kind === 2 ? '#c9d4e6' : '#74849f'; g.lineWidth = Math.max(r.kind < 3 ? 12 : 6, r.half * 2); g.stroke(); if (n % 80 === 79) yield; }
     pieces.set(q, big);
   }
   city.listeners.push({ add, drop: (q) => pieces.delete(q) });
   const c = canvas.getContext('2d');
   const R = canvas.width / 2;
   const names = [...city.gates.map((o) => [o.name, o.x, o.z]), ...LABELS];
-  return (b) => {
+  return (b, route) => {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, R * 2, R * 2);
     c.save();
@@ -645,6 +719,11 @@ export function makeMinimap(canvas, city) {
     const zoom = R / 330;
     c.translate(R, R * 1.25); c.rotate(-b.h); c.scale(zoom, zoom); c.translate(-b.px, -b.pz);
     for (const [q, big] of pieces) if (q.x < b.px + 480 && q.x + wide > b.px - 480 && q.z < b.pz + 480 && q.z + wide > b.pz - 480) c.drawImage(big, q.x, q.z, wide + 1, wide + 1);
+    if (route) {
+      c.beginPath(); c.moveTo(b.px, b.pz);
+      for (const [x, z] of route.pts.slice(route.i, route.i + 80)) c.lineTo(x, z);
+      c.lineCap = c.lineJoin = 'round'; c.lineWidth = 13; c.strokeStyle = '#ff8f1c'; c.stroke();
+    }
     c.restore();
     c.font = '22px "Do Hyeon"'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#1b2a4a'; c.fillStyle = '#ffc21a';
     for (const [name, x, z] of names) {
@@ -652,6 +731,14 @@ export function makeMinimap(canvas, city) {
       const [mx, my] = [R + dx * Math.cos(b.h) + dz * Math.sin(b.h), R * 1.25 - dx * Math.sin(b.h) + dz * Math.cos(b.h)];
       if (Math.hypot(mx - R, my - R) > R - 26) continue;
       c.strokeText(name, mx, my); c.fillText(name, mx, my);
+    }
+    if (route) { // 목적지 깃발: 지도 밖이면 가장자리에 붙는다
+      const [x, z] = route.pts.at(-1);
+      const [dx, dz] = [(x - b.px) * zoom, (z - b.pz) * zoom];
+      let [mx, my] = [dx * Math.cos(b.h) + dz * Math.sin(b.h), R * 0.25 - dx * Math.sin(b.h) + dz * Math.cos(b.h)];
+      const k = Math.min(1, (R - 22) / (Math.hypot(mx, my) || 1));
+      mx = R + mx * k; my = R + my * k;
+      c.beginPath(); c.arc(mx, my, 12, 0, 7); c.fillStyle = '#ff8f1c'; c.fill(); c.lineWidth = 5; c.strokeStyle = '#fff'; c.stroke();
     }
     c.beginPath(); c.moveTo(R, R * 1.25 - 17); c.lineTo(R + 12, R * 1.25 + 13); c.lineTo(R, R * 1.25 + 6); c.lineTo(R - 12, R * 1.25 + 13); c.closePath();
     c.fillStyle = '#ff5a3c'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#fff'; c.stroke();
