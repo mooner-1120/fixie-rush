@@ -88,7 +88,7 @@ export function makePath(town = 0) {
   return Object.assign(api, { sample, lap }, frames(sample));
 }
 
-const SHOPS = ['황금 국밥', '우리 약국', '번개 분식', '은행나무 서점', '새벽 김밥', '한입 만두', '별빛 노래방', '달빛 PC방', '오복 부동산', '튼튼 정형외과', '하얀 세탁소', '골목 칼국수', '정든 미용실', '큰손 철물점', '늘봄 꽃집', '왕십리 곱창', '참숯 갈비', '첫눈 카페', '모퉁이 빵집', '스마일 치과', '바로 인쇄', '단골 치킨', '온누리 안경', '푸른 태권도', '을지 냉면', '만물 자전거', '행복 편의점', '두바퀴 공방', '소문난 족발', '명품 수선', '한마음 학원', '오후 네시 커피'];
+export const SHOPS = ['황금 국밥', '우리 약국', '번개 분식', '은행나무 서점', '새벽 김밥', '한입 만두', '별빛 노래방', '달빛 PC방', '오복 부동산', '튼튼 정형외과', '하얀 세탁소', '골목 칼국수', '정든 미용실', '큰손 철물점', '늘봄 꽃집', '왕십리 곱창', '참숯 갈비', '첫눈 카페', '모퉁이 빵집', '스마일 치과', '바로 인쇄', '단골 치킨', '온누리 안경', '푸른 태권도', '을지 냉면', '만물 자전거', '행복 편의점', '두바퀴 공방', '소문난 족발', '명품 수선', '한마음 학원', '오후 네시 커피'];
 const BLADES = ['노래방', '약국', 'PC방', '치킨', '냉면', '부동산', '당구장', '치과', '세탁', '서점', '한의원', '커피', '갈비', '미용실', '만두', '학원'];
 const SIGN_COLORS = [['#d7263d', '#fff'], ['#ffd23f', '#1b1b3a'], ['#0b5fb0', '#fff'], ['#fff', '#c1121f'], ['#00694e', '#fff'], ['#fff', '#10316b'], ['#1b1b3a', '#ffd23f'], ['#f46036', '#fff']];
 
@@ -161,11 +161,11 @@ function signAtlas() {
     });
   });
 }
-const shopUV = (i) => { const u = (i % 4) / 4; const r = Math.floor(i / 4); return [u + 0.002, 1 - (r + 1) / 16 + 0.002, u + 0.248, 1 - r / 16 - 0.002]; };
+export const shopUV = (i) => { const u = (i % 4) / 4; const r = Math.floor(i / 4); return [u + 0.002, 1 - (r + 1) / 16 + 0.002, u + 0.248, 1 - r / 16 - 0.002]; };
 // 간판에 맞는 가게 안: 음식점은 식탁, 병원과 약국은 십자 안내문, 사무실은 포스터, 나머지는 진열대
-const frontOf = (name) => (/국밥|분식|김밥|만두|칼국수|곱창|갈비|카페|치킨|냉면|족발|커피/.test(name) ? 1 : /약국|외과|치과|안경/.test(name) ? 3 : /부동산|노래방|PC방|태권도|미용실|학원|인쇄|세탁소/.test(name) ? 2 : 0);
-const frontUV = (i) => [i / 4 + 0.001, 0.001, (i + 1) / 4 - 0.001, 0.249];
-const bladeUV = (i) => [i / 16 + 0.001, 0.252, (i + 1) / 16 - 0.001, 0.498];
+export const frontOf = (name) => (/국밥|분식|김밥|만두|칼국수|곱창|갈비|카페|치킨|냉면|족발|커피/.test(name) ? 1 : /약국|외과|치과|안경/.test(name) ? 3 : /부동산|노래방|PC방|태권도|미용실|학원|인쇄|세탁소/.test(name) ? 2 : 0);
+export const frontUV = (i) => [i / 4 + 0.001, 0.001, (i + 1) / 4 - 0.001, 0.249];
+export const bladeUV = (i) => [i / 16 + 0.001, 0.252, (i + 1) / 16 - 0.001, 0.498];
 
 function roadTexture() {
   const t = canvasTexture(1024, 1024, (x, w, h) => {
@@ -323,6 +323,7 @@ export function buildSky(scene, sun, city = true) {
 
 let roadTex;
 let signTex;
+export const signTexture = () => (signTex ||= signAtlas());
 export function buildWorld(scene, models, path, town = 0) {
   const look = TOWNS[town];
   const { crossings } = ORDERS.find((o) => o.town === town);
@@ -346,7 +347,7 @@ export function buildWorld(scene, models, path, town = 0) {
     parent.add(road);
   }
 
-  signTex ||= signAtlas();
+  signTexture();
   // 해가 지면 간판과 가게가 켜진다
   const signMat = new THREE.MeshLambertMaterial({ map: signTex, vertexColors: true, emissive: '#ffffff', emissiveMap: signTex, emissiveIntensity: 0.22 });
 

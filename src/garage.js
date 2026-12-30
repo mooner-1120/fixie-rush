@@ -1,6 +1,7 @@
 // 저장 데이터와 해금 조건
 import { GEARS, GOALS, LEN, MODES, ORDERS, dailyOrder } from './sim.js';
 import { PARTS } from './bike.js';
+import { SPOTS } from './city.js';
 
 const now = new Date();
 const dayOf = (d) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
@@ -9,7 +10,7 @@ const yesterday = dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate(
 
 const KEY = 'fixie-rush';
 const RANK = { S: 4, A: 3, B: 2, C: 1 };
-const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
+const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', spot: 'gwanghwamun', first: false, frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
 
 export function load() {
   const s = fresh();
@@ -28,6 +29,7 @@ export function load() {
   if (!s.close || Array.isArray(s.close)) s.close = {};
   if (!ORDERS[s.order] || !orderOpen(s, s.order)) s.order = 0;
   if (!Object.hasOwn(MODES, s.mode)) s.mode = 'delivery';
+  if (!SPOTS.some((o) => o.id === s.spot)) s.spot = SPOTS[0].id;
   for (const kind in ITEMS) if (!Object.hasOwn(ITEMS[kind], s[kind]) || !unlocked(s, kind, s[kind])) s[kind] = fresh()[kind];
   return s;
 }

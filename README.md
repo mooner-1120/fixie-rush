@@ -8,9 +8,10 @@
 
 - **배달**: 1.8km를 2분 40초 남짓 안에 달립니다. 점수, 콤보, 체력이 있습니다. 점심(출차 트럭), 퇴근길(버스 앞 무단횡단과 단체 횡단), 빗길(물웅덩이와 단체 횡단) 순서로 주문이 열리고, 70% 넘게 가서 두 번 실패해도 다음 주문이 열립니다. 주문마다 달리는 거리가 다릅니다(은행나무 길, 빌딩 대로, 언덕 동네). 위험의 자리는 판마다 조금씩 바뀝니다. 빗길까지 열면 날짜마다 길이 달라지는 오늘의 배달이 나오고, 며칠째 이어서 배달했는지 셉니다. 최고 기록은 비치는 유령이 되어 함께 달리고, 주문마다 도장 세 개를 모으면 특별한 프레임 색이 열립니다.
 - **자유 주행**: 같은 도심 길을 끝없이 달립니다. 점수, 시간, 체력이 없습니다. 길가에서 다른 자전거들이 함께 달립니다.
+- **서울**: 실제 지도로 만든 서울 도심(경복궁 남쪽에서 남산까지, 서울역에서 동대문까지 약 4 × 4km)을 마음대로 달립니다. 이 코스만 핸들을 꺾는 대로 방향이 바뀌어 어느 길, 어느 골목으로든 들어갈 수 있습니다. 점수, 시간, 체력이 없습니다.
 - **산길 다운힐**: 매번 새로 만들어지는 단풍 산길을 끝없이 내려갑니다. 점수, 시간, 체력이 없습니다.
 
-자유 주행과 다운힐은 부딪혀도 다시 일어나 달립니다. 그만하려면 Esc를 누릅니다.
+자유 주행, 서울, 다운힐은 부딪혀도 다시 일어나 달립니다. 그만하려면 Esc를 누릅니다.
 
 ## 실행
 
@@ -33,8 +34,10 @@ GitHub Pages에서는 저장소 설정의 Pages에서 `main` 브랜치, `/ (root
 |---|---|
 | W | 페달 밟기 |
 | S | 다리로 버티기 |
-| A / D | 좌우 조향 |
+| A / D | 좌우 조향. 서울에서는 핸들을 꺾어 방향을 바꿈 |
 | Space | 스키드. 짧게 끊으면 풀 때 잠깐 가속 |
+| E | 롱 스키드. 속도를 거의 잃지 않고 길게 미끄러짐 |
+| V | 1인칭 / 3인칭 |
 | Shift | 댄싱. 체력을 쓰고 빨라짐 |
 | Esc / R / M | 일시정지 / 다시 시작 / 소리 |
 
@@ -50,6 +53,8 @@ PS4, PS5, Xbox 컨트롤러를 USB나 블루투스로 연결하고 아무 단추
 | L2 | LT | 다리로 버티기 |
 | 왼쪽 스틱, 방향 패드 | 같음 | 좌우 조향. 스틱은 기운 만큼 꺾임 |
 | ✕ | A | 스키드 |
+| □ | X | 롱 스키드 |
+| R3 | RS | 1인칭 / 3인칭 |
 | R1 | RB | 댄싱 |
 | OPTIONS / △ | 메뉴 / Y | 일시정지 / 소리 |
 
@@ -62,6 +67,7 @@ PS4, PS5, Xbox 컨트롤러를 USB나 블루투스로 연결하고 아무 단추
 |---|---|
 | `src/sim.js` | 물리, 교통, 충돌, 점수. 화면과 분리된 순수 로직 |
 | `src/world.js` | 도로 경로와 도심 |
+| `src/city.js`, `src/seoul.js` | 서울: 조향, 충돌, 교통 / 지도 그리기 |
 | `src/bike.js`, `src/actors.js`, `src/fx.js` | 자전거와 라이더, 차와 보행자, 효과 |
 | `src/audio.js` | 합성 효과음과 음악 |
 | `src/garage.js` | 기록 저장과 해금 |
@@ -73,6 +79,16 @@ PS4, PS5, Xbox 컨트롤러를 USB나 블루투스로 연결하고 아무 단추
 npm test                              # 규칙 테스트
 node test/balance.js                  # 봇으로 기어별 난이도 확인
 node test/shots.cjs <출력 폴더>        # 봇이 달리는 화면 촬영 (Playwright 필요)
+```
+
+## 서울 지도 자료
+
+`assets/seoul/map.json`은 `tools/seoul_get.py`로 받은 Overture Maps 2026-12-16.0 자료(OpenStreetMap 바탕, ODbL)와 AWS Terrain Tiles 높이를 `tools/seoul_bake.py`로 줄인 것입니다. 도로 폭과 차로 수, 높이가 적혀 있지 않은 건물의 높이는 어림값입니다. 가게 이름은 지어낸 것입니다.
+
+```
+python3 -m venv v && v/bin/pip install pyarrow requests shapely numpy scipy pillow
+mkdir raw && cd raw && ../v/bin/python ../tools/seoul_get.py building segment water land land_use && cd ..
+v/bin/python tools/seoul_bake.py raw assets/seoul/map.json
 ```
 
 3D 모델 출처는 [assets/CREDITS.md](assets/CREDITS.md)에 있습니다. Kenney 모델은 CC0, 자전거는 Apache-2.0입니다.

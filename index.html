@@ -27,6 +27,7 @@
       <div data-for="ride">
       <fieldset><legend>코스</legend><div class="opts" id="courses"></div></fieldset>
       <p id="slipText" hidden></p>
+      <fieldset id="spotBox" hidden><legend>출발지</legend><div class="opts" id="spots"></div><p>지도 © OpenStreetMap 기여자, Overture Maps</p></fieldset>
       <fieldset id="orderBox"><legend>주문</legend><div class="opts" id="orders"></div></fieldset>
       <dl id="slipRows">
         <div><dt>물건</dt><dd id="slipItem"></dd></div>
@@ -57,7 +58,9 @@
       <li><kbd>W</kbd>페달 밟기</li>
       <li><kbd>S</kbd>다리로 버티기</li>
       <li><kbd>A</kbd><kbd>D</kbd>좌우 조향</li>
-      <li><kbd>Space</kbd>스키드</li>
+      <li><kbd>Space</kbd>스키드로 감속</li>
+      <li><kbd>E</kbd>롱 스키드</li>
+      <li><kbd>V</kbd>1인칭</li>
       <li><kbd>Shift</kbd><span id="sprintKey">댄싱, 체력 소모</span></li>
       <li id="padNote" hidden>소리를 켜려면 화면을 한 번 클릭하세요</li>
     </ul>
@@ -71,6 +74,7 @@
     <div class="hp"><span>체력</span><div class="bar"><i id="hp"></i></div></div>
     <div id="pops"></div>
     <div id="notice"></div>
+    <canvas id="map" width="380" height="380"></canvas>
     <div id="hint"></div>
     <div id="count"></div>
   </section>

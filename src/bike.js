@@ -289,7 +289,7 @@ export function makeBike(look, kit, people) {
   const pt = { hip: V(0, 0, 0), sh: V(0, 0, 0), foot: V(0, 0, 0), knee: V(0, 0, 0), a: V(0, 0, 0), b: V(0, 0, 0), e: V(0, 0, 0) };
   const fwd = V(0, 0.35, -1);
   const REST = new THREE.Quaternion();
-  const state = { stand: 0, skid: 0, rest: 0, resist: 0 };
+  const state = { long: 0, stand: 0, skid: 0, rest: 0, resist: 0 };
 
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.9).rotateX(-Math.PI / 2), shadowBlob);
   blob.position.y = 0.035;
@@ -301,6 +301,7 @@ export function makeBike(look, kit, people) {
     const k = 1 - Math.exp(-dt * 9);
     state.stand += ((p.stand ? 1 : 0) - state.stand) * k;
     state.skid += ((p.skid ? 1 : 0) - state.skid) * k;
+    state.long += ((p.long ? 1 : 0) - state.long) * k; // 가슴을 핸들 위로 숙이고 엉덩이를 안장 앞으로 뺀다
     state.resist += ((p.resist ? 1 : 0) - state.resist) * k;
     state.rest += ((p.rest ? 1 : 0) - state.rest) * k;
     // 앞으로 고꾸라졌다가 옆으로 눕고, 끝에 다시 일어선다
@@ -314,14 +315,15 @@ export function makeBike(look, kit, people) {
     crank.rotation.x = -p.crank;
     steer.rotation.y = -p.steer * 0.22;
 
-    const sway = Math.sin(p.crank) * 0.26 * state.stand;
+    // 자전거만 좌우로 기울고 몸은 가운데에 머문다
+    const sway = Math.sin(p.crank) * 0.1 * state.stand;
     lean.rotation.z = -p.lean + sway - (p.side || 1) * fall * 1.42 * (p.flat ?? 1) - state.rest * 0.13;
     lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75;
     lean.position.y = Math.sin(buck * Math.PI) * 0.22 + fall * 0.1;
 
-    pt.hip.set(-sway * 0.9, SEAT.y - state.rest * 0.05 + state.stand * 0.25 + state.skid * 0.11 + fall * 0.3, SEAT.z - state.rest * 0.05 - state.stand * 0.2 - state.skid * 0.32 - fall * 0.26 + state.resist * 0.05);
+    pt.hip.set(sway * 1.1, SEAT.y - state.rest * 0.05 + state.stand * 0.25 + state.skid * 0.11 + state.long * 0.05 + fall * 0.3, SEAT.z - state.rest * 0.05 - state.stand * 0.2 - state.skid * 0.32 - state.long * 0.1 - fall * 0.26 + state.resist * 0.05);
     const tuck = Math.min(1, p.v / 18) * (1 - state.stand) * 0.09;
-    pt.sh.set(-sway * 0.5, 1.43 - tuck * (1 - state.resist) + state.resist * (0.14 + Math.sin(p.crank * 2) * 0.02) + state.stand * 0.15 + fall * 0.16 + won * 0.1 - slump * 0.16, -0.1 - tuck + state.resist * 0.2 - state.stand * 0.08 - state.skid * 0.06 - fall * 0.22 + won * 0.16 - slump * 0.08);
+    pt.sh.set(sway * 1.3, 1.43 - tuck * (1 - state.resist) + state.resist * (0.14 + Math.sin(p.crank * 2) * 0.02) + state.stand * 0.15 + fall * 0.16 + won * 0.1 - slump * 0.16 - state.long * 0.13, -0.1 - state.long * 0.17 - tuck + state.resist * 0.2 - state.stand * 0.08 - state.skid * 0.06 - fall * 0.22 + won * 0.16 - slump * 0.08);
     hips.position.copy(pt.hip);
     torso.position.copy(pt.hip);
     torso.quaternion.setFromUnitVectors(UP, dir.subVectors(pt.sh, pt.hip).normalize());
@@ -368,5 +370,8 @@ export function makeBike(look, kit, people) {
   root.traverse((o) => { if (o !== blob && o.material) for (const m of [o.material].flat()) mats.add(m); });
   let shown = 1;
   const fade = (k) => { if (k !== shown) for (const m of mats) { m.transparent = k < 1; m.opacity = k; m.needsUpdate = true; } shown = k; };
-  return { root, pose, fade };
+  // 1인칭: 머리를 감추고 눈 자리를 알려 준다
+  const eye = (out) => head.localToWorld(out.set(0, 0.05, 0.17));
+  const firstPerson = (on) => { head.visible = neck.visible = !on; };
+  return { root, pose, fade, eye, firstPerson };
 }

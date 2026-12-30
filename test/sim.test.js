@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, dailyOrder, mateSpeeds, nextGrade, ORDERS, step, gearStats, GEARS, multiplier } from '../src/sim.js';
+import { createGame, dailyOrder, mateSpeeds, nextGrade, ORDERS, step, stepBike, gearStats, GEARS, multiplier } from '../src/sim.js';
 import { readPad, padNames } from '../src/pad.js';
 import { load, record, orderOpen } from '../src/garage.js';
 import { DRIVERS, human, line, play } from './bot.js';
@@ -110,11 +110,12 @@ test('산길 급커브: 최고 속도로 버티면 밀리고, 스키드로 돌�
 
 test('게임패드: 스틱 유격은 무시하고 기운 만큼 꺾으며, 단추 이름은 기종을 따른다', () => {
   const pad = (axes, ...held) => readPad({ axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: false, value: held.includes(i) ? 1 : 0 })) });
-  assert.deepEqual(pad([0.1, 0, 0, 0]).drive, idle);
+  assert.deepEqual(pad([0.1, 0, 0, 0]).drive, { ...idle, long: false });
   const half = pad([0.5, 0, 0, 0]).drive.steer;
   assert.ok(half > 0.2 && half < 0.6);
   assert.equal(pad([-1, 0, 0, 0]).drive.steer, -1);
-  assert.deepEqual(pad([0, 0, 0, 0], 7, 5).drive, { ...idle, pedal: true, sprint: true });
+  assert.deepEqual(pad([0, 0, 0, 0], 7, 5).drive, { ...idle, long: false, pedal: true, sprint: true });
+  assert.ok(pad([0, 0, 0, 0], 2).drive.long);
   assert.equal(readPad({ axes: [], buttons: [] }).drive.steer, 0); // 단추가 모자란 패드도 죽지 않는다
   assert.equal(padNames('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)').pedal, 'R2');
   assert.equal(padNames('Xbox 360 Controller (XInput STANDARD GAMEPAD)').pedal, 'RT');
@@ -276,4 +277,15 @@ test('짧게 끊어 누르며 조향하는 사람은 안 보고 달리는 것으
     wins += play((g) => { const i = drive(g); return { ...i, steer: g.elapsed % 0.3 < 0.19 ? i.steer : 0 }; }, { seed, order: 0 }).state === 'won';
   }
   assert.ok(wins >= 3, `8판 중 ${wins}판 완주`);
+});
+
+test('롱 스키드는 짧은 스키드보다 훨씬 덜 느려지고, 페달은 똑같이 잠긴다', () => {
+  const left = (input) => { const b = { ...empty().bike, v: 12, crank: 0 }; for (let i = 0; i < 60; i++) stepBike(b, { ...idle, ...input }, DT, gearStats(2.82)); return b; };
+  const [long, short] = [left({ long: true }), left({ skid: true })];
+  assert.ok(12 - long.v < (12 - short.v) / 5, `${long.v} ${short.v}`);
+  assert.equal(long.crank, 0);
+  const g = empty();
+  g.bike.v = 14; g.state = 'run';
+  run(g, { long: true }, 3); run(g, {}, 0.1);
+  assert.ok(g.events.some((e) => e.type === 'long' && e.m > 30));
 });

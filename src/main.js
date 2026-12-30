@@ -2,6 +2,8 @@ import * as THREE from '../vendor/three.js';
 import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, GEARS } from './sim.js';
 import { loadModels, loadBike, loadPeople, flatMaterial } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS } from './world.js';
+import { buildSeoul, makeMinimap } from './seoul.js';
+import { makeCity, place as placeRider, ride, SPOTS } from './city.js';
 import { buildMountain, MOUNTAIN_MODELS } from './mountain.js';
 import { makeActors, ACTOR_MODELS } from './actors.js';
 import { makeBike, PARTS } from './bike.js';
@@ -25,6 +27,8 @@ let path; // 지금 달리는 길
 let models;
 let kit; // 자전거 조각
 let people; // 캐릭터 조각
+let city; // 서울 지도. 처음 고를 때 한 번 만든다
+let minimap;
 const stages = {};
 const fx = makeFx(scene, camera);
 
@@ -50,6 +54,8 @@ let endT = 0;
 let rec; // 결승선을 넘는 순간 저장한 기록
 let camX = 3.4;
 let camFov = 62;
+let camBack = 4.8;
+let eyeY = null; // 1인칭 눈높이를 부드럽게 따라간다
 let vis = { lean: 0, yaw: 0, steer: 0 };
 const keys = new Set();
 const seenHints = new Set();
@@ -86,19 +92,21 @@ function mountBike() {
 let stroll = Math.floor(Math.random() * 3);
 const town = () => (store.mode === 'cruise' ? stroll : ORDERS[store.order].town);
 function useStage(seed) {
-  const key = store.mode === 'downhill' ? 'mountain' : 'city';
-  const want = key === 'mountain' ? seed : town();
+  const key = { downhill: 'mountain', seoul: 'seoul' }[store.mode] || 'city';
+  const want = key === 'mountain' ? seed : key === 'seoul' ? key : town();
   if (stages[key]?.seed !== want) {
     const old = stages[key];
     if (old) { scene.remove(old.root); old.dispose(); }
-    stages[key] = key === 'mountain' ? buildMountain(scene, models, seed) : buildWorld(scene, models, makePath(want), want);
+    stages[key] = key === 'mountain' ? buildMountain(scene, models, seed) : key === 'seoul' ? buildSeoul(scene, city) : buildWorld(scene, models, makePath(want), want);
   }
   world = stages[key];
   for (const k in stages) stages[k].root.visible = stages[k] === world;
   path = world.path;
   path.loop = store.mode === 'cruise';
   scene.fog = world.fog;
-  world.update(0, path.loop);
+  camera.far = key === 'seoul' ? 5200 : 1000;
+  camera.updateProjectionMatrix();
+  if (key !== 'seoul') world.update(0, path.loop);
 }
 
 // 산길은 차고에서 본 그 길을 달리고, 처음부터 다시 해도 같은 길이다. 새 산길은 차고에 돌아올 때 만든다.
@@ -108,6 +116,12 @@ function newGame(keepRoad) {
   endT = freeze = noticeT = 0;
   game = createGame({ mode: store.mode, order: store.mode === 'delivery' ? store.order : town(), seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample });
   document.body.dataset.free = game.free ? store.mode : '';
+  if (store.mode === 'seoul') {
+    Object.assign(game, { city, traffic: true });
+    placeRider(game.bike, city, SPOTS.find((o) => o.id === store.spot));
+    path.follow(game.bike, 0);
+    world.warm();
+  }
   camX = game.bike.x;
   vis = { lean: 0, yaw: 0, steer: 0 };
   fx.reset();
@@ -178,13 +192,19 @@ function moveMates(dt) {
 const COURSES = {
   delivery: { name: '배달', title: '배달 전표' },
   cruise: { name: '자유 주행', title: '오늘은 쉬는 날', text: '점수도 시간도 없습니다. 다른 자전거들과 함께 원하는 만큼 달리세요. 달리다 보면 해가 집니다.' },
+  seoul: { name: '서울', title: '서울 한 바퀴', text: '실제 지도로 만든 서울 도심입니다. 핸들을 꺾는 대로 어느 길로든 갈 수 있습니다. 점수도 시간도 없습니다.' },
   downhill: { name: '산길 다운힐', title: '산으로 가는 날', text: '단풍 든 굽잇길을 끝없이 내려갑니다. 점수도 시간도 없습니다. 빠르게 들어간 커브는 스키드로 도세요.' },
 };
 function renderGarage() {
   $('courses').replaceChildren(...Object.entries(COURSES).map(([id, c]) => {
     const label = document.createElement('label');
     const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'mode', value: id, checked: store.mode === id });
-    input.onchange = () => { store.mode = id; save(store); initAudio(); sfx.click(); newGame(); showCourse(); };
+    input.onchange = async () => {
+      store.mode = id; save(store); initAudio(); sfx.click();
+      if (id === 'seoul' && !city) { $('slipText').hidden = false; $('slipText').textContent = '서울 지도를 펴는 중입니다'; $('start').disabled = true; try { await loadCity(); } catch { store.mode = 'delivery'; save(store); renderGarage(); $('slipNote').textContent = '서울 지도를 불러오지 못했습니다. 다시 골라 주세요.'; } $('start').disabled = false; }
+      if (store.mode !== id && id !== 'seoul') return; // 기다리는 사이 다른 코스를 골랐다
+      newGame(); showCourse();
+    };
     label.append(input, Object.assign(document.createElement('span'), { textContent: c.name }));
     return label;
   }));
@@ -217,7 +237,21 @@ function renderGarage() {
   }
   gearNote();
 }
+async function loadCity() {
+  const res = await fetch('assets/seoul/map.json');
+  if (!res.ok) throw new Error(`map ${res.status}`);
+  city = makeCity(await res.json());
+  minimap = makeMinimap($('map'), city);
+}
 function showCourse() {
+  $('spotBox').hidden = store.mode !== 'seoul';
+  $('spots').replaceChildren(...SPOTS.map((o) => {
+    const label = document.createElement('label');
+    const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'spot', value: o.id, checked: store.spot === o.id });
+    input.onchange = () => { store.spot = o.id; save(store); initAudio(); sfx.click(); newGame(); };
+    label.append(input, Object.assign(document.createElement('span'), { textContent: o.name }));
+    return label;
+  }));
   const { text, title } = COURSES[store.mode];
   $('slipTitle').textContent = title;
   $('slipNo').textContent = text ? '' : `${store.wins + 1}번째 배달`;
@@ -337,10 +371,11 @@ function finishScreen() {
 }
 
 // ---------- 입력 ----------
-const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 addEventListener('keydown', (e) => {
   if (names) showKeys(null);
   if (e.code === 'KeyM' && !e.repeat) toggleMute();
+  if (e.code === 'KeyV' && !e.repeat && screen === 'play') toggleView();
   if (screen === 'pause' && GAME_KEYS.includes(e.code)) keys.add(e.code); // 누른 채로 돌아오면 이어서 달린다
   if (screen === 'play') {
     if (GAME_KEYS.includes(e.code)) { e.preventDefault(); keys.add(e.code); }
@@ -366,6 +401,7 @@ $('resume').onclick = resume;
 $('quit').onclick = toGarage;
 $('toGarage').onclick = toGarage;
 
+function toggleView() { store.first = !store.first; save(store); notice(store.first ? '1인칭' : '3인칭', 1); }
 function toggleMute() { store.muted = !store.muted; save(store); showMute(); }
 function showMute() {
   setMuted(store.muted);
@@ -379,7 +415,7 @@ let pad = null; // 이번 프레임의 패드 상태
 let padRaw = null;
 let padDown = {}; // 지난 프레임에 눌려 있던 단추
 let names = null; // 패드로 하는 중이면 화면 안내에 쓸 단추 이름
-const KEY_NAMES = { W: 'pedal', S: 'resist', Space: 'skid', Shift: 'sprint', Enter: 'ok', Esc: 'menu' };
+const KEY_NAMES = { W: 'pedal', S: 'resist', Space: 'skid', E: 'long', V: 'view', Shift: 'sprint', Enter: 'ok', Esc: 'menu' };
 const keyName = (key) => (!names ? key : key === 'A D' || key === 'A' ? '왼쪽 스틱' : names[KEY_NAMES[key]] || '');
 const hintText = (text) => (names ? text.replace('W와', `${names.pedal}와`).replace('Esc를', `${names.menu} 단추를`).replace('방향키와', '스틱과') : text);
 for (const k of document.querySelectorAll('kbd')) k.dataset.key = k.textContent;
@@ -430,7 +466,7 @@ function pollPad(dt) {
   if (!now) return;
   if (busy && !names) showKeys(padNames(raw.id));
   if (hit.mute) toggleMute();
-  if (screen === 'play') { if (hit.menu) pause(); return; }
+  if (screen === 'play') { if (hit.menu) pause(); if (hit.view) toggleView(); return; }
   if (screen === 'loading') return;
   if (screen === 'title') {
     spin += now.look * dt * 2.5;
@@ -456,7 +492,7 @@ function readInput() {
   return {
     steer: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) || pad?.drive.steer || 0,
     pedal: on('KeyW', 'ArrowUp') || !!pad?.drive.pedal, resist: on('KeyS', 'ArrowDown') || !!pad?.drive.resist,
-    skid: on('Space') || !!pad?.drive.skid, sprint: on('ShiftLeft', 'ShiftRight') || !!pad?.drive.sprint,
+    skid: on('Space') || !!pad?.drive.skid, long: on('KeyE') || !!pad?.drive.long, sprint: on('ShiftLeft', 'ShiftRight') || !!pad?.drive.sprint,
   };
 }
 
@@ -489,6 +525,12 @@ const HINTS = [
   { id: 'resist', key: 'S', text: '다리로 버티면 체력이 차고 콤보가 오래갑니다', when: (g) => g.bike.s > 390, done: (i) => i.resist || game.bike.s > 500 },
 ];
 const FREE_HINTS = {
+  seoul: [
+    { id: 'seoul1', key: 'A D', text: '핸들을 꺾는 대로 돕니다. 골목으로도 들어가 보세요', when: () => true, done: () => game.bike.s > 120 },
+    { id: 'seoul2', key: 'Space', text: '모퉁이에서 함께 누르면 더 급하게 돕니다', when: (g) => g.bike.s > 120, done: () => game.skidBest > 0.4 || game.bike.s > 420 },
+    { id: 'seoul3', key: 'E', text: '속도를 거의 잃지 않고 길게 미끄러집니다', when: (g) => g.bike.s > 420, done: (i) => i.long || game.bike.s > 700 },
+    { id: 'seoul4', key: 'V', text: '1인칭으로 바꿔 보세요', when: (g) => g.bike.s > 700, done: () => store.first || game.bike.s > 900 },
+  ],
   cruise: [{ id: 'cruise', key: 'W', text: '마음껏 달리세요. Esc를 누르면 멈춥니다', when: () => true, done: () => game.bike.s > 90 },
     { id: 'cruise2', key: 'Shift', text: '일어서서 밟으면 더 빨라집니다. 지치지 않습니다', when: (g) => g.bike.s > 90, done: () => game.bike.sprinting || game.bike.s > 500 }],
   downhill: [
@@ -500,7 +542,8 @@ let lastCombo = 0;
 function hud(input, dt) {
   const b = game.bike;
   $('dist').textContent = game.free ? `${(b.s / 1000).toFixed(2)}km` : `${Math.max(0, Math.ceil(LEN - b.s)).toLocaleString()}m`;
-  $('distLabel').textContent = game.free ? '달린 거리' : '배달지';
+  if (game.city) { if (clock > roadT) { roadT = clock + 0.4; $('distLabel').textContent = game.city.road(b.px, b.pz, 25, (r) => r.name && r.kind < 5)?.road.name || '이름 없는 길'; } minimap(b); }
+  else $('distLabel').textContent = game.free ? '달린 거리' : '배달지';
   $('prog').style.width = `${Math.min(100, (b.s / LEN) * 100)}%`;
   $('hud').classList.toggle('done', !game.free && game.state === 'won');
   $('time').parentElement.style.opacity = !game.free && LEN - b.s < 25 ? 0 : ''; // 도착 간판을 가리지 않는다
@@ -551,7 +594,7 @@ function handle(e) {
     case 'crash':
       sfx.crash(); rumble(1, 0.6, 320); shake = 0.9; freeze = 0.09; sparks(40, '#ffe08a'); sparks(14, '#ffffff');
       for (let i = 0; i < 9; i++) fx.spawn([x, y - 0.1, z], [(Math.random() - 0.5) * 4, Math.random() * 1.6, (Math.random() - 0.5) * 4], '#d9cfc4', { life: 0.8, size: 0.3, grow: 1.1, alpha: 0.45 });
-      if (e.kind !== 'ped') pop({ car: '차량 충돌', door: '차 문 충돌', barrier: '공사장 충돌', digger: '공사장 충돌' }[e.kind], 'bad');
+      if (e.kind !== 'ped') pop({ car: '차량 충돌', door: '차 문 충돌', barrier: '공사장 충돌', digger: '공사장 충돌', wall: '벽 충돌' }[e.kind], 'bad');
       if (!reduced) $('flash').animate([{ opacity: game.free ? 0.3 : 0.85 }, { opacity: 0 }], 600);
       break;
     case 'scrape': sfx.scrape(); rumble(0.5, 0.3, 140); shake = Math.max(shake, 0.3); sparks(12, '#ffd27a'); pop('긁힘', 'bad'); break;
@@ -567,6 +610,8 @@ function handle(e) {
     case 'honk': sfx.horn(Math.abs(e.car.s - b.s)); break;
     case 'door': sfx.door(); notice(`${e.car.dir > 0 ? '오른쪽' : '왼쪽'} 차 문 열림`, 1.4, 1); break;
     case 'warn': sfx.warn(); notice(e.text, 1.8, 2); break;
+    case 'long': if (game.free) notice(`롱 스키드 ${e.m}m`, 1.4); else pop(`롱 스키드 ${e.m}m`); break;
+    case 'edge': notice('지도의 끝입니다. 다른 길로 가 보세요', 2.5); break;
     case 'boost': sfx.boost(); rumble(0, 0.5, 90); break;
     case 'splash':
       sfx.splash(); shake = Math.max(shake, 0.15); pop('미끄러짐', 'bad');
@@ -587,6 +632,7 @@ function handle(e) {
 // ---------- 한 프레임 ----------
 let lastCount = '';
 let curbT = 0;
+let roadT = 0;
 let warned = null;
 let km = 0;
 let resultAt = 0;
@@ -607,7 +653,7 @@ function tick(dt) {
     }
     if (game.state === 'run') {
       input = readInput();
-      step(game, input, dt);
+      (game.city ? ride : step)(game, input, dt);
     } else if (endT > 0 && (game.state === 'won' || game.state === 'lost')) {
       // 도착하면 스키드로 멈추고, 실패하면 힘이 빠진다
       const won = game.state === 'won';
@@ -633,15 +679,16 @@ function tick(dt) {
     hud(input, dt);
   }
 
+  path.follow?.(b, dt);
   // 자전거 자세
   const k = 1 - Math.exp(-dt * 10);
   const moving = screen === 'play' || screen === 'result';
   moveMates(dt);
   vis.steer += (input.steer - vis.steer) * k;
-  vis.lean += (Math.atan((b.vx * (b.skidding ? 0.5 : 1.3)) / 9.8) * (b.v > 1 ? 1 : 0) - vis.lean) * k;
-  const drift = b.skidding ? Math.max(-0.75, Math.min(0.75, (b.vx || (b.skidSide ||= 1.2)) * 0.13)) : 0;
-  vis.yaw += ((b.v > 1 ? Math.atan2(b.vx, Math.max(4, b.v)) : 0) + drift - vis.yaw) * k;
-  bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / b.stunFor : 0, side: b.fallSide, flat: b.fallBy,
+  vis.lean += (Math.atan((b.vx * (b.skidding && !game.city ? 0.5 : 1.3)) / 9.8) * (b.v > 1 ? 1 : 0) - vis.lean) * k;
+  const drift = b.long ? Math.sin(clock * 2.6) * 0.16 + b.vx * 0.05 : b.skidding ? Math.max(-0.75, Math.min(0.75, (b.vx || (b.skidSide ||= 1.2)) * 0.13)) : 0;
+  vis.yaw += ((b.v > 1 && !game.city ? Math.atan2(b.vx, Math.max(4, b.v)) : 0) + drift - vis.yaw) * k;
+  bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, long: b.long, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / b.stunFor : 0, side: b.fallSide, flat: b.fallBy,
     rest: game.state === 'won' && b.v < 0.5 ? 'win' : game.state === 'lost' && b.v < 0.5 && !b.stun ? 'fail' : game.state === 'ready' ? 'ready' : null, t: clock }, dt);
   path.place(bike.root, b.s, b.x, 0, -vis.yaw);
   bike.fade(game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 24) > -0.2 ? 1 : 0.35);
@@ -664,7 +711,7 @@ function tick(dt) {
   const dusk = duskNow();
   const wet = !!game.job.rain && !game.free;
   world.update(b.s, path.loop, dusk, wet, game.free ? null : game.job);
-  if (store.mode === 'cruise' && screen === 'play' && Math.floor(b.s / 1000) > km) { km++; notice(`${km}km 달렸습니다`, 2.2); }
+  if ((store.mode === 'cruise' || game.city) && screen === 'play' && Math.floor(b.s / 1000) > km) { km++; notice(`${km}km 달렸습니다`, 2.2); }
   fx.rain(wet);
   if (wet && b.v > 5 && Math.random() < dt * 30) fx.spawn(path.point(b.s - 0.5, b.x, 0.08), [(Math.random() - 0.5) * 1.2, 1.6, (Math.random() - 0.5) * 1.2], '#dfe8f5', { life: 0.35, size: 0.12, g: 6, alpha: 0.5 });
   actors.update(game, path, clock, dt, screen === 'result' || screen === 'title' ? 11 : 0, wet ? 1 : dusk);
@@ -681,6 +728,7 @@ const look = new THREE.Vector3();
 function placeCamera(dt) {
   const b = game.bike;
   let wantFov = 50;
+  let first = false;
   if (screen === 'title' || screen === 'result') {
     // 자전거를 옆에서 보여 준다. 전표가 가리는 쪽 반대편에 놓는다.
     const a = screen === 'title' ? ({ rider: 2.35, bike: 1.45 }[document.body.dataset.tab] || 2.05) + spin + Math.sin(clock * 0.22) * 0.28 : 2.5 + Math.sin(clock * 0.2) * 0.2;
@@ -694,12 +742,29 @@ function placeCamera(dt) {
     camera.setViewOffset(innerWidth, innerHeight, innerWidth * off, 0, innerWidth, innerHeight);
   } else {
     if (camera.view) camera.clearViewOffset();
+    first = store.first && (game.state === 'run' || game.state === 'ready');
+    const at = path.cam || path.point;
     camX += (b.x * 0.9 - camX) * (1 - Math.exp(-dt * 7));
     wantFov = 62 + Math.min(1, b.v / 21) * 20 + (b.sprinting ? 9 : 0);
-    const back = 4.8 - Math.min(1, b.v / 21) * 1.2;
-    camera.position.set(...path.point(b.s - back, camX, 2.95 - Math.min(1, b.v / 21) * 0.2 - (b.sprinting ? 0.1 : 0)));
-    look.set(...path.point(b.s + 10, camX * 0.85 + b.x * 0.1, 0.95));
+    let back = 4.8 - Math.min(1, b.v / 21) * 1.2;
+    if (path.back) back = camBack += (path.back(back) - camBack) * (1 - Math.exp(-dt * 8));
+    camera.position.set(...at(b.s - back, camX, 2.95 - Math.min(1, b.v / 21) * 0.2 - (b.sprinting ? 0.1 : 0)));
+    look.set(...at(b.s + 10, camX * 0.85 + b.x * 0.1, 0.95));
     camera.lookAt(look);
+    if (first) {
+      wantFov = 78 + Math.min(1, b.v / 21) * 14;
+      bike.root.updateMatrixWorld(true);
+      bike.eye(look);
+      if (eyeY === null) eyeY = look.y;
+      eyeY += (look.y - eyeY) * (1 - Math.exp(-dt * 14)); // 페달질의 잔떨림은 눌러 준다
+      camera.position.set(look.x, reduced ? eyeY : look.y * 0.4 + eyeY * 0.6, look.z);
+      const [fx1, , fz1] = path.point(b.s, b.x);
+      const [fx2, fy2, fz2] = path.point(b.s + 9, b.x + vis.steer * 1.6 + b.vx * 0.25);
+      look.set(camera.position.x + fx2 - fx1, fy2 - 1.7, camera.position.z + fz2 - fz1);
+      camera.lookAt(look);
+      if (b.stun > 0) camera.rotateZ(-(b.fallSide || 1) * Math.sin(Math.PI * (1 - b.stun / b.stunFor)) * 0.5);
+      camera.rotateZ(-vis.lean * 0.4);
+    } else eyeY = null;
     if (game.state === 'won') { // 도착하면 옆으로 돌아 나온다
       const t = Math.min(1, (2.6 - endT) / 2.2);
       const e = t * t * (3 - 2 * t);
@@ -709,13 +774,16 @@ function placeCamera(dt) {
       look.set(...path.point(b.s + (1 - aim) * 10, b.x, 0.95));
       camera.lookAt(look);
     }
-    camera.rotateZ(-vis.lean * 0.13);
+    if (!first) camera.rotateZ(-vis.lean * 0.13);
     if (shake > 0 && !reduced) {
       camera.position.x += (Math.random() - 0.5) * shake * 0.5;
       camera.position.y += (Math.random() - 0.5) * shake * 0.5;
     }
     shake = Math.max(0, shake - dt * 1.6);
   }
+  bike.firstPerson(first);
+  const near = first ? 0.09 : 0.2;
+  if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
   camFov += (wantFov - camFov) * (screen === 'play' ? 1 - Math.exp(-dt * 4) : 1);
   if (Math.abs(camera.fov - camFov) > 0.01) { camera.fov = camFov; camera.updateProjectionMatrix(); }
   world.sky.position.copy(camera.position);
@@ -766,6 +834,7 @@ async function boot() {
   drawFaces();
   actors = makeActors(scene, models, people);
   mountBike();
+  if (store.mode === 'seoul') await loadCity().catch(() => { store.mode = 'delivery'; });
   toGarage();
   // 테스트용 손잡이
   window.fixie = {

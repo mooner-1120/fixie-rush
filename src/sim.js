@@ -9,6 +9,7 @@ export const CURB = 9.2;
 export const MODES = {
   delivery: { lanes: LANES, curb: CURB },
   cruise: { free: true, lanes: LANES, curb: CURB, same: 13, oncoming: 10, reach: 330 },
+  seoul: { free: true, lanes: LANES, curb: 1e9, same: 0, oncoming: 0, reach: 330 }, // 길과 조향은 city.js가 맡는다
   downhill: { free: true, lanes: [1.85], curb: 4.3, same: 1, oncoming: 3, reach: 480, skid: 0.62, vmax: 1.12, pull: 1, rush: 0.034 },
 };
 // 배달 주문. 앞 주문을 끝내면 다음 주문이 열린다. busy는 차 간격, grip은 접지력 배율이다.
@@ -78,19 +79,26 @@ export function rng(seed) {
   };
 }
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const approach = (v, t, d) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const approach = (v, t, d) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
 export const multiplier = (combo) => Math.min(8, 1 + Math.floor(combo / 2));
+
+export const LONG_SKID = 0.9; // m/s², 짧은 스키드의 10분의 1쯤
 
 export function stepBike(b, input, dt, st, env = {}) {
   const stunned = b.stun > 0;
   const steer = stunned ? 0 : input.steer;
-  b.skidding = !stunned && input.skid && b.v > 1.5;
+  // 롱 스키드: 몸을 앞으로 실어 뒷바퀴를 가볍게 잠근다. 거의 느려지지 않는 대신 옆으로 크게 흐르지도 않는다.
+  const long = !stunned && !!input.long && !input.skid && b.v > (b.long ? 2 : 4);
+  if (long !== !!b.long) b.skidTime = 0;
+  b.long = long;
+  b.skidding = long || (!stunned && input.skid && b.v > 1.5);
   b.sprinting = !stunned && input.sprint && input.pedal && !input.resist && !b.skidding && b.hp > SPRINT_FLOOR;
   const vmax = st.vmax * (b.sprinting ? 1.28 : 1);
 
   let a = 0;
-  if (b.skidding) a = -st.skid;
+  if (b.long) a = -LONG_SKID;
+  else if (b.skidding) a = -st.skid;
   else if (stunned) a = -1;
   else if (input.resist) a = -st.resist * Number(input.resist) * (1 - 0.5 * clamp(b.v / 22, 0, 1)); // 빠를수록 다리로 못 버틴다
   else if (input.pedal) {
@@ -105,8 +113,8 @@ export function stepBike(b, input, dt, st, env = {}) {
 
   // 스키드 중에는 옆으로 더 크게 흐르고, 고속에서는 조향이 둔해진다.
   // 멈춰 서도 1.4m/s로는 옆걸음칠 수 있어야 정체 뒤에 갇히지 않는다.
-  const latMax = b.skidding ? Math.min(9, b.v * 0.95) : clamp(b.v * 0.6, 1.4, 5.6);
-  const resp = (b.skidding ? 34 : 28 - 13 * clamp(b.v / 20, 0, 1)) * (st.grip || 1) * (b.slip > 0 ? 0.12 : 1); // 젖은 길에서는 방향이 늦게 바뀌고 물웅덩이에서는 거의 안 먹는다
+  const latMax = b.skidding && !b.long ? Math.min(9, b.v * 0.95) : clamp(b.v * 0.6, 1.4, 5.6);
+  const resp = (b.skidding && !b.long ? 34 : 28 - 13 * clamp(b.v / 20, 0, 1)) * (st.grip || 1) * (b.slip > 0 ? 0.12 : 1); // 젖은 길에서는 방향이 늦게 바뀌고 물웅덩이에서는 거의 안 먹는다
   b.vx = approach(b.vx, steer * latMax, resp * dt);
   b.x += (b.vx - (env.curv || 0) * b.v * b.v * (0.35 + (env.rush || 0) * Math.max(0, b.v - 15))) * dt;
 
@@ -256,7 +264,7 @@ export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), 
   };
 }
 
-const emit = (g, type, data = {}) => g.events.push({ type, ...data });
+export const emit = (g, type, data = {}) => g.events.push({ type, ...data });
 
 function gain(g, base, label, big) {
   if (g.free) return;
@@ -500,7 +508,8 @@ function hit(g, o, edge) {
   } else {
     let dmg = o.kind === 'ped' ? 12 : o.kind === 'door' ? 15 : clamp(8 + rel * 0.6, 10, 24);
     dmg *= 1 - Math.min(0.4, g.crashes * 0.06); // 거듭 넘어진 초보가 체력으로 끝나지 않게 한다
-    if (b.skidding) dmg *= 0.6; // 늦었더라도 스키드로 줄이던 중이면 덜 다친다
+    const braking = b.skidding && !b.long;
+    if (braking) dmg *= 0.6; // 늦었더라도 스키드로 줄이던 중이면 덜 다친다
     // 한 줄로만, 또는 핸들을 안 건드리고 달리며 네 번 내리 부딪히면 봐주지 않는다. 열두 번째 충돌부터도 그렇다. 앞을 안 보는 편이 유리해지지 않게 한다.
     // 지난 두 충돌 사이에 한 번이라도 0.2초 넘게 꺾었으면 조향한 것으로 본다. 톡톡 건드리기만 하는 것은 치지 않는다.
     const steered = Math.max(g.steerT || 0, g.steerOld || 0) > 0.2;
@@ -510,10 +519,10 @@ function hit(g, o, edge) {
     g.steerT = 0;
     if (g.sameLine > 2 || g.crashes >= 11) dmg = Math.max(dmg, 27);
     b.hp -= dmg;
-    b.stun = b.stunFor = b.skidding ? 0.6 : STUN; // 늦게라도 스키드로 줄이면 금방 일어나 덜 느려진다
+    b.stun = b.stunFor = braking ? 0.6 : STUN; // 늦게라도 스키드로 줄이면 금방 일어나 덜 느려진다
     g.crashes++;
     b.ghost = 1.9;
-    b.v = b.skidding ? Math.min(b.v * 0.6, 7) : Math.min(b.v * 0.25, 3.5);
+    b.v = braking ? Math.min(b.v * 0.6, 7) : Math.min(b.v * 0.25, 3.5);
     b.vx = 0;
     // 가까운 쪽 빈 공간으로 밀어내 장애물 안에 끼지 않게 한다
     const edgeX = (sd) => o.x + sd * (o.w / 2 + HALF_W + 0.25);
@@ -629,6 +638,16 @@ function hazardAhead(g) {
   return [g.cars, g.cross, g.peds, g.statics].some((l) => l.some(near)) || g.parked.some((c) => (c.pull > 0 || c.opened) && near(c));
 }
 
+// 롱 스키드로 미끄러진 거리를 재서 끝날 때 알려 준다
+export function longSkid(g) {
+  const b = g.bike;
+  if (b.long) b.longFrom ??= b.s;
+  else if (b.longFrom !== undefined) {
+    if (b.s - b.longFrom > 10) emit(g, 'long', { m: Math.round(b.s - b.longFrom) });
+    b.longFrom = undefined;
+  }
+}
+
 export function step(g, input, dt) {
   const b = g.bike;
   if (g.state !== 'run') return;
@@ -639,7 +658,7 @@ export function step(g, input, dt) {
   if (b.stun || g.rest > 0.15) g.hold = 0;
   else if (input.steer) g.hold = (g.hold || 0) + dt;
   g.steerT = Math.max(g.steerT || 0, g.hold);
-  const wasSkid = b.skidTime;
+  const wasSkid = b.long ? 0 : b.skidTime;
   // 산길: 경사가 제대로 끌어당기고(pull), 15m/s를 넘으면 커브에서 훨씬 세게 밀린다(rush)
   stepBike(b, input, dt, g.stats, { ...g.env(b.s), pull: g.mode.pull, rush: g.mode.rush });
   g.topSpeed = Math.max(g.topSpeed, b.v);
@@ -657,7 +676,8 @@ export function step(g, input, dt) {
     if (b.v > 6) { b.v -= 7 * dt; emit(g, 'curb'); }
   }
 
-  if (b.skidTime > 0) {
+  longSkid(g);
+  if (b.skidTime > 0 && !b.long) {
     if (b.skidTime < 0.05) { b.skidPays = b.slideUsed = false; b.skidFrom = b.v; b.skidX = b.x; }
     b.skidPays ||= hazardAhead(g);
     if (b.skidPays && b.skidTime >= 0.3 && !b.slideUsed && Math.abs(b.x - b.skidX) > 0.8 && g.elapsed > (g.slideNext || 0)) g.slideTill = g.elapsed + 0.9;

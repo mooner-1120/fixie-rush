@@ -207,7 +207,7 @@ export function makeActors(scene, models, people) {
     e.seen = time;
     if (o.kind === 'car') {
       // 교차로를 가로지르는 차는 90도 돌려서 그린다
-      const yaw = o.crossing ? (o.dir > 0 ? -Math.PI / 2 : Math.PI / 2) : (o.dir < 0 ? Math.PI : 0) - (o.vx || 0) * 0.09 + (o.yaw || 0) * 1.45;
+      const yaw = o.crossing ? (o.dir > 0 ? -Math.PI / 2 : Math.PI / 2) : (o.dir < 0 ? Math.PI : 0) - (o.vx || 0) * 0.09 + (o.yaw || 0) * 1.45 - (o.turn || 0);
       path.place(e.obj, o.s, o.x, 0, yaw);
       if (o.dir < 0 && !o.crossing) e.obj.rotation.x *= -1;
       const on = Math.sin(time * 14) > 0;

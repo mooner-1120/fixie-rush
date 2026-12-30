@@ -122,7 +122,7 @@ body[data-free]:not([data-free=""]) :is(.clock, .score, .hp, .track, #pops) { di
 
 body:is([data-screen=play], [data-screen=loading]) #mute { display: none; }
 #mute { position: fixed; right: 20px; bottom: 20px; padding: 8px 12px; background: #1b2a4ab0; color: #fff; border-radius: 6px; font-size: 13px; }
-body[data-screen=title] #mute { bottom: 92px; right: 32px; }
+body[data-screen=title] #mute { bottom: 128px; right: 32px; }
 body:is([data-screen=pause], [data-screen=result]) #mute { right: auto; left: 24px; bottom: 104px; }
 
 @media (prefers-reduced-motion: reduce) { .receipt, #stamp, .hp.fill .bar { animation: none; } }
@@ -146,3 +146,8 @@ body:is([data-tab=bike], [data-tab=rider]) #title h1 { font-size: min(11vh, 6.2v
 @media (max-height: 500px) { .keys { display: none; } }
 body:is([data-tab=bike], [data-tab=rider]) .keys { display: none; }
 body[data-screen=pause] #hint { visibility: hidden; }
+#map { position: absolute; left: 24px; bottom: 24px; width: 190px; height: 190px; display: none; }
+body[data-free=seoul] #map { display: block; }
+body[data-free=seoul] #hint { left: 232px; bottom: 24px; }
+body[data-free=seoul] .sign { width: auto; min-width: 236px; gap: 0 18px; }
+#spotBox p { font-size: 12px; color: #54678c; margin-top: 6px; }
