@@ -63,10 +63,11 @@ export function makeLight(renderer, scene, coarse) {
       if (ray > 0.) c += (1. - c) * sunColor * texture2D(rayMap, uv0).r * ray * (z >= ${SKY_Z}. ? .3 : mix(.2, 1., smoothstep(3., 45., z)));
       if (bloom > 0.) c += (1. - c) * texture2D(bloomMap, uv0).rgb * bloom;
       c = clamp(c, 0., 1.);
-      if (grade > 0.) { // 대비를 살짝 올리고, 그늘은 차갑게 밝은 곳은 따뜻하게
-        vec3 g = mix(c, c * c * (3. - 2. * c), .3 * (1. - .85 * max(night, max(wet, dusk * .6)))); float l = dot(g, vec3(.299, .587, .114));
-        g = mix(vec3(l), g, 1.12 - .2 * wet);
-        g += mix(vec3(-.022, .002, .04), vec3(.035, .012, -.035) * (1. - .8 * max(night, wet)), smoothstep(.1, .8, l)) + vec3(.02, -.006, .012) * dusk * (1. - night);
+      if (grade > 0.) { // 대비를 살짝 올리고, 영화처럼 그늘은 청록, 밝은 곳은 주황으로
+        vec3 g = mix(c, c * c * (3. - 2. * c), .42 * (1. - .75 * max(night, max(wet, dusk * .5)))); float l = dot(g, vec3(.299, .587, .114));
+        g = mix(vec3(l), g, 1.1 - .2 * wet - .22 * smoothstep(.7, 1., l));
+        g += mix(vec3(-.035, .008, .05), vec3(.05, .016, -.045) * (1. - .8 * max(night, wet)), smoothstep(.08, .75, l)) + vec3(.022, -.006, .01) * dusk * (1. - night);
+        g = g * .965 + .014; // 필름처럼 가장 어두운 곳과 밝은 곳을 살짝 눌러 둔다
         c = mix(c, g, grade);
       }
       if (vignette > 0.) c *= 1. - vignette * smoothstep(.35, 1.05, length((uv0 - .5) * vec2(mix(1., aspect, .35), 1.)) * 1.25);
@@ -108,7 +109,7 @@ export function makeLight(renderer, scene, coarse) {
     const { night, wet } = sky;
     renderer.getDrawingBufferSize(size);
     shared.t.value = sky.t;
-    motes.visible = on.particles && !wet;
+    motes.visible = on.particles && !wet && !sky.snow;
     const m = moteMat.uniforms;
     m.eye.value.copy(camera.position);
     m.tall.value = size.y;

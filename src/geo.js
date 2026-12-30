@@ -1,6 +1,6 @@
 // 정점 색을 쓰는 지오메트리 조립 도구와 glb 로더. 구간마다 하나로 합쳐 드로우콜을 줄인다.
 import * as THREE from '../vendor/three.js';
-import { wetRoad } from './mirror.js';
+import { weather } from './snow.js';
 
 const v = new THREE.Vector3();
 const n = new THREE.Vector3();
@@ -8,7 +8,8 @@ const c = new THREE.Color();
 const nm = new THREE.Matrix3();
 const I = new THREE.Matrix4();
 
-export const flatMaterial = wetRoad(new THREE.MeshLambertMaterial({ vertexColors: true }));
+export const flatMaterial = weather(new THREE.MeshLambertMaterial({ vertexColors: true }));
+export const dryMaterial = new THREE.MeshLambertMaterial({ vertexColors: true }); // 움직이는 것: 눈이 쌓이거나 길처럼 비추지 않는다
 
 // 바닥에 까는 부드러운 그림자
 export const shadowBlob = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.5, color: '#1b1d2c', alphaMap: canvasTexture(64, 64, (x) => {

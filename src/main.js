@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.js';
 import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, GEARS } from './sim.js';
 import { loadModels, loadBike, loadPeople, flatMaterial, shadowBlob } from './geo.js';
-import { makePath, buildWorld, WORLD_MODELS } from './world.js';
+import { makePath, buildWorld, WORLD_MODELS, loadSkies, moveSun } from './world.js';
 import { buildSeoul, makeMinimap } from './seoul.js';
 import { DESTS, makeCity, place as placeRider, ride, SPOTS } from './city.js';
 import { makeRouter } from './route.js';
@@ -13,6 +13,9 @@ import { initAudio, setMuted, updateAudio, sfx } from './audio.js';
 import { readPad, padNames } from './pad.js';
 import { makeLight } from './light.js';
 import { makeMirror } from './mirror.js';
+import { SNOW, makeFlakes } from './snow.js';
+import { SHAFT } from './shaft.js';
+import { loadTrees } from './trees.js';
 import { load, save, record, ITEMS, rule, unlocked, orderOpen, loadGhost, saveGhost, SKIES, LIGHTS } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -34,6 +37,7 @@ let city; // 서울 지도. 처음 고를 때 한 번 만든다
 let minimap;
 const stages = {};
 const fx = makeFx(scene, camera);
+const flakes = makeFlakes(scene);
 
 const hemi = new THREE.HemisphereLight('#dcebfa', '#d6a683', 2.1);
 const sunLight = new THREE.DirectionalLight('#ffe2b8', 2.7);
@@ -41,6 +45,7 @@ sunLight.castShadow = true;
 sunLight.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
 sunLight.shadow.bias = -0.0006;
 sunLight.shadow.normalBias = 0.08;
+sunLight.shadow.radius = 3.5; // 그림자 가장자리를 부드럽게
 Object.assign(sunLight.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 190 });
 scene.add(hemi, sunLight, sunLight.target);
 const paintLight = makeLight(renderer, scene, matchMedia('(pointer: coarse)').matches);
@@ -123,7 +128,7 @@ function newGame(keepRoad) {
   const seed = seedOverride ?? (store.mode === 'delivery' && ORDERS[store.order].seed || (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : Math.floor(Math.random() * 1e9)));
   useStage(seed);
   endT = freeze = noticeT = 0;
-  game = createGame({ wet: !!SKIES[store.sky].rain, mode: store.mode, order: store.mode === 'delivery' ? store.order : town(), seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample });
+  game = createGame({ wet: !!(SKIES[store.sky].rain || SKIES[store.sky].snow), mode: store.mode, order: store.mode === 'delivery' ? store.order : town(), seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample });
   document.body.dataset.free = game.free ? store.mode : '';
   if (store.mode === 'seoul') {
     Object.assign(game, { city, traffic: true });
@@ -857,9 +862,21 @@ function tick(dt) {
     const p = path.point(back, side, 0.1);
     fx.spawn(p, [(Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.7, (Math.random() - 0.5) * 1.2], '#f3efe9', { life: 0.75, size: 0.25, grow: 1.3, alpha: 0.42 });
   } else fx.mark(null);
+  // 눈길: 바퀴가 자국을 남기고 눈을 차올린다
+  const snowy = snowNow();
+  if (snowy && b.hopY <= 0 && b.stun <= 0) {
+    const [back, side] = [b.s - 0.47 * Math.cos(vis.yaw), b.x - 0.47 * Math.sin(vis.yaw)];
+    const wide = b.skidding ? 0.09 : 0.065;
+    fx.rut(path.point(back, side - wide, 0.045), path.point(back, side + wide, 0.045));
+    if (moving && Math.random() < dt * b.v * (b.skidding ? 14 : 5)) for (let i = 0; i < 3; i++) {
+      const kick = b.skidding ? 1.8 : 1;
+      const fly = path.point(back - 1, side, 0).map((v, i) => (v - path.point(back, side, 0)[i]) * b.v * 0.22);
+      fx.spawn(path.point(back - 0.1, side, 0.1), [fly[0] + (Math.random() - 0.5) * 1.3 * kick, 0.8 + Math.random() * 1.7 * kick, fly[2] + (Math.random() - 0.5) * 1.3 * kick], duskNow() > 0.7 ? '#c3cde6' : '#ffffff', i ? { life: 0.35 + Math.random() * 0.4, size: 10.03 + Math.random() * 0.07, g: 7, alpha: 0.95 } : { life: 0.5, size: 0.2, grow: 0.9, g: 1.5, alpha: 0.16 });
+    }
+  } else fx.rut(null);
   if (input.resist && b.v > 4 && Math.random() < dt * 14) fx.spawn(path.point(b.s - 0.5, b.x, 0.06), [0, 0.5, 0], '#e9e2d8', { life: 0.4, size: 0.14, grow: 0.7, alpha: 0.4 });
   // 흩날리는 은행잎
-  if (Math.random() < dt * 16) {
+  if (!snowy && Math.random() < dt * 16) {
     const p = path.point(b.s + 8 + Math.random() * 45, (Math.random() - 0.5) * 24, 4 + Math.random() * 4);
     fx.spawn(p, [(Math.random() - 0.5) * 2, -0.9, (Math.random() - 0.5) * 2], Math.random() < 0.5 ? '#ffc21a' : '#f39a1c', { life: 5, size: -0.2, alpha: 1 });
   }
@@ -870,7 +887,7 @@ function tick(dt) {
   if ((store.mode === 'cruise' || game.city) && screen === 'play' && Math.floor(b.s / 1000) > km) { km++; notice(`${km}km 달렸습니다`, 2.2); }
   fx.rain(wet);
   if (wet && b.v > 5 && Math.random() < dt * 30) fx.spawn(path.point(b.s - 0.5, b.x, 0.08), [(Math.random() - 0.5) * 1.2, 1.6, (Math.random() - 0.5) * 1.2], '#dfe8f5', { life: 0.35, size: 0.12, g: 6, alpha: 0.5 });
-  actors.update(game, path, clock, dt, screen === 'result' || screen === 'title' ? 11 : 0, wet ? 1 : dusk);
+  actors.update(game, path, clock, dt, screen === 'result' || screen === 'title' ? 11 : 0, wet || snowy ? 1 : dusk);
   world.lights.forEach((set, i) => set(game.lights[i].state));
   placeCamera(dt);
   fx.update(dt, screen === 'play' ? b.v : 0, b.sprinting);
@@ -881,7 +898,8 @@ function tick(dt) {
 const skyNow = () => (game.free ? SKIES[store.sky] : game.job);
 const duskNow = () => skyNow().dusk ?? (1 - Math.cos(game.bike.s / 1000)) / 2;
 const wetNow = () => !!skyNow().rain;
-const DUSK = Object.fromEntries(Object.entries({ wet: '#8b93a3', far0: '#ffffff', far1: '#8d6a94', fog: '#c98a86', sun0: '#ffe2b8', sun1: '#ff9a62', hemi0: '#dcebfa', hemi1: '#a99ad6', nightFog: '#242c48', nightSun: '#a9bcff', nightHemi: '#7c87b4', nightFar: '#2b3354' }).map(([k, v]) => [k, new THREE.Color(v)]));
+const snowNow = () => !!skyNow().snow;
+const DUSK = Object.fromEntries(Object.entries({ wet: '#8b93a3', snow: '#bcc6d4', snowSun: '#ffe3c2', snowHemi: '#cfdcf2', far0: '#ffffff', far1: '#8d6a94', fog: '#c98a86', sun0: '#ffe2b8', sun1: '#ff9a62', hemi0: '#dcebfa', hemi1: '#a99ad6', nightFog: '#242c48', nightSun: '#a9bcff', nightHemi: '#7c87b4', nightFar: '#2b3354' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const look = new THREE.Vector3();
 let isFirst = false;
 function placeCamera(dt) {
@@ -956,15 +974,20 @@ function placeCamera(dt) {
   world.sky.userData.dusk.value = dusk;
   world.sky.userData.far.material.color.copy(DUSK.far0).lerp(DUSK.far1, dusk);
   world.day ||= world.fog.color.clone();
-  world.fog.color.copy(world.day).lerp(wet ? DUSK.wet : DUSK.fog, wet ? 0.85 : dusk);
+  const snowy = snowNow();
+  world.fog.color.copy(world.day).lerp(wet ? DUSK.wet : snowy ? DUSK.snow : DUSK.fog, wet || snowy ? 0.85 : dusk);
+  world.sky.userData.snow.value = snowy ? 1 : 0;
+  moveSun(world, (skyNow().night || snowy || wet) ? 0 : dusk);
   const night = skyNow().night || 0;
   world.sky.userData.night.value = night;
   if (night) { world.sky.userData.far.material.color.copy(DUSK.nightFar); world.fog.color.copy(DUSK.nightFog); }
   sunLight.color.copy(DUSK.sun0).lerp(DUSK.sun1, dusk);
-  sunLight.intensity = wet ? 0.7 : 2.7 - dusk * 0.7;
+  sunLight.intensity = wet ? 0.7 : 2.7 + dusk * 1.3; // 해가 낮으면 길에 비스듬히 닿으므로 더 세게 비춘다
   hemi.color.copy(DUSK.hemi0).lerp(DUSK.hemi1, dusk);
-  hemi.intensity = 2.5 - dusk * 0.7;
-  if (night) { sunLight.color.copy(DUSK.nightSun); sunLight.intensity = 0.55; hemi.color.copy(DUSK.nightHemi); hemi.intensity = 1.15; }
+  hemi.intensity = 0.7; // 나머지 환경광은 HDRI 하늘이 비춘다
+  if (snowNow()) { sunLight.color.copy(DUSK.snowSun); sunLight.intensity = 1.25; hemi.color.copy(DUSK.snowHemi); hemi.intensity = 0.2; }
+  scene.environmentIntensity = snowNow() ? 0.6 : 0.85;
+  if (night) { sunLight.color.copy(DUSK.nightSun); sunLight.intensity = 0.55; hemi.color.copy(DUSK.nightHemi); hemi.intensity = 1.05; }
   const c = path.point(b.s + 26, 0, 0);
   sunLight.target.position.set(...c);
   sunLight.position.copy(sunLight.target.position).addScaledVector(world.sun, 95);
@@ -997,9 +1020,35 @@ function drawMirror() {
   reflect(camera, on, on ? roadPlane() : undefined);
   if (on) bike.firstPerson(isFirst);
 }
+// 지금 하늘을 구워 환경광으로 쓴다. 하늘이 눈에 띄게 달라졌을 때만 다시 굽는다
+const pmrem = new THREE.PMREMGenerator(renderer);
+let baked = '';
+let env;
+function bakeSky() {
+  const { sky } = world;
+  const key = [world.seed, store.mode, store.sky, skyNow().id, Math.round(duskNow() * 8)].join();
+  if (key === baked) return;
+  baked = key;
+  const at = sky.position.clone();
+  sky.position.set(0, 0, 0);
+  sky.userData.lin.value = 1;
+  const next = pmrem.fromScene(sky, 0, 1, 9000);
+  sky.userData.lin.value = 0;
+  sky.position.copy(at);
+  scene.environment = next.texture;
+  env?.dispose();
+  env = next;
+}
 function draw() {
+  bakeSky();
+  SNOW.deep.value = snowNow() ? Math.min(1, 0.55 + game.bike.s / 900) : 0; // 달릴수록 눈이 쌓인다
+  SNOW.sun.value.copy(world.sun);
+  SNOW.tone.value.copy(sunLight.color).multiplyScalar(sunLight.intensity / 2.5);
+  flakes(snowNow(), camera, reduced ? 0 : clock, renderer.domElement.height, skyNow().night ? 0.6 : 1);
+  SHAFT.t.value = reduced ? 0 : clock;
+  SHAFT.power.value = store.lights.beam ? (wetNow() || snowNow() ? 1 : 0.8) : 0;
   drawMirror();
-  paintLight(camera, store.lights, { sun: world.sun, sunColor: sunLight.color, fogColor: world.fog.color, dusk: duskNow(), night: skyNow().night || 0, wet: wetNow() ? 1 : 0, ground: path.point(game.bike.s, 0, 0)[1], t: reduced ? 0 : clock });
+  paintLight(camera, store.lights, { sun: world.sun, sunColor: sunLight.color, fogColor: world.fog.color, dusk: duskNow(), night: skyNow().night || 0, wet: wetNow() ? 1 : 0, snow: snowNow(), ground: path.point(game.bike.s, 0, 0)[1], t: reduced ? 0 : clock });
 }
 
 let prev = 0;
@@ -1020,7 +1069,7 @@ function frame(now) {
 async function boot() {
   await Promise.all([document.fonts.load('40px "Do Hyeon"', '픽시'), document.fonts.load('15px "Plex KR"', '픽시')]);
   models = await loadModels([...new Set([...WORLD_MODELS, ...MOUNTAIN_MODELS, ...ACTOR_MODELS])], (p) => { $('loadbar').style.width = `${p * 100}%`; });
-  [kit, people] = await Promise.all([loadBike(), loadPeople()]);
+  [kit, people] = await Promise.all([loadBike(), loadPeople(), loadSkies(), loadTrees(matchMedia('(pointer: coarse)').matches)]);
   drawFaces();
   actors = makeActors(scene, models, people);
   mountBike();

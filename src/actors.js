@@ -1,6 +1,7 @@
 // 시뮬레이션 물체(차, 보행자, 공사 장비)를 화면에 그린다. 보이는 것만 풀에서 꺼내 쓴다.
 import * as THREE from '../vendor/three.js';
-import { Builder, flatMaterial, mat, repaint, fitCar, simplify, canvasTexture, shadowBlob } from './geo.js';
+import { makeShaft } from './shaft.js';
+import { Builder, dryMaterial as flatMaterial, mat, repaint, fitCar, simplify, canvasTexture, shadowBlob } from './geo.js';
 import { CARS } from './sim.js';
 
 const VARIANTS = {
@@ -89,7 +90,9 @@ function makeCar(geo, type, color) {
   beam.position.set(0, y, (type === 'bus' ? -len / 2 : surface(geo, w, y, -1)) - 0.03);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.35, len * 1.18).rotateX(-Math.PI / 2), shadowBlob);
   blob.position.y = 0.034;
-  g.add(tail, beam, blob);
+  const shaft = makeShaft(16);
+  shaft.position.copy(beam.position);
+  g.add(tail, beam, blob, shaft);
   const alert = makeAlert(g, type === 'truck' ? 3.6 : 3);
   const blinks = [-1, 1].map((x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.3), lampMat.blink); m.position.set(x * (w / 2 + 0.02), y + 0.1, len / 2 - 0.2); g.add(m); return m; });
   const door = new THREE.Group();
@@ -108,7 +111,7 @@ function makeCar(geo, type, color) {
   const hole = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.05, 0.95), basic('#14151d'));
   hole.position.set(-w / 2 - 0.005, 0.85, -0.5);
   g.add(hole);
-  return { obj: g, body, near: geo, far: lods.get(geo), tail, beam, blinks, door, hole, alert };
+  return { obj: g, body, near: geo, far: lods.get(geo), tail, beam, shaft, blinks, door, hole, alert };
 }
 
 // 보행자: 캐릭터 조각을 관절에 걸고 팔은 내려 둔다
@@ -216,6 +219,7 @@ export function makeActors(scene, models, people) {
       e.body.castShadow = dist < 48;
       e.tail.visible = !!(o.braking || o.alert) || (dark && !o.parked);
       e.beam.visible = (dark && !o.parked) || o.pull > 0 || (o.flash > 0 && Math.sin(time * 26) > -0.2);
+      e.shaft.visible = dark && !o.parked;
       e.alert(!!o.alert || (o.pull > 0 && o.s > bikeS) || o.flash > 1, time, o.s - bikeS);
       e.blinks.forEach((l, i) => { l.visible = on && ((o.blink || 0) * o.dir === (i ? 1 : -1) || !!o.opened || (o.pull > 0 && !i)); });
       e.door.visible = e.hole.visible = !!o.opened;

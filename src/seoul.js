@@ -1,6 +1,8 @@
 // 서울 지도를 화면에 그린다. 1.28km 섹터를 받으면 160m 칸으로 나누고, 가까운 칸만 만들어 보여 준다.
 // 칸을 만드는 일은 한 프레임에 몇 ms씩만 나눠서 한다(city.work).
 import * as THREE from '../vendor/three.js';
+import { weather } from './snow.js';
+import { plantTrees, showTrees } from './trees.js';
 import { Builder, flatMaterial, mat, canvasTexture } from './geo.js';
 import { buildSky, signTexture, signLight, shopUV, frontUV, frontOf, SHOPS } from './world.js';
 import { rng } from './sim.js';
@@ -91,7 +93,7 @@ const PITCH = 3.5; // 한 층, 한 창의 크기(m)
 const WALLS = ['#f3e9dc', '#e6cdb4', '#d9a98c', '#c98870', '#ece7df', '#d8dde0', '#e9d6b0', '#cfc0b4', '#b97a63', '#e2dccf'].map(C);
 const OFFICE = ['#f1f4f7', '#dfe6ec', '#cfd9e2', '#e9e3d8', '#c4ced8', '#d7cfc6'].map(C);
 const ROOFS = ['#6f9a77', '#7ba583', '#a9a39d', '#b5afa8', '#6f9a77', '#98938e'].map(C); // 옥상 방수 페인트의 초록이 많다
-const LEAF = ['#f2b01e', '#e8871e', '#d9642b', '#a8ab45', '#7f9c46', '#f7c948', '#c9502c'].map(C);
+const LEAF = ['#f2b01e', '#e8871e', '#d9642b', '#a8ab45', '#7f9c46', '#f7c948', '#c9502c'].map((k) => C(k).clone().multiplyScalar(1.5));
 
 export function buildSeoul(scene, city, models) {
   const root = new THREE.Group();
@@ -103,10 +105,10 @@ export function buildSeoul(scene, city, models) {
   sky.scale.setScalar(9); // 멀리 남산이 하늘보다 앞에 오게 한다
   const fog = new THREE.Fog('#e8ccb8', 140, 540);
 
-  const paint = [0, 1].map((k) => new THREE.MeshLambertMaterial({ map: facade(k), emissiveMap: facade(k, true), emissive: '#ffffff', emissiveIntensity: 0, vertexColors: true, side: THREE.DoubleSide }));
+  const paint = [0, 1].map((k) => new THREE.MeshLambertMaterial({ map: facade(k), emissiveMap: facade(k, true), emissive: '#ffffff', emissiveIntensity: 0, vertexColors: true, side: THREE.DoubleSide })).map((m) => weather(m));
   const signTex = signTexture();
   const signMat = new THREE.MeshLambertMaterial({ map: signTex, vertexColors: true, emissive: '#ffffff', emissiveMap: signLight(), emissiveIntensity: 0.22 });
-  const solid = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const solid = weather(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, visible: false });
 
   // ---------- 섹터를 칸으로 나눠 담는다 ----------
@@ -435,25 +437,13 @@ export function buildSeoul(scene, city, models) {
   }
 
   // ---------- 나무 ----------
-  const crown = new THREE.IcosahedronGeometry(1, 1);
-  const puff = new Builder().at(mat(0, 3.6, 0, 0.3, 1.9, 2.1, 1.9)).add(crown, '#ffffff').at(mat(0.9, 2.9, 0.4, 1, 1.25)).add(crown, '#e4e4e4').at(mat(-0.8, 3.1, -0.5, 2, 1.3)).add(crown, '#f2f2f2').build();
-  const small = new Builder().at(mat(0, 3.8, 0, 0.3, 2.6, 3, 2.6)).add(new THREE.IcosahedronGeometry(1, 0), '#ffffff').build();
-  const trunk = new Builder().at(mat(0, 0, 0)).add(new THREE.CylinderGeometry(0.14, 0.2, 2.6, 5).translate(0, 1.3, 0), '#7a5540').build();
   const grove = (tile, group) => {
     const r = rng(tile.seed);
-    for (const [big, geo] of [[0, puff], [1, small]]) {
-      const list = tile.trees.filter((t) => t[2] === big);
-      if (!list.length) continue;
-      const parts = [geo, trunk].map((g) => new THREE.InstancedMesh(g, flatMaterial, list.length));
-      list.forEach(([x, z], i) => {
-        const s = 0.8 + r() * 0.5;
-        const m = mat(x, height(x, z), z, r() * 6, s, s * (0.9 + r() * 0.35), s);
-        parts[0].setMatrixAt(i, m); parts[1].setMatrixAt(i, m);
-        parts[0].setColorAt(i, LEAF[Math.floor(r() ** (big ? 0.8 : 1.6) * LEAF.length)]);
-      });
-      for (const p of parts) { p.castShadow = true; p.computeBoundingSphere(); group.add(p); }
-      parts[1].userData.close = true;
-    }
+    plantTrees(tile.trees.map(([x, z, big]) => {
+      const tall = 6.2 + r() * 3;
+      const wide = tall * (0.9 + r() * 0.3);
+      return { kind: big && r() < 0.3 ? 'pine' : 'oak', color: LEAF[Math.floor(r() ** (big ? 0.8 : 1.6) * LEAF.length)], m: mat(x, height(x, z), z, r() * 6, wide, tall, wide) };
+    }), group);
   };
 
   // 신호등 기둥. 켜진 불은 따로 그린다.
@@ -646,6 +636,7 @@ export function buildSeoul(scene, city, models) {
           if (t.far > view + 260) { free(t); t.dead = false; continue; }
           t.mesh.visible = t.far < view;
           for (const m of t.mesh.children) { m.visible = !m.userData.close || t.far < CLOSE; m.castShadow = m.userData.cast && t.far < 130; }
+          showTrees(t.mesh, t.far);
         } else if (!t.busy && t.far < view && (!next || t.far < next.far)) next = t;
       }
       marks.visible = true;

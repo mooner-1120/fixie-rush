@@ -1,5 +1,6 @@
 // 픽시와 라이더. 고정기어라 페달, 다리, 뒷바퀴가 항상 함께 움직인다.
 import * as THREE from '../vendor/three.js';
+import { makeShaft } from './shaft.js';
 import { canvasTexture, shadowBlob, flatMaterial, emissiveOf } from './geo.js';
 import { makeCloth } from './cloth.js';
 
@@ -19,10 +20,12 @@ export const PARTS = {
 };
 
 const R = 0.35;
-const GOLD = '#ffce2e'; // 비친 색과 곱해지므로 견본보다 밝게 잡는다
+const GOLD = '#ffc53a'; // 비친 색과 곱해지므로 견본보다 밝게 잡는다
 const UP = new THREE.Vector3(0, 1, 0);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lam = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
+// 자전거 재질: 금속, 도장, 고무, 가죽을 거칠기와 금속성으로 나눈다
+const pbr = (hex, roughness, metalness = 0, more) => new THREE[more ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial']({ color: new THREE.Color(hex).multiplyScalar(metalness > 0.8 ? 0.55 : 1), roughness, metalness, ...more });
 const dir = new THREE.Vector3();
 
 function limb(r0, r1, material) {
@@ -110,8 +113,8 @@ const dish = (pts) => new THREE.LatheGeometry([...pts, ...pts.map(([r, y]) => [r
 
 function makeWheel(kind, skin, tireColor) {
   const g = new THREE.Group();
-  const tire = lam(tireColor);
-  const metal = lam('#dfe3ea');
+  const tire = pbr(tireColor, 0.88);
+  const metal = pbr('#dfe3ea', 0.2, 1);
   const t = new THREE.Mesh(new THREE.TorusGeometry(R - 0.018, 0.02, 8, 36), tire);
   t.castShadow = true;
   g.add(t);
@@ -147,19 +150,6 @@ function makeWheel(kind, skin, tireColor) {
   return spin;
 }
 
-// 도금 프레임에 비치는 하늘과 땅
-const mirrors = {};
-const skyMirror = (gold) => {
-  if (mirrors[gold]) return mirrors[gold];
-  const mirror = mirrors[gold] = canvasTexture(64, 128, (x) => {
-    const g = x.createLinearGradient(0, 0, 0, 128);
-    for (const [at, c] of gold ? [[0, '#d9d9d9'], [0.34, '#ffffff'], [0.49, '#ffffff'], [0.53, '#a8a29a'], [0.62, '#cfcac0'], [1, '#f4f0e8']] : [[0, '#8fb8e6'], [0.36, '#ffffff'], [0.48, '#ffffff'], [0.5, '#2b3040'], [0.62, '#5c6272'], [1, '#a9a098']]) g.addColorStop(at, c);
-    x.fillStyle = g; x.fillRect(0, 0, 64, 128);
-  });
-  mirror.mapping = THREE.EquirectangularReflectionMapping;
-  return mirror;
-};
-
 // look: PARTS의 종류마다 고른 id. kit: 자전거 모델 조각, people: 캐릭터별 몸 조각
 export function makeBike(look, kit, people) {
   const flat = flatMaterial.clone();
@@ -167,11 +157,11 @@ export function makeBike(look, kit, people) {
   const lean = new THREE.Group();   // 기울기
   root.add(lean);
   const hex = (kind) => PARTS[kind][look[kind]].color;
-  const skins = { paint: lam(hex('frame')), leather: lam(hex('seat')), tyre: lam(hex('tire')), rim: lam(hex('rim')), chrome: lam('#cfd4dc'), trim: lam('#262838') };
+  const skins = { paint: pbr(hex('frame'), 0.42, 0.25, { clearcoat: 1, clearcoatRoughness: 0.06 }), leather: pbr(hex('seat'), 0.6), tyre: pbr(hex('tire'), 0.88), rim: pbr(hex('rim'), 0.3, 0.85), chrome: pbr('#dfe3ea', 0.16, 1), trim: pbr('#262838', 0.45, 0.3) };
   skins.tape = skins.leather;
   const { shine, glow } = PARTS.frame[look.frame];
-  if (shine) skins.paint = new THREE.MeshPhongMaterial({ color: look.frame === 'plated' ? GOLD : hex('frame'), specular: '#ffffff', shininess: shine, envMap: skyMirror(look.frame === 'plated'), reflectivity: 1 });
-  if (look.rim === 'gold') skins.rim = new THREE.MeshPhongMaterial({ color: GOLD, specular: '#ffffff', shininess: 60, envMap: skyMirror(true), reflectivity: 0.9 });
+  if (shine) skins.paint = pbr(look.frame === 'plated' ? GOLD : hex('frame'), 0.09, 1);
+  if (look.rim === 'gold') skins.rim = pbr(GOLD, 0.16, 1);
   if (glow) Object.assign(skins.paint, { emissive: new THREE.Color(hex('frame')), emissiveIntensity: 0.75 });
   const group = (name, parent) => {
     const g = new THREE.Group();
@@ -345,9 +335,11 @@ export function makeBike(look, kit, people) {
   root.add(blob);
 
   // 밤길을 비추는 앞등: 바닥에 번지는 빛
-  const beam = new THREE.Mesh(new THREE.PlaneGeometry(8, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#5c5440', alphaMap: shadowBlob.alphaMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  beam.position.set(0, 0.05, -9.5);
-  root.add(beam);
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(9, 26).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#5c5440', alphaMap: shadowBlob.alphaMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  beam.position.set(0, 0.05, -14.5);
+  const shaft = makeShaft(30);
+  shaft.position.set(0, 0.95, -0.6);
+  root.add(beam, shaft);
 
   // p: { v, crank, steer, lean, stand, skid, crash, side, rest, t }
   // crash: 충돌 진행도 0~1 (0이면 평상시), rest: 서 있을 때 자세 'ready' | 'win' | 'fail'
@@ -376,7 +368,7 @@ export function makeBike(look, kit, people) {
     lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75 + (p.air > 0 ? p.rise * 0.09 : 0); // 앞바퀴부터 들고 앞바퀴부터 내린다
     blob.position.y = 0.035 - (p.air || 0);
     beam.position.y = 0.05 - (p.air || 0);
-    beam.visible = !!p.dark;
+    beam.visible = shaft.visible = !!p.dark;
     back.emissiveIntensity = p.dark ? 1 : 0;
     lean.position.y = Math.sin(buck * Math.PI) * 0.22 + fall * 0.1;
 
@@ -485,7 +477,7 @@ export function makeBike(look, kit, people) {
 
   // 다시 일어선 뒤 잠깐 비쳐 보인다
   const mats = new Set();
-  root.traverse((o) => { if (o !== blob && o !== beam && o.material) for (const m of [o.material].flat()) mats.add(m); });
+  root.traverse((o) => { if (![blob, beam, shaft].includes(o) && o.material) for (const m of [o.material].flat()) mats.add(m); });
   let shown = 1;
   const fade = (k) => { if (k !== shown) for (const m of mats) { m.transparent = k < 1; m.opacity = k; m.needsUpdate = true; } shown = k; };
   // 1인칭: 머리와 몸통은 화면에서만 빼고(그림자는 남는다) 눈 자리를 알려 준다. 스키드로 몸을 실으면 몸통이 눈앞까지 나온다

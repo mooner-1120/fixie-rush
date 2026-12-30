@@ -1,6 +1,7 @@
 // 도로 경로와 도심 풍경
 import * as THREE from '../vendor/three.js';
-import { wetRoad } from './mirror.js';
+import { weather } from './snow.js';
+import { plantTrees, showTrees } from './trees.js';
 import { shadowBlob, Builder, flatMaterial, mat, canvasTexture, emissiveOf } from './geo.js';
 import { LEN, CURB, ORDERS, rng } from './sim.js';
 
@@ -266,10 +267,29 @@ function panesOf(name, g) {
 
 const LOW = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'].map((k) => `city/building-${k}`);
 const HIGH = ['building-m', 'building-n', 'building-skyscraper-a', 'building-skyscraper-b', 'building-skyscraper-c', 'building-skyscraper-d', 'building-skyscraper-e'].map((k) => `city/${k}`);
-const TREES = ['oak', 'fat'].map((k) => `nature/tree-${k}-fall`);
-export const WORLD_MODELS = [...LOW, ...HIGH, ...TREES, 'city/detail-parasol-a', 'city/detail-awning-wide', 'roads/light-curved', 'roads/electricity-pole-single', 'roads/dumpster'];
+export const WORLD_MODELS = [...LOW, ...HIGH, 'city/detail-parasol-a', 'city/detail-awning-wide', 'roads/light-curved', 'roads/electricity-pole-single', 'roads/dumpster'];
 
 const MOUNTAIN = [[-1.0, 0.05], [-0.8, 0.1], [-0.62, 0.075], [-0.45, 0.15], [-0.3, 0.12], [-0.16, 0.19], [-0.05, 0.225], [0.07, 0.17], [0.2, 0.12], [0.36, 0.16], [0.5, 0.1], [0.7, 0.13], [0.86, 0.07], [1.0, 0.05]];
+
+// Poly Haven의 HDRI 하늘 석 장. 모든 무대가 함께 쓴다
+const PANO = { dayMap: { value: null }, duskMap: { value: null }, snowMap: { value: null } };
+export const loadSkies = () => Promise.all([['dayMap', 'day'], ['duskMap', 'sunset'], ['snowMap', 'snow']].map(async ([k, name]) => {
+  const t = await new THREE.TextureLoader().loadAsync(`assets/sky/${name}.webp`);
+  t.wrapS = THREE.RepeatWrapping;
+  t.generateMipmaps = false;
+  t.minFilter = THREE.LinearFilter;
+  PANO[k].value = t;
+}));
+const SUN_AT = [0.5947, 0.6655, 0.6025]; // 그림에서 해가 있는 가로 자리
+
+// 해가 기울면 길 앞쪽 낮은 곳으로 내려간다. HDRI의 해가 늘 조명 방향에 오도록 하늘을 돌린다
+const SUNSET = new THREE.Vector3(0.16, 0.27, -0.95).normalize();
+export function moveSun(world, dusk) {
+  world.high ||= world.sun.clone();
+  world.sun.copy(world.high).lerp(SUNSET, THREE.MathUtils.smoothstep(dusk, 0, 0.8)).normalize();
+  const at = (v) => 0.5 + Math.atan2(v.z, v.x) / (Math.PI * 2);
+  world.sky.userData.turn.value.set(SUN_AT[0] - at(world.high), SUN_AT[1] - at(SUNSET), SUN_AT[2] - at(world.sun));
+}
 
 export function buildSky(scene, sun, city = true) {
   const sky = new THREE.Group();
@@ -277,25 +297,27 @@ export function buildSky(scene, sun, city = true) {
     new THREE.SphereGeometry(480, 32, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { sun: { value: sun }, dusk: { value: 0 }, rain: { value: 0 }, night: { value: 0 } },
+      uniforms: { sun: { value: sun }, dusk: { value: 0 }, rain: { value: 0 }, night: { value: 0 }, snow: { value: 0 }, lin: { value: 0 }, turn: { value: new THREE.Vector3() }, ...PANO },
       vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-      fragmentShader: `varying vec3 d; uniform vec3 sun; uniform float dusk; uniform float rain; uniform float night;
+      fragmentShader: `varying vec3 d; uniform vec3 sun, turn; uniform float dusk, rain, night, snow, lin; uniform sampler2D dayMap, duskMap, snowMap;
+        // HDRI의 위쪽 절반. 밝기를 x/(1+x)로 눌러 담아 두었으므로 되돌린다
+        vec3 pano(sampler2D map, vec3 n, float turn){ vec3 c = pow(texture2D(map, vec2(atan(n.z, n.x) / 6.2831853 + .5 + turn, clamp(1. - acos(clamp(n.y, 0., 1.)) / 1.5707963, .002, .998))).rgb, vec3(2.2)); return c / (1.004 - c); }
         void main(){
           vec3 n = normalize(d); float h = max(n.y, 0.);
-          vec3 c = mix(vec3(1., .80, .60), vec3(.55, .78, .93), smoothstep(0., .22, h));
-          c = mix(c, vec3(.20, .47, .80), smoothstep(.18, .85, h));
-          vec3 d1 = mix(vec3(1., .56, .36), vec3(.62, .42, .62), smoothstep(0., .25, h));
-          c = mix(c, mix(d1, vec3(.16, .19, .42), smoothstep(.15, .8, h)), dusk);
-          c = mix(c, mix(vec3(.50, .54, .62), vec3(.30, .34, .44), smoothstep(0., .5, h)) * (1. - dusk * .5), rain);
-          float g = max(dot(n, sun), 0.) * (1. - rain);
-          c += vec3(1., .72, .38) * (pow(g, 9.) * .28 + pow(g, 350.) * 1.4);
-          float w = sin(n.x * 7. + n.z * 3.) * .5 + sin(n.x * 17. - n.z * 11.) * .25 + sin(n.y * 38. + n.x * 5.) * .55;
-          c = mix(c, vec3(1., .95, .88), smoothstep(.55, 1.15, w) * smoothstep(.06, .2, h) * (1. - smoothstep(.42, .7, h)) * .55);
-          vec3 dark = mix(vec3(.17, .20, .34), vec3(.03, .05, .13), smoothstep(0., .45, h));
+          vec3 c = pano(dayMap, n, turn.x) * vec3(1.5, 1.75, 1.9) + vec3(1., .82, .62) * .3 * exp(-h * 9.);
+          c = mix(c, pano(duskMap, n, turn.y) * vec3(1.05, .8, .78), smoothstep(0., .8, dusk));
+          c = mix(c, pano(snowMap, n, turn.z) * vec3(.86, .88, .92), snow);
+          c = mix(c, pow(mix(vec3(.50, .54, .62), vec3(.30, .34, .44), smoothstep(0., .5, h)) * (1. - dusk * .5), vec3(2.2)) * 1.3, rain);
+          vec3 dark = pow(mix(vec3(.17, .20, .34), vec3(.03, .05, .13), smoothstep(0., .45, h)), vec3(2.2)) * 1.1;
           vec3 q = floor(n * 90.); float s = fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-          dark += vec3(.9, .92, 1.) * step(.9975, s) * smoothstep(.1, .35, h) * (1. - smoothstep(.12, .42, length(fract(n * 90.) - .5)));
+          dark += vec3(.9, .92, 1.) * step(.9975, s) * smoothstep(.1, .35, h) * (1. - smoothstep(.12, .42, length(fract(n * 90.) - .5))) * (1. - lin);
           c = mix(c, dark, night);
-          gl_FragColor = vec4(c, 1.);
+          if (lin > 0.) { // 환경광: 지평선 언저리는 건물과 산이, 아래는 땅이 가려 어둡다
+            float roof = .1 + .07 * sin(atan(n.z, n.x) * 9.) + .05 * sin(atan(n.z, n.x) * 23.);
+            c = mix(min(c, 24.), min(c, 2.) * vec3(.2, .22, .26) + .03, smoothstep(.03, -.03, n.y - roof));
+            gl_FragColor = vec4(c, 1.); return; }
+          c = 1. - exp(-c * 1.15);
+          gl_FragColor = vec4(pow(c, vec3(1. / 2.2)), 1.);
         }`,
     }),
   );
@@ -320,7 +342,8 @@ export function buildSky(scene, sun, city = true) {
   }
   const far = new THREE.Mesh(b.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
   sky.add(far);
-  sky.userData = { dusk: dome.material.uniforms.dusk, rain: dome.material.uniforms.rain, night: dome.material.uniforms.night, far };
+  const { dusk, rain, night, snow, lin, turn } = dome.material.uniforms;
+  sky.userData = { dusk, rain, night, snow, lin, turn, far };
   sky.traverse((o) => { o.frustumCulled = false; o.renderOrder = -1; });
   scene.add(sky);
   return sky;
@@ -349,7 +372,7 @@ export function buildWorld(scene, models, path, town = 0) {
   const rest = new THREE.Group(); // 배달 모드에서만 보이는 앞뒤와 도착 지점
   scene.add(tile, rest);
   const roadMat = new THREE.MeshLambertMaterial({ map: roadTex ||= roadTexture(), emissive: '#ffffff', emissiveMap: roadGlow ||= emissiveOf(roadTex, 190, 230), emissiveIntensity: 0 });
-  wetRoad(roadMat);
+  weather(roadMat, [CURB, 3.4]);
   for (const [s0, s1, parent] of [[-BACK, 0, scene], [0, LEN, tile], [LEN, LEN + AHEAD - 6, rest]]) {
     const road = new THREE.Mesh(ribbon(path, s0, s1, -CURB, CURB, 0, 0, 3, 12), roadMat);
     road.receiveShadow = true;
@@ -363,31 +386,14 @@ export function buildWorld(scene, models, path, town = 0) {
   // 건물, 벽 색 조합을 미리 만들어 둔다
   const walls = {};
   const tinted = (name) => { const k = Math.floor(rand() * WALLS.length); return (walls[name + k] ||= tintWalls(models[name], WALLS[k])); };
-  const leaf = look.leaf.map((hex) => TREES.map((t) => {
-    const g = models[t].clone();
-    const a = g.attributes.color;
-    const c = new THREE.Color();
-    const to = new THREE.Color(hex);
-    const crown = [];
-    for (let i = 0; i < a.count; i++) { c.fromBufferAttribute(a, i); if (c.b < 0.2) { crown[i] = true; a.setXYZ(i, to.r * 1.35, to.g * 1.35, to.b * 1.35); } }
-    // 잎 덩어리만 떼어 작게 덧붙여 나무마다 실루엣을 다르게 한다
-    const puff = g.clone();
-    puff.setIndex([...g.index.array].filter((_, i, all) => crown[all[i - (i % 3)]]));
-    puff.computeBoundingBox();
-    const y0 = puff.boundingBox.getCenter(new THREE.Vector3()).y;
-    const lump = (x, y, z, s) => mat(x, y0 + y - y0 * s, z, x * 9, s);
-    return [
-      new Builder().add(g).add(puff, undefined, lump(0.17, -0.03, 0.08, 0.66)).add(puff, undefined, lump(-0.15, 0.09, -0.1, 0.62)).build(),
-      new Builder().add(g).add(puff, undefined, lump(0.05, 0.2, 0.02, 0.6)).add(puff, undefined, lump(-0.18, -0.06, 0.07, 0.55)).build(),
-    ];
-  }).flat());
+  const leaf = look.leaf.map((hex) => new THREE.Color(hex).multiplyScalar(1.5));
 
   const lamp = rng(look.seed + 1); // 불 켜진 창은 따로 뽑아 거리 배치가 바뀌지 않게 한다
   const LAMP = ['#ffd58a', '#ffc56b', '#ffe6b8', '#ffb052', '#cfe4ff'];
   const chunks = new Map();
   const chunk = (s) => {
     const k = Math.floor(s / 90);
-    if (!chunks.has(k)) chunks.set(k, { b: new Builder(), solid: new Builder(), shade: new Builder(), lit: new Builder(), back: new Builder(), signs: new Builder() });
+    if (!chunks.has(k)) chunks.set(k, { b: new Builder(), solid: new Builder(), shade: new Builder(), lit: new Builder(), back: new Builder(), signs: new Builder(), trees: [] });
     return chunks.get(k);
   };
   const S1 = LEN + AHEAD - 40;
@@ -533,12 +539,12 @@ export function buildWorld(scene, models, path, town = 0) {
     let i = 0;
     for (let s = -84; s < S1; s += 12.5, i++) {
       if (crossAt(s, 13) || (side > 0 && s > -8 && s < 8)) continue; // 출발할 때 카메라를 가리는 나무는 뺀다
-      const { b, lit } = chunk(s);
-      const t = Math.floor(rand() * 4);
-      const g = leaf[Math.floor(rand() * 4)][t];
+      const { b, lit, trees } = chunk(s);
+      const wide = 0.9 + rand() * 0.25;
+      const color = leaf[Math.floor(rand() * 4)];
       const sc = 4.6 + rand() * 1.6;
       b.at(path.matrix(s, side * 11, 0.1)).box(0, 0.05, 0, 1.3, 0.05, 1.3, dirt);
-      b.at(path.matrix(s, side * 11, 0.1, rand() * 6, sc * 0.9, sc, sc * 0.9)).add(g);
+      trees.push({ kind: 'oak', color, m: path.matrix(s, side * 11, 0.1, rand() * 6, sc * 1.5 * wide, sc * 1.5, sc * 1.5 * wide) });
       if (i % 3 === 1) {
         const yaw = side > 0 ? -Math.PI / 2 : Math.PI / 2;
         b.at(path.matrix(s + 6, side * 9.75, 0.16, yaw, 12)).add(models['roads/light-curved']);
@@ -604,7 +610,7 @@ export function buildWorld(scene, models, path, town = 0) {
 
   const litMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide });
   const shadeMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-  for (const [k, { b, solid, shade, lit, back, signs }] of chunks) {
+  for (const [k, { b, solid, shade, lit, back, signs, trees }] of chunks) {
     const parent = k < 0 ? scene : k < LEN / 90 ? tile : rest;
     const mesh = new THREE.Mesh(b.build(), flatMaterial);
     mesh.castShadow = mesh.receiveShadow = true;
@@ -616,6 +622,7 @@ export function buildWorld(scene, models, path, town = 0) {
     const group = new THREE.Group();
     group.userData.k = k;
     group.add(mesh, town, box, new THREE.Mesh(lit.build(), litMat), new THREE.Mesh(back.build(), flatMaterial), new THREE.Mesh(signs.build(), signMat));
+    plantTrees(trees, group);
     parent.add(group);
   }
 
@@ -685,7 +692,7 @@ export function buildWorld(scene, models, path, town = 0) {
     sky.userData.far.rotation.y = loop ? -end.h * (s / LEN) : 0; // 바퀴마다 길이 조금씩 돌아도 남산이 앞에 남는다
     if (loop) put(next, back ? k - 1 : k + 1);
     // 안개 너머 구간은 그리지 않는다
-    const cull = (group, base) => { for (const o of group.children) if (o.userData.k !== undefined) { const d = base + o.userData.k * 90 - s; o.visible = d > -200 && d < 330; } };
+    const cull = (group, base) => { for (const o of group.children) if (o.userData.k !== undefined) { const d = base + o.userData.k * 90 - s; o.visible = d > -200 && d < 330; showTrees(o, Math.max(d, -90 - d)); } };
     cull(tile, k * LEN);
     cull(rest, 0);
     cull(next, (back ? k - 1 : k + 1) * LEN);

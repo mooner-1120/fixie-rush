@@ -1,5 +1,6 @@
 // 연기, 불꽃, 은행잎, 타이어 자국, 속도선
 import * as THREE from '../vendor/three.js';
+import { canvasTexture } from './geo.js';
 
 const MAX = 420;
 const MARKS = 500;
@@ -16,7 +17,7 @@ export function makeFx(scene, camera) {
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     vertexShader: `attribute vec4 tint; attribute float size; varying vec4 c; varying float leaf, a, bit;
-      void main(){ c = tint; leaf = step(size, 0.); bit = step(size, .17) * (1. - leaf); a = position.y * 2.3 + position.x; vec4 p = modelViewMatrix * vec4(position,1.); gl_PointSize = leaf > .5 && -p.z < 3.5 ? 0. : abs(size) * 700. / max(-p.z, .3); // 눈앞의 잎은 그리지 않는다
+      void main(){ c = tint; leaf = step(size, 0.); bit = step(size, .17) * (1. - leaf); a = position.y * 2.3 + position.x; vec4 p = modelViewMatrix * vec4(position,1.); gl_PointSize = leaf > .5 && -p.z < 3.5 ? 0. : abs(size > 9. ? size - 10. : size) * 700. / max(-p.z, .3); // 눈앞의 잎은 그리지 않는다
       gl_Position = projectionMatrix * p; }`,
     fragmentShader: `varying vec4 c; varying float leaf, a, bit; void main(){
       vec2 q = gl_PointCoord - .5; float d = length(q);
@@ -33,7 +34,7 @@ export function makeFx(scene, camera) {
   scene.add(points);
   const color = new THREE.Color();
   let next = 0;
-  // 물방울과 불꽃처럼 작은 알갱이(0.2 이하)는 짧은 빛줄기로 그린다
+  // 물방울과 불꽃처럼 작은 알갱이(0.2 이하)는 짧은 빛줄기로 그린다. 크기에 10을 더하면 작아도 둥글게 그린다
   function spawn(p, v, hex, { life = 0.6, size: sz = 0.2, grow = 0, g = 0, alpha = 0.6 } = {}) {
     const i = next++ % MAX;
     const q = ps[i];
@@ -45,15 +46,57 @@ export function makeFx(scene, camera) {
     size[i] = sz;
   }
 
-  const mPos = new Float32Array(MARKS * 12);
-  const mGeo = new THREE.BufferGeometry();
-  mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
-  mGeo.setIndex(Array.from({ length: MARKS }, (_, i) => [0, 1, 2, 2, 1, 3].map((k) => i * 4 + k)).flat());
-  const marks = new THREE.Mesh(mGeo, new THREE.MeshBasicMaterial({ color: '#14151d', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
-  marks.frustumCulled = false;
-  scene.add(marks);
-  let mi = 0;
-  let last = null;
+  // 바퀴가 지나간 자리를 이어 붙이는 띠. 두 점(왼쪽, 오른쪽)씩 받고, null이면 끊는다
+  const strip = (material) => {
+    const at = new Float32Array(MARKS * 12);
+    const uv = new Float32Array(MARKS * 8);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(at, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: MARKS * 4 }, () => [0, 1, 0]).flat(), 3));
+    g.setIndex(Array.from({ length: MARKS }, (_, i) => [0, 1, 2, 2, 1, 3].map((k) => i * 4 + k)).flat());
+    const m = new THREE.Mesh(g, material);
+    m.frustumCulled = false;
+    m.receiveShadow = true;
+    scene.add(m);
+    let [n, last, len] = [0, null, 0];
+    const add = (l, r) => {
+      if (l && last) {
+        const e = len + Math.hypot(l[0] - last[0][0], l[2] - last[0][2]) / 0.16;
+        const k = n++ % MARKS;
+        at.set([...last[0], ...last[1], ...l, ...r], k * 12);
+        uv.set([0, len, 1, len, 0, e, 1, e], k * 8);
+        len = e % 64;
+        g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = true;
+      }
+      last = l ? [l, r] : null;
+    };
+    return { add, far: (p) => !last || Math.hypot(p[0] - last[0][0], p[2] - last[0][2]) > 0.14, clear() { at.fill(0); g.attributes.position.needsUpdate = true; last = null; } };
+  };
+  const marks = strip(new THREE.MeshBasicMaterial({ color: '#14151d', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+  // 눈에 파인 바퀴 자국: 옆 턱과 트레드 무늬를 높이로 그려 노멀 맵을 만든다
+  const [W, H] = [64, 128];
+  const high = (x, y) => {
+    const u = Math.abs(((x + 0.5) / W) * 2 - 1);
+    const wall = THREE.MathUtils.smoothstep(u, 0.42, 0.7) - THREE.MathUtils.smoothstep(u, 0.74, 1) * 0.75; // 눈이 밀려 솟은 테두리
+    return wall + (u < 0.45 ? 0.16 * (Math.sin(((y / H) * 4 + u * 1.6) * Math.PI * 2) > 0.2 ? 1 : 0) : 0);
+  };
+  const paint = (of, srgb) => {
+    const t = canvasTexture(W, H, (x) => {
+      const img = x.createImageData(W, H);
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) img.data.set(of(i, j), (j * W + i) * 4);
+      x.putImageData(img, 0, 0);
+    });
+    if (!t) return t;
+    t.wrapT = THREE.RepeatWrapping;
+    if (!srgb) t.colorSpace = THREE.NoColorSpace;
+    return t;
+  };
+  const rut = strip(new THREE.MeshLambertMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, normalScale: new THREE.Vector2(1.6, 1.6),
+    normalMap: paint((i, j) => { const n = new THREE.Vector3((high(i - 1, j) - high(i + 1, j)) * 5, (high(i, (j + 1) % H) - high(i, (j + H - 1) % H)) * 3, 1).normalize(); return [n.x * 127 + 128, n.y * 127 + 128, n.z * 127 + 128, 255]; }),
+    map: paint((i, j) => { const k = Math.min(1, high(i, j)); const u = Math.abs(((i + 0.5) / W) * 2 - 1); return [120 + 112 * k, 138 + 100 * k, 172 + 74 * k, 235 * (1 - THREE.MathUtils.smoothstep(u, 0.72, 1))]; }, true),
+  }));
 
   const N = 90;
   const lp = new Float32Array(N * 12);
@@ -82,15 +125,10 @@ export function makeFx(scene, camera) {
   return {
     rain(on) { rain.visible = on; },
     spawn,
-    // 뒷바퀴 접지점 두 점(왼쪽, 오른쪽)을 이어 붙인다. null이면 끊는다.
-    mark(l, r) {
-      if (l && last) {
-        mPos.set([...last[0], ...last[1], ...l, ...r], (mi++ % MARKS) * 12);
-        mGeo.attributes.position.needsUpdate = true;
-      }
-      last = l ? [l, r] : null;
-    },
-    reset() { mPos.fill(0); mGeo.attributes.position.needsUpdate = true; for (const q of ps) q.life = 0; pos.fill(-999); last = null; },
+    mark: marks.add, // 미끄러진 검은 자국
+    // 눈 위의 바퀴 자국. 점을 띄엄띄엄 놓아 길게 남긴다
+    rut(l, r) { if (!l || rut.far(l)) rut.add(l, r); },
+    reset() { marks.clear(); rut.clear(); for (const q of ps) q.life = 0; pos.fill(-999); },
     update(dt, speed, sprinting) {
       ps.forEach((q, i) => {
         if (q.life <= 0) return;

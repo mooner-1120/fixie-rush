@@ -1,6 +1,7 @@
 // 산길 다운힐: 달리는 만큼 길과 지형을 새로 만들고 지나온 곳은 버린다.
 import * as THREE from '../vendor/three.js';
-import { wetRoad } from './mirror.js';
+import { weather } from './snow.js';
+import { plantTrees, showTrees } from './trees.js';
 import { Builder, flatMaterial, mat, canvasTexture, emissiveOf } from './geo.js';
 import { frames, ribbon, buildSky } from './world.js';
 import { rng, MODES } from './sim.js';
@@ -9,7 +10,7 @@ const STEP = 2;
 const CHUNK = 60;
 const VIEW = 8;          // 앞쪽으로 유지하는 구간 수
 const EDGE = MODES.downhill.curb;
-const NATURE = ['tree-pine-tall-a', 'tree-pine-tall-c', 'tree-pine-default-a', 'tree-pine-round-c', 'tree-oak-fall', 'tree-fat-fall', 'rock-large-a', 'rock-large-c', 'rock-large-e', 'rock-tall-a'].map((k) => `nature/${k}`);
+const NATURE = ['rock-large-a', 'rock-large-c', 'rock-large-e', 'rock-tall-a'].map((k) => `nature/${k}`);
 export const MOUNTAIN_MODELS = NATURE;
 
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -78,12 +79,12 @@ function roadTexture() {
 }
 
 let roadMat;
-const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const groundMat = weather(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
 
 export function buildMountain(scene, models, seed) {
   roadMat ||= new THREE.MeshLambertMaterial({ map: roadTexture(), emissive: '#ffffff', emissiveIntensity: 0 });
   roadMat.emissiveMap ||= emissiveOf(roadMat.map, 190, 230);
-  wetRoad(roadMat);
+  weather(roadMat, [EDGE, 3.75]);
   const root = new THREE.Group();
   scene.add(root);
   const path = makeMountainPath(seed);
@@ -91,7 +92,6 @@ export function buildMountain(scene, models, seed) {
   const sky = buildSky(root, sun, false);
   const fog = new THREE.Fog('#b3aabf', 70, 285);
 
-  // 나무 색을 단풍 산에 맞춘다: 짙은 솔숲 사이로 붉고 노란 나무
   const recolor = (g, leaf, isLeaf) => {
     const out = g.clone();
     const a = out.attributes.color;
@@ -100,9 +100,11 @@ export function buildMountain(scene, models, seed) {
     for (let i = 0; i < a.count; i++) { c.fromBufferAttribute(a, i); if (isLeaf(c)) a.setXYZ(i, to.r, to.g, to.b); }
     return out;
   };
-  const pines = NATURE.slice(0, 4).flatMap((n) => ['#2f6b4a', '#3c7a4c', '#28594a'].map((k) => recolor(models[n], k, (c) => c.g > c.r)));
-  const maples = NATURE.slice(4, 6).flatMap((n) => ['#ff6a2a', '#f03a24', '#ffb01f', '#ff8f1c'].map((k) => recolor(models[n], k, (c) => c.b < 0.2)));
-  const rocks = NATURE.slice(6).map((n) => recolor(models[n], '#a79c94', () => true));
+  // 짙은 솔숲 사이로 붉고 노란 나무
+  const tone = (kind, list) => list.map((k) => [kind, new THREE.Color(k).multiplyScalar(kind === 'oak' ? 1.6 : 1)]);
+  const pines = tone('pine', ['#ffffff', '#d5e2d0', '#c2d4cc']);
+  const maples = tone('oak', ['#ff6a2a', '#f03a24', '#ffb01f', '#ff8f1c']);
+  const rocks = NATURE.map((n) => recolor(models[n], '#a79c94', () => true));
 
   const tufts = ['#c9a24a', '#8f8a3c', '#b5782f', '#6f7a3a'].map((k) => {
     const t = new Builder();
@@ -253,7 +255,13 @@ export function buildMountain(scene, models, seed) {
       const y = Math.min(...[[0, 0], [foot, 0], [-foot, 0], [0, foot], [0, -foot]].map(([a, c]) => meshY(px + a, pz + c)));
       b.at(mat(px, y - 0.15, pz, rnd() * 6.3, sc, sc * (0.9 + rnd() * 0.3), sc)).add(list[Math.floor(rnd() * list.length)]);
     };
-    const tree = (s, px, pz) => plant(rnd() < (Math.sin(s * 0.021 + Math.sign(px - path.sample(s).x)) > 0.1 ? 0.75 : 0.3) ? maples : pines, 5.5 + rnd() * 4.5, px, pz, 0.4);
+    const trees = [];
+    const grow = (list, sc, px, pz) => {
+      const [kind, color] = list[Math.floor(rnd() * list.length)];
+      const y = Math.min(...[[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].map(([a, c]) => meshY(px + a, pz + c)));
+      trees.push({ kind, color, m: mat(px, y - 0.15, pz, rnd() * 6.3, sc, sc * (0.9 + rnd() * 0.3), sc) });
+    };
+    const tree = (s, px, pz) => grow(rnd() < (Math.sin(s * 0.021 + Math.sign(px - path.sample(s).x)) > 0.1 ? 0.75 : 0.3) ? maples : pines, 7 + rnd() * 5, px, pz);
     const side = () => (rnd() < 0.5 ? 1 : -1);
     // 길이 꺾인 곳에서도 이 구간의 지형 위에 놓이도록 지형과 같은 방향으로 잰다
     const beside = (s, d) => { const q = path.sample(s); return [q.x + d / Math.cos(q.h), q.z]; };
@@ -305,6 +313,7 @@ export function buildMountain(scene, models, seed) {
     const fence = new THREE.Mesh(rails.build(), flatMaterial);
     fence.receiveShadow = true;
     g.add(props, fence);
+    plantTrees(trees, g);
     root.add(g);
     return g;
   }
@@ -319,9 +328,10 @@ export function buildMountain(scene, models, seed) {
     for (const i of want.length > 3 ? want : want.slice(0, 1)) chunks.set(i, makeChunk(i));
     for (const [i, g] of chunks) if (i < at - 2 || i > at + VIEW) {
       root.remove(g);
-      g.traverse((o) => o.geometry?.dispose());
+      g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else o.geometry?.dispose(); }); // 나무 모양은 함께 쓴다
       chunks.delete(i);
     }
+    for (const [i, g] of chunks) showTrees(g, Math.max(i * CHUNK - s, s - (i + 1) * CHUNK), 12); // 숲이 빽빽해서 자세한 나무는 바로 앞에만
   }
   // 재질과 길 그림은 다음 산길이 다시 쓴다. 하늘 재질만 여기서 버린다.
   const dispose = () => {

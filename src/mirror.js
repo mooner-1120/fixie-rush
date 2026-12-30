@@ -24,7 +24,7 @@ export function wetRoad(material) {
         f -= vec2(wetHash(i + 7.) - .5, wetHash(i + 13.) - .5) * .4; float d = length(f); return f / max(d, .01) * sin((d - t * .5) * 50.) * smoothstep(.07, 0., abs(d - t * .5)) * (1. - t); }`)
       .replace('#include <opaque_fragment>', `if (wetK > 0.) {
         float off = dot(wetP - wetO, wetN), dist = distance(wetP, cameraPosition);
-        float ok = wetK * smoothstep(.88, .97, abs(inverseTransformDirection(normalize(vNormal), viewMatrix).y)) * (1. - smoothstep(.3 + .015 * dist, .5 + .03 * dist, abs(off))) * (1. - smoothstep(45., 95., dist));
+        float ok = wetK * smoothstep(.88, .97, abs(inverseTransformDirection(normal, viewMatrix).y)) * (1. - smoothstep(.3 + .015 * dist, .5 + .03 * dist, abs(off))) * (1. - smoothstep(45., 95., dist));
         ok *= 1. - smoothstep(.01, .06, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)); // 풀밭은 비추지 않는다
         if (ok > 0.) {
           float pool = wetPool * smoothstep(.56, .66, wetNoise(wetP.xz * .23) * .72 + wetNoise(wetP.xz * .9) * .28);
