@@ -4,8 +4,9 @@
 /* 색: 도로 표지 파랑, 은행잎 노랑, 전표 종이, 밤색에 가까운 남색 잉크, 도장 빨강 */
 :root { --sign: #0b5fb0; --ginkgo: #ffc21a; --paper: #fbfcfe; --ink: #1b2a4a; --rule: #b9c9e2; --stamp: #d92b25; }
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; overflow: hidden; background: #f0cdb0; color: var(--ink); font: 15px/1.5 "Plex KR", sans-serif; user-select: none; word-break: keep-all; }
-#garage, .keys, .small, .receipt, #mute, #hud > * { zoom: var(--z, 1); }
+html, body { height: 100%; overflow: hidden; background: #f0cdb0; color: var(--ink); font: 15px/1.5 "Plex KR", sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; word-break: keep-all; }
+#garage, .keys, .small, .receipt, #mute { zoom: var(--z, 1); }
+#hud > * { zoom: var(--h, 1); }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 section { position: fixed; inset: 0; display: none; }
 body[data-screen=loading] #loading, body[data-screen=title] #title, body[data-screen=play] #hud, body[data-screen=pause] :is(#hud, #pause), body[data-screen=result] #result { display: block; }
@@ -167,3 +168,70 @@ body[data-free=seoul] .sign { width: auto; min-width: 236px; gap: 0 18px; }
 .slip #dests button { width: auto; margin: 0; padding: 5px 10px; font-size: 14px; }
 .slip #dests button[aria-pressed=true] { background: var(--sign); border-color: var(--sign); color: #fff; }
 .slip #dests button:disabled { opacity: .4; }
+
+/* ---------- 터치: 왼쪽 화면은 핸들, 오른쪽 아래는 단추 ---------- */
+#view, #title, #touch { touch-action: none; }
+.slip { touch-action: pan-y; }
+#hud, #touch { inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+body[data-touch][data-screen=play] #touch { display: block; }
+#touch { pointer-events: none; font-family: "Do Hyeon"; }
+#touch > * { pointer-events: auto; }
+#touch button { color: #fff; background: #1b2a4a8c; border: 2px solid #ffffffb0; border-radius: 50%; font-size: 15px; line-height: 1.1; word-break: keep-all; touch-action: none; }
+#touch button:is(.on, :active) { background: var(--ginkgo); color: var(--ink); border-color: #fff; }
+#steer { position: absolute; left: 0; bottom: 0; width: 45%; height: 70%; touch-action: none; }
+#steer::before { content: ""; position: absolute; left: 24px; bottom: 26px; width: 152px; height: 56px; border-radius: 28px; background: #1b2a4a70; border: 2px solid #ffffff80; }
+#steer i { position: absolute; left: 74px; bottom: 28px; width: 52px; height: 52px; border-radius: 50%; background: #ffffffc8; }
+.acts { position: absolute; right: 14px; bottom: 16px; width: 226px; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.acts button { width: 64px; height: 64px; padding: 4px; }
+.acts [data-code=Space] { width: 82px; height: 82px; font-size: 20px !important; }
+.tools { position: absolute; right: 14px; top: 12px; display: flex; gap: 6px; }
+#touch .tools button { height: 40px; padding: 0 11px; border-radius: 8px; border-width: 1.5px; font-size: 14px; }
+body:not([data-free=seoul]) #tDest { display: none; }
+
+body[data-touch] .keys { display: none; }
+body[data-touch] .opts span:not(.dot, .face) { padding: 7px 12px; }
+body[data-touch] .opts .dot { width: 40px; height: 40px; }
+body[data-touch] .slip #dests button { padding: 9px 12px; }
+body[data-touch] :is(#garage, .receipt, .small) { max-width: calc(100vw / var(--z, 1) - 16px); max-height: calc(100dvh / var(--z, 1) - 12px); overflow: auto; }
+body[data-touch] #garage { left: max(12px, env(safe-area-inset-left)); }
+body[data-touch] #mute, body[data-touch][data-screen] #mute { inset: auto max(12px, env(safe-area-inset-right)) 12px auto; }
+body[data-touch][data-screen=result] #mute { inset: auto auto 12px max(12px, env(safe-area-inset-left)); }
+/* 손가락이 놓이는 아래쪽을 비우고 표시를 위로 올린다 */
+body[data-touch] :is(.sign, .hp, #nav, #map) { left: 14px; }
+body[data-touch] .sign { top: 14px; }
+body[data-touch] #nav { top: 80px; }
+body[data-touch] .hp { top: 104px; bottom: auto; width: 236px; }
+body[data-touch] #map { top: 122px; bottom: auto; width: 136px; height: 136px; }
+body[data-touch] .score { right: 214px; }
+body[data-touch] .speed { right: 20px; top: 78px; bottom: auto; }
+body[data-touch] .speed b { font-size: 54px; }
+body[data-touch] #slide { bottom: auto; top: 100%; margin: 8px 0 0; }
+body[data-touch] #pops { top: 160px; }
+body[data-touch] #hint, body[data-touch][data-free=seoul] #hint { left: 50%; translate: -50% 0; top: 152px; bottom: auto; width: max-content; max-width: 440px; font-size: 18px; padding: 6px 14px; background: #1b2a4ab0; }
+body[data-touch]:is([data-free=seoul], [data-free=cruise], [data-free=downhill]) #hint { top: 58px; }
+body[data-touch] #hint kbd { font-size: 18px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  body[data-touch] #garage { padding: 8px 18px 14px; border-top-width: 6px; width: 400px; max-width: 54vw; }
+  body[data-touch] #garage header { display: none; }
+  body[data-touch] .tabs { margin-top: 0; }
+  body[data-touch] #garage .go { margin-top: 18px; padding: 8px; }
+}
+@media (orientation: landscape) and (max-width: 740px) { /* 작은 휴대폰: 시계를 체력 아래로 */
+  body[data-touch] .clock { left: 14px; top: 156px; translate: none; font-size: 40px; min-width: 0; }
+}
+@media (orientation: portrait) {
+  .tools { top: 58px; }
+  body[data-touch] .speed { top: 20px; }
+  body[data-touch] #nav { top: 142px; }
+  body[data-touch] #map { top: 186px; }
+  body[data-touch] :is(#garage, .receipt) { left: 0; right: 0; margin: 0 auto; top: auto; bottom: 0; translate: 0 0; width: 100%; max-width: 560px; max-height: calc(60dvh / var(--z, 1)); padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
+  body[data-touch] #title h1, body[data-touch]:is([data-tab=bike], [data-tab=rider]) #title h1 { left: 14px; right: auto; top: calc(14px + env(safe-area-inset-top)); text-align: left; font-size: 46px; }
+  body[data-touch]:is([data-screen=title], [data-screen=result]) #mute { inset: calc(12px + env(safe-area-inset-top)) 12px auto auto; }
+  body[data-touch] .clock { left: 14px; top: 156px; translate: none; font-size: 44px; min-width: 0; }
+  body[data-touch] .score { right: 20px; top: 156px; }
+  body[data-touch] #pops { top: 300px; }
+  body[data-touch] #notice { top: 262px; max-width: 460px; }
+  body[data-touch] #hint { top: 312px; }
+  body[data-touch]:is([data-free=seoul], [data-free=cruise], [data-free=downhill]) #hint { top: 336px; }
+  body[data-touch]:not([data-free=""])[data-free] #notice:not(.danger) { top: 300px; width: max-content; }
+}

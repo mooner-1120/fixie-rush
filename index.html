@@ -2,7 +2,9 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>픽시 질주</title>
 <meta name="claude:search" content="픽시 질주, 고정기어 자전거 배달 3D 게임, fixed gear bike courier game">
   <meta name="description" content="고정기어 자전거로 도심을 뚫고 제한시간 안에 배달하는 3D 레이싱 게임">
@@ -81,6 +83,15 @@
     <canvas id="map" width="380" height="380"></canvas>
     <div id="hint"></div>
     <div id="count"></div>
+  </section>
+
+  <section id="touch">
+    <div id="steer"><i></i></div>
+    <div class="acts">
+      <button data-code="KeyQ">바니홉</button><button data-code="ShiftLeft">댄싱</button>
+      <button data-code="KeyS">버티기</button><button data-code="KeyE">롱 스키드</button><button data-code="Space">스키드</button>
+    </div>
+    <div class="tools"><button id="tDest">목적지</button><button id="tView">시점</button><button id="tPause">일시정지</button></div>
   </section>
 
   <section id="pause"><div class="slip small"><h2>잠시 멈춤</h2><div id="destBox" hidden><p>목적지를 고르면 길을 안내합니다</p><div id="dests"></div></div><button class="go" id="resume">계속 달리기 <kbd>Esc</kbd></button><button id="retry">처음부터 다시 <kbd>R</kbd></button><button id="quit">차고로 나가기</button></div></section>

@@ -36,7 +36,7 @@ const fx = makeFx(scene, camera);
 const hemi = new THREE.HemisphereLight('#dcebfa', '#d6a683', 2.1);
 const sunLight = new THREE.DirectionalLight('#ffe2b8', 2.7);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
 sunLight.shadow.bias = -0.0006;
 sunLight.shadow.normalBias = 0.08;
 Object.assign(sunLight.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 190 });
@@ -64,11 +64,14 @@ let bot = null; // 자동 테스트에서만 쓴다
 let seedOverride = null;
 let freeze = 0; // 충돌 순간 멈칫, 일시정지에서 돌아올 때 숨 고르기
 
+const touching = () => document.body.hasAttribute('data-touch');
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  document.documentElement.style.setProperty('--z', Math.max(0.78, Math.min(1.7, innerWidth / 1280, innerHeight / 720)));
+  const z = Math.max(0.78, Math.min(1.7, innerWidth / 1280, innerHeight / 720));
+  document.documentElement.style.setProperty('--h', z);
+  document.documentElement.style.setProperty('--z', touching() ? Math.max(1, z) : z); // 손가락으로 누르는 화면은 줄이지 않는다
 }
 addEventListener('resize', resize);
 resize();
@@ -76,6 +79,7 @@ resize();
 const fmt = (v) => { const t = Math.round(v * 10) / 10; return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; };
 
 function show(name) {
+  if (touching()) { keys.clear(); steerTo(0); } // 화면이 바뀌면 손가락을 뗀 신호가 오지 않을 수 있다
   screen = name;
   document.body.dataset.screen = name;
 }
@@ -415,6 +419,7 @@ function start() {
   if (Object.keys(tryOn).length) { tryOn = {}; $('tryNote').textContent = ''; mountBike(); }
   if (document.activeElement) document.activeElement.blur();
   initAudio();
+  if (touching() && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); // 아이폰에는 없다
   newGame(true);
   countT = 2.4;
   $('score').textContent = '0';
@@ -432,7 +437,7 @@ function startNext() {
   start();
 }
 function pause() { if (screen === 'play' && game.state !== 'won' && game.state !== 'lost') { showDests(); show('pause'); $('resume').focus(); } }
-function resume() { document.activeElement?.blur(); freeze = 0.8; notice('다시 달립니다', 0.8); show('play'); }
+function resume() { initAudio(); document.activeElement?.blur(); freeze = 0.8; notice('다시 달립니다', 0.8); show('play'); }
 
 function finishScreen() {
   const won = game.state === 'won';
@@ -495,7 +500,7 @@ function toggleView() { store.first = !store.first; save(store); notice(store.fi
 function toggleMute() { store.muted = !store.muted; save(store); showMute(); }
 function showMute() {
   setMuted(store.muted);
-  $('mute').textContent = `소리 ${store.muted ? '켜기' : '끄기'} (${names?.mute || 'M'})`;
+  $('mute').textContent = `소리 ${store.muted ? '켜기' : '끄기'}${touching() ? '' : ` (${names?.mute || 'M'})`}`;
   $('mute').ariaLabel = store.muted ? '소리 켜기' : '소리 끄기';
 }
 $('mute').onclick = () => { toggleMute(); $('mute').blur(); };
@@ -506,21 +511,23 @@ let padRaw = null;
 let padDown = {}; // 지난 프레임에 눌려 있던 단추
 let names = null; // 패드로 하는 중이면 화면 안내에 쓸 단추 이름
 const KEY_NAMES = { W: 'pedal', S: 'resist', Space: 'skid', E: 'long', Q: 'hop', V: 'view', Shift: 'sprint', Enter: 'ok', Esc: 'menu', G: 'dest' };
-const keyName = (key) => (!names ? key : key === 'A D' || key === 'A' ? '왼쪽 스틱' : names[KEY_NAMES[key]] || '');
-const hintText = (text) => (names ? text.replace('W와', `${names.pedal}와`).replace('Esc를', `${names.menu} 단추를`).replace('방향키와', '스틱과') : text);
+const keyName = (key) => (!names ? key : key === 'A D' || key === 'A' ? names.steer || '왼쪽 스틱' : names[KEY_NAMES[key]] || '');
+const hintText = (text) => (touching() ? text.replace('W와 함께 눌러', '눌러').replace('Esc를', '일시정지를').replace('방향키와', '핸들과') : names ? text.replace('W와', `${names.pedal}와`).replace('Esc를', `${names.menu} 단추를`).replace('방향키와', '스틱과') : text);
 for (const k of document.querySelectorAll('kbd')) k.dataset.key = k.textContent;
+const TOUCH = { resist: '버티기', skid: '스키드', long: '롱 스키드', hop: '바니홉', sprint: '댄싱', view: '시점', dest: '목적지 단추', steer: '왼쪽 화면 밀기' };
 function showKeys(to) {
   names = to;
-  document.body.toggleAttribute('data-pad', !!to);
+  document.body.toggleAttribute('data-pad', !!to && to !== TOUCH);
+  if (touching() !== (to === TOUCH)) { document.body.toggleAttribute('data-touch', to === TOUCH); keys.clear(); resize(); }
   for (const k of document.querySelectorAll('kbd[data-key]')) k.textContent = keyName(k.dataset.key);
   $('hint').dataset.id = '';
   // 브라우저는 패드 단추만으로는 소리를 열어 주지 않는다
-  $('padNote').hidden = !to || navigator.userActivation?.hasBeenActive !== false;
+  $('padNote').hidden = !to || to === TOUCH || navigator.userActivation?.hasBeenActive !== false;
   showMute();
 }
 showMute();
 for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => { if (names) { initAudio(); $('padNote').hidden = true; } });
-addEventListener('gamepaddisconnected', () => { if (!names) return; pad = null; showKeys(null); pause(); });
+addEventListener('gamepaddisconnected', () => { if (!document.body.hasAttribute('data-pad')) return; pad = null; showKeys(null); pause(); });
 
 // 위아래는 묶음 사이, 왼쪽 오른쪽은 묶음 안에서 옮기며 고른다
 function moveFocus(dy, dx) {
@@ -540,7 +547,8 @@ function moveFocus(dy, dx) {
   if (el.isConnected) el.focus(); // 주문을 고르면 목록이 새로 그려지고 초점은 거기서 옮긴다
 }
 function rumble(strong, weak, ms) {
-  if (names && !reduced) padRaw?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
+  if (touching() && !reduced) navigator.vibrate?.(Math.min(ms, 120));
+  else if (names && !reduced) padRaw?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
 }
 function pollPad(dt) {
   let list = [];
@@ -554,7 +562,7 @@ function pollPad(dt) {
   for (const k in now?.down) hit[k] = now.down[k] && !padDown[k];
   padDown = now?.down || {};
   if (!now) return;
-  if (busy && !names) showKeys(padNames(raw.id));
+  if (busy && !document.body.hasAttribute('data-pad')) showKeys(padNames(raw.id));
   if (hit.mute) toggleMute();
   if (screen === 'play') { if (hit.menu) pause(); if (hit.view) toggleView(); if (hit.dest && game.city) pickDest(); return; }
   if (screen === 'loading') return;
@@ -576,12 +584,37 @@ function pollPad(dt) {
   }
 }
 
+// ---------- 터치 ----------
+// 단추는 키보드와 같은 키를 누른 것으로 치고, 핸들은 왼쪽 화면을 짚은 자리에서 옆으로 민 만큼 꺾는다
+let touchSteer = 0;
+let steerFrom = null; // { id, x }
+const STEER_REACH = 48; // px
+function steerTo(v) {
+  touchSteer = v;
+  $('steer').firstElementChild.style.translate = `${v * STEER_REACH}px 0`;
+  if (!v) steerFrom = null;
+}
+$('steer').addEventListener('pointerdown', (e) => { if (!steerFrom) { steerFrom = { id: e.pointerId, x: e.clientX }; $('steer').setPointerCapture(e.pointerId); } });
+$('steer').addEventListener('pointermove', (e) => { if (e.pointerId !== steerFrom?.id) return; const from = steerFrom; steerTo(Math.max(-1, Math.min(1, (e.clientX - from.x) / STEER_REACH))); steerFrom = from; });
+for (const k of ['pointerup', 'pointercancel']) $('steer').addEventListener(k, (e) => { if (e.pointerId === steerFrom?.id) steerTo(0); });
+for (const el of document.querySelectorAll('[data-code]')) {
+  el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); keys.add(el.dataset.code); el.classList.add('on'); });
+  for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(k, () => { keys.delete(el.dataset.code); el.classList.remove('on'); });
+}
+$('touch').oncontextmenu = (e) => e.preventDefault(); // 길게 눌러도 메뉴가 뜨지 않게
+$('tPause').onclick = pause;
+$('tView').onclick = toggleView;
+$('tDest').onclick = pickDest;
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && !touching()) showKeys(TOUCH); }, true);
+if (matchMedia('(pointer: coarse)').matches) showKeys(TOUCH);
+
 function readInput() {
   if (bot) return bot(game);
   const on = (...c) => c.some((k) => keys.has(k));
   return {
-    steer: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) || pad?.drive.steer || 0,
-    pedal: on('KeyW', 'ArrowUp') || !!pad?.drive.pedal, resist: on('KeyS', 'ArrowDown') || !!pad?.drive.resist,
+    steer: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) || touchSteer || pad?.drive.steer || 0,
+    pedal: on('KeyW', 'ArrowUp') || (touching() && !on('KeyS')) || // 터치에서는 버티지 않는 동안 알아서 밟는다
+      !!pad?.drive.pedal, resist: on('KeyS', 'ArrowDown') || !!pad?.drive.resist,
     skid: on('Space') || !!pad?.drive.skid, long: on('KeyE') || !!pad?.drive.long, hop: on('KeyQ') || !!pad?.drive.hop, sprint: on('ShiftLeft', 'ShiftRight') || !!pad?.drive.sprint,
   };
 }
@@ -609,7 +642,7 @@ function notice(text, t = 1.6, rank = 0) {
 
 const HINTS = [
   { id: 'low', key: 'S', text: '체력이 낮습니다. 다리로 버티며 채우세요', when: (g) => g.bike.hp < 35, done: (i) => i.resist && game.bike.v > 5 },
-  { id: 'pedal', key: 'W', text: '페달을 밟아 출발하세요', when: () => true, done: (i) => i.pedal && game.bike.v > 5 },
+  { id: 'pedal', key: 'W', text: '페달을 밟아 출발하세요', when: () => !touching(), done: (i) => i.pedal && game.bike.v > 5 },
   { id: 'sprint', key: 'Shift', text: 'W와 함께 눌러 치고 나가세요. 체력을 씁니다', when: (g) => g.bike.s > 25, done: () => game.bike.sprinting && game.bike.v > 16 || game.bike.s > 110 },
   { id: 'steer', key: 'A D', text: '좌우로 파고들며 차를 스치면 콤보가 쌓입니다', when: (g) => g.bike.s > 110, done: () => game.combo > 1 || game.bike.s > 210 },
   { id: 'skid', key: 'Space', text: '차 앞에서 방향키와 함께 꾹. 피하면 빨라지고 체력이 찹니다', when: (g) => g.bike.s > 210 && g.bike.s < 340, done: () => game.slides > 0 },
@@ -835,12 +868,14 @@ function placeCamera(dt) {
     const a = screen === 'title' ? ({ rider: 2.35, bike: 1.45 }[document.body.dataset.tab] || 2.05) + spin + Math.sin(clock * 0.22) * 0.28 : 2.5 + Math.sin(clock * 0.2) * 0.2;
     const tab = screen === 'title' ? document.body.dataset.tab : '';
     const down = screen === 'result' && game.state === 'lost'; // 넘어진 채 끝나면 조금 물러나 낮게 본다
-    const r = tab === 'rider' ? 2.7 : tab === 'bike' ? 3.3 : down ? 4.9 : 3.5;
+    let r = tab === 'rider' ? 2.7 : tab === 'bike' ? 3.3 : down ? 4.9 : 3.5;
+    const tall = camera.aspect < 1; // 세로 화면에서는 전표가 아래쪽을 가린다
+    if (tall) r *= 1.75;
     camera.position.set(...path.point(b.s - Math.cos(a) * r, b.x + Math.sin(a) * r, 1.25));
     look.set(...path.point(b.s, b.x, tab === 'rider' ? 1.2 : tab === 'bike' ? 0.72 : down ? 0.5 : 0.9));
     camera.lookAt(look);
     const off = screen === 'title' ? -0.17 : 0.2;
-    camera.setViewOffset(innerWidth, innerHeight, innerWidth * off, 0, innerWidth, innerHeight);
+    camera.setViewOffset(innerWidth, innerHeight, tall ? 0 : innerWidth * off, tall ? innerHeight * 0.29 : 0, innerWidth, innerHeight);
   } else {
     if (camera.view) camera.clearViewOffset();
     first = store.first && (game.state === 'run' || game.state === 'ready');
@@ -875,6 +910,7 @@ function placeCamera(dt) {
       look.set(...path.point(b.s + (1 - aim) * 10, b.x, 0.95));
       camera.lookAt(look);
     }
+    if (camera.aspect < 1) wantFov = Math.min(94, wantFov * 1.25); // 세로 화면에서도 옆이 보이게
     if (!first) camera.rotateZ(-vis.lean * 0.13);
     if (shake > 0 && !reduced) {
       camera.position.x += (Math.random() - 0.5) * shake * 0.5;
