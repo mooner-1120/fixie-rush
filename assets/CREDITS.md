@@ -21,5 +21,5 @@
 
 ## 서울 지도
 
-- `seoul/map.json`: © OpenStreetMap contributors, Overture Maps Foundation (https://overturemaps.org). [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)을 따릅니다. 이 파일을 고쳐 배포할 때도 같은 라이선스와 출처 표시가 필요합니다.
+- `seoul/*.json`: © OpenStreetMap contributors, Overture Maps Foundation (https://overturemaps.org). [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)을 따릅니다. 이 파일을 고쳐 배포할 때도 같은 라이선스와 출처 표시가 필요합니다.
 - 높이: AWS Terrain Tiles(Mapzen, SRTM 등 공개 자료)

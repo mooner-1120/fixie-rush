@@ -8,7 +8,7 @@
 
 - **배달**: 1.8km를 2분 40초 남짓 안에 달립니다. 점수, 콤보, 체력이 있습니다. 점심(출차 트럭), 퇴근길(버스 앞 무단횡단과 단체 횡단), 빗길(물웅덩이와 단체 횡단) 순서로 주문이 열리고, 70% 넘게 가서 두 번 실패해도 다음 주문이 열립니다. 주문마다 달리는 거리가 다릅니다(은행나무 길, 빌딩 대로, 언덕 동네). 위험의 자리는 판마다 조금씩 바뀝니다. 빗길까지 열면 날짜마다 길이 달라지는 오늘의 배달이 나오고, 며칠째 이어서 배달했는지 셉니다. 최고 기록은 비치는 유령이 되어 함께 달리고, 주문마다 도장 세 개를 모으면 특별한 프레임 색이 열립니다.
 - **자유 주행**: 같은 도심 길을 끝없이 달립니다. 점수, 시간, 체력이 없습니다. 길가에서 다른 자전거들이 함께 달립니다.
-- **서울**: 실제 지도로 만든 서울 도심(경복궁 남쪽에서 남산까지, 서울역에서 동대문까지 약 4 × 4km)을 마음대로 달립니다. 이 코스만 핸들을 꺾는 대로 방향이 바뀌어 어느 길, 어느 골목으로든 들어갈 수 있습니다. 점수, 시간, 체력이 없습니다.
+- **서울**: 실제 지도로 만든 서울(홍대와 여의도에서 잠실까지, 북촌에서 강남까지 약 18 × 11.5km)을 마음대로 달립니다. 한강 다리도 건널 수 있고, 신호등과 보행자가 있습니다. 신호를 어겨도 벌은 없습니다. 이 코스만 핸들을 꺾는 대로 방향이 바뀌어 어느 길, 어느 골목으로든 들어갈 수 있습니다. 점수, 시간, 체력이 없습니다.
 - **산길 다운힐**: 매번 새로 만들어지는 단풍 산길을 끝없이 내려갑니다. 점수, 시간, 체력이 없습니다.
 
 자유 주행, 서울, 다운힐은 부딪혀도 다시 일어나 달립니다. 그만하려면 Esc를 누릅니다.
@@ -83,12 +83,14 @@ node test/shots.cjs <출력 폴더>        # 봇이 달리는 화면 촬영 (Pla
 
 ## 서울 지도 자료
 
-`assets/seoul/map.json`은 `tools/seoul_get.py`로 받은 Overture Maps 2026-12-16.0 자료(OpenStreetMap 바탕, ODbL)와 AWS Terrain Tiles 높이를 `tools/seoul_bake.py`로 줄인 것입니다. 도로 폭과 차로 수, 높이가 적혀 있지 않은 건물의 높이는 어림값입니다. 가게 이름은 지어낸 것입니다.
+지도는 1.28km 섹터 126개로 나뉘어 있습니다. 게임은 자전거에서 900m 안의 섹터만 받고 2km 넘게 멀어지면 버립니다. 받은 섹터는 다시 160m 칸으로 나눠 가까운 칸만 조금씩 만듭니다.
+
+`assets/seoul/`의 파일은 `tools/seoul_get.py`로 받은 Overture Maps 2026-12-16.0 자료(OpenStreetMap 바탕, ODbL)와 AWS Terrain Tiles 높이를 `tools/seoul_bake.py`로 줄인 것입니다. 도로 폭과 차로 수, 높이가 적혀 있지 않은 건물의 높이, 신호등 자리와 신호 순서는 어림값입니다. 가게 이름은 지어낸 것입니다.
 
 ```
 python3 -m venv v && v/bin/pip install pyarrow requests shapely numpy scipy pillow
 mkdir raw && cd raw && ../v/bin/python ../tools/seoul_get.py building segment water land land_use && cd ..
-v/bin/python tools/seoul_bake.py raw assets/seoul/map.json
+v/bin/python tools/seoul_bake.py raw assets/seoul
 ```
 
 3D 모델 출처는 [assets/CREDITS.md](assets/CREDITS.md)에 있습니다. Kenney 모델은 CC0, 자전거는 Apache-2.0입니다.

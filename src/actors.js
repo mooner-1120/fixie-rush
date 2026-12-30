@@ -221,12 +221,12 @@ export function makeActors(scene, models, people) {
       e.door.visible = e.hole.visible = !!o.opened;
       e.door.rotation.y = -(o.door || 0) * 1.25;
     } else if (o.kind === 'ped') {
-      path.place(e.obj, o.s, o.x, 0, -Math.sign(o.vx) * Math.PI / 2);
-      const w = o.down > 0 ? 0 : Math.sin(time * (o.runner ? 15 : 9) + o.id * 6) * (o.runner ? 0.8 : 0.5);
+      path.place(e.obj, o.s, o.x, 0, o.turn === undefined ? -Math.sign(o.vx) * Math.PI / 2 : -o.turn);
+      const w = o.down > 0 || o.v === 0 ? 0 : Math.sin(time * (o.runner ? 15 : 9) + o.id * 6) * (o.runner ? 0.8 : 0.5);
       e.legs[0].rotation.x = w; e.legs[1].rotation.x = -w;
       e.arms[0].rotation.x = -w; e.arms[1].rotation.x = w;
       e.obj.rotation.z = o.down > 0 ? Math.min(1, (3 - o.down) * 5) * 1.45 : 0;
-      e.alert(o.runner && !(o.down > 0) && Math.abs(o.x) < 11, time, o.s - bikeS);
+      e.alert(!!o.runner && !(o.down > 0) && Math.abs(o.x) < 11, time, o.s - bikeS);
     } else {
       path.place(e.obj, o.s, o.x);
       if (o.kind === 'cone' && o.down) { o.fly = Math.min(1, (o.fly || 0) + dt * 2.2); e.obj.position.y += Math.sin(o.fly * Math.PI) * 1.4; e.obj.rotation.z = o.fly * 7.8; }

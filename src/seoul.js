@@ -1,12 +1,14 @@
-// 서울 지도를 화면에 그린다. 땅과 길, 건물, 나무를 160m 칸으로 나눠 가까운 칸만 만들고 보여 준다.
+// 서울 지도를 화면에 그린다. 1.28km 섹터를 받으면 160m 칸으로 나누고, 가까운 칸만 만들어 보여 준다.
+// 칸을 만드는 일은 한 프레임에 몇 ms씩만 나눠서 한다(city.work).
 import * as THREE from '../vendor/three.js';
 import { Builder, flatMaterial, mat, canvasTexture } from './geo.js';
 import { buildSky, signTexture, shopUV, frontUV, frontOf, SHOPS } from './world.js';
 import { rng } from './sim.js';
-import { unpack } from './city.js';
+import { unpack, light, walkLight, STOP } from './city.js';
 
 const TILE = 8; // 한 칸은 높이 격자 8개 = 160m
 const VIEW = 560;
+const CLOSE = 240; // 간판과 나무 기둥은 이 안에서만 그린다
 const LIFT = { area: 0.03, walk: 0.05, path: 0.06, plaza: 0.07, alley: 0.09, curb: 0.1, road: 0.12, paint: 0.145 };
 export const ROAD_Y = 0.12;
 const ROAD_LOOK = [['#666a76', LIFT.road], ['#666a76', LIFT.road], ['#666a76', LIFT.road], ['#7d7f88', LIFT.alley], ['#cba38b', LIFT.plaza], ['#c2ab8b', LIFT.path]];
@@ -94,8 +96,8 @@ const LEAF = ['#f2b01e', '#e8871e', '#d9642b', '#a8ab45', '#7f9c46', '#f7c948', 
 export function buildSeoul(scene, city, models) {
   const root = new THREE.Group();
   scene.add(root);
-  const { cell, nx, nz, height } = city;
-  const [x0, z0] = city.box;
+  const { cell, height, level } = city;
+  let view = VIEW;
   const sun = new THREE.Vector3(0.42, 0.78, -0.4).normalize();
   const sky = buildSky(root, sun, false);
   sky.scale.setScalar(9); // 멀리 남산이 하늘보다 앞에 오게 한다
@@ -106,96 +108,123 @@ export function buildSeoul(scene, city, models) {
   const signMat = new THREE.MeshLambertMaterial({ map: signTex, vertexColors: true, emissive: '#ffffff', emissiveMap: signTex, emissiveIntensity: 0.22 });
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 
-  // ---------- 칸마다 그릴 것을 나눠 담는다 ----------
+  // ---------- 섹터를 칸으로 나눠 담는다 ----------
   const span = cell * TILE;
-  const tiles = new Map();
-  const tileAt = (i, j) => { const k = i * 1000 + j; if (!tiles.has(k)) tiles.set(k, { i, j, flats: [], homes: [], trees: [], mesh: null }); return tiles.get(k); };
-  const flat = (poly, look, lift) => {
-    let [a, b, c, d] = [1e9, 1e9, -1e9, -1e9];
-    for (const [x, z] of poly) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); }
-    for (let i = Math.max(0, Math.floor((a - x0) / span)); i <= Math.floor((c - x0) / span); i++) for (let j = Math.max(0, Math.floor((b - z0) / span)); j <= Math.floor((d - z0) / span); j++) tileAt(i, j).flats.push([poly, C(look), lift, a, b, c, d]);
-  };
-  for (let i = 0; i * TILE < nx - 1; i++) for (let j = 0; j * TILE < nz - 1; j++) tileAt(i, j);
-  for (const [key, hex] of [['sand', '#e6d2a8'], ['green', '#a9bd6c'], ['plaza', '#ddd3c6'], ['water', '#5fa9d6']]) for (const rings of city.data[key]) {
-    const [outer, ...holes] = rings.map((r) => unpack(r).map(([x, z]) => new THREE.Vector2(x, z)));
-    const all = [outer, ...holes].flat();
-    for (const t of THREE.ShapeUtils.triangulateShape(outer, holes)) flat(t.map((i) => [all[i].x, all[i].y]), hex, LIFT.area + ['sand', 'green', 'plaza', 'water'].indexOf(key) * 0.004);
-  }
-
-  const strip = (a, b, from, to, look, lift) => { // 선분의 오른쪽 from~to 띠
-    const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
-    const l = Math.hypot(dx, dz);
-    if (l < 0.01) return;
-    const [rx, rz] = [-dz / l, dx / l];
-    flat([[a[0] + rx * from, a[1] + rz * from], [a[0] + rx * to, a[1] + rz * to], [b[0] + rx * to, b[1] + rz * to], [b[0] + rx * from, b[1] + rz * from]], look, lift);
-  };
-  const disc = (p, r, look, lift) => flat(Array.from({ length: 10 }, (_, i) => [p[0] + Math.cos((i * Math.PI) / 5) * r, p[1] + Math.sin((i * Math.PI) / 5) * r]), look, lift);
-  for (const r of city.roads) {
-    const layers = [[r.half, ...ROAD_LOOK[r.kind]]];
-    if (r.walk) layers.push([r.half + 0.32, '#e4e4e6', LIFT.curb], [r.half + r.walk, '#c8b5a6', LIFT.walk]);
-    r.pts.forEach((p, i) => { for (const [w, look, lift] of layers) { if (i) strip(r.pts[i - 1], p, -w, w, look, lift); if (r.kind < 5) disc(p, w, look, lift); } });
-  }
-
-  // ---------- 차선과 횡단보도 ----------
-  const meet = [];
-  for (const e of city.edges) for (const n of [e.u, e.v]) (meet[n] ||= []).push(e);
-  const room = (n, e) => (meet[n].length < 3 ? 0 : Math.max(...meet[n].filter((o) => o !== e).map((o) => o.half)) + 1.5); // 교차로에서 다른 길의 폭만큼 물러난다
-  for (const e of city.edges) {
-    const [cut0, cut1] = [room(e.u, e), room(e.v, e)];
-    const zebra = e.len > cut0 + cut1 + 24;
-    const [from, to] = [cut0 + (cut0 && zebra ? 6 : 0), e.len - cut1 - (cut1 && zebra ? 6 : 0)];
-    const seg = (s0, s1, off, wide, look) => { // 굽은 길을 따라 s0~s1에 선을 긋는다
-      for (let i = 1; i < e.pts.length; i++) {
-        const [a, b] = [Math.max(s0, e.at[i - 1]), Math.min(s1, e.at[i])];
-        if (b - a < 0.05) continue;
-        const L = e.at[i] - e.at[i - 1];
-        const q = (s) => [0, 1].map((k) => e.pts[i - 1][k] + ((e.pts[i][k] - e.pts[i - 1][k]) * (s - e.at[i - 1])) / L);
-        strip(q(a), q(b), off - wide / 2, off + wide / 2, look, LIFT.paint);
-      }
+  const SIDE = city.side / span; // 섹터 한 변의 칸 수
+  const packs = new Map(); // 섹터 -> 칸들과 신호등
+  function* pack(q) {
+    const tiles = Array.from({ length: SIDE * SIDE }, (_, k) => ({ x: q.x + Math.floor(k / SIDE) * span, z: q.z + (k % SIDE) * span, seed: k + q.i * 640 + q.j * 6400, flats: [], homes: [], trees: [], mesh: null }));
+    const at = (v, from) => Math.max(0, Math.min(SIDE - 1, Math.floor((v - from) / span)));
+    const tileAt = (x, z) => tiles[at(x, q.x) * SIDE + at(z, q.z)];
+    const flat = (poly, look, lift, deck) => {
+      let [a, b, c, d] = [1e9, 1e9, -1e9, -1e9];
+      for (const [x, z] of poly) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); }
+      const item = [poly, C(look), lift, a, b, c, d, deck];
+      for (let i = at(a, q.x); i <= at(c, q.x); i++) for (let j = at(b, q.z); j <= at(d, q.z); j++) tiles[i * SIDE + j].flats.push(item);
     };
-    if (to - from > 3) {
-      const lanes = e.way ? Math.max(1, Math.floor((e.half * 2 - 1) / 3.3)) : Math.max(1, Math.floor((e.half - 0.6) / 3.3));
-      const lines = [];
-      if (e.way) { seg(from, to, -e.half + 0.4, 0.14, '#ffc21a'); for (let k = 1; k < lanes; k++) lines.push((k - lanes / 2) * 3.3); } else { for (const s of [-0.16, 0.16]) seg(from, to, s, 0.13, '#ffc21a'); for (let k = 1; k < lanes; k++) lines.push(e.half - 0.25 - k * 3.3, -(e.half - 0.25 - k * 3.3)); }
-      for (const s of e.way ? [e.half - 0.4] : [e.half - 0.4, 0.4 - e.half]) seg(from, to, s, 0.12, '#eef1f6');
-      for (const off of lines) for (let s = from + 2; s < to - 3; s += 8) seg(s, s + 3.2, off, 0.14, '#eef1f6');
+    const areas = [['sand', '#e6d2a8'], ['green', '#a9bd6c'], ['plaza', '#ddd3c6'], ['water', '#5fa9d6']];
+    for (const [n, [key, hex]] of areas.entries()) for (const rings of q.data[key]) {
+      const [outer, ...holes] = rings.map((ring) => unpack(ring).map(([x, z]) => new THREE.Vector2(x, z)));
+      const all = [outer, ...holes].flat();
+      for (const t of THREE.ShapeUtils.triangulateShape(outer, holes)) flat(t.map((i) => [all[i].x, all[i].y]), hex, LIFT.area + n * 0.004);
+      if (all.length > 40) yield;
     }
-    for (const [cut, at] of [[cut0, cut0 + 0.6], [cut1, e.len - cut1 - 3.8]]) if (cut && zebra) for (let o = -e.half + 0.7; o < e.half - 0.5; o += 1.15) seg(at, at + 3.2, o + 0.25, 0.55, '#f2f4f7');
-  }
+    yield;
+    const strip = (a, b, from, to, look, lift, deck) => { // 선분의 오른쪽 from~to 띠
+      const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+      const l = Math.hypot(dx, dz);
+      if (l < 0.01) return;
+      const [rx, rz] = [-dz / l, dx / l];
+      flat([[a[0] + rx * from, a[1] + rz * from], [a[0] + rx * to, a[1] + rz * to], [b[0] + rx * to, b[1] + rz * to], [b[0] + rx * from, b[1] + rz * from]], look, lift, deck);
+    };
+    const disc = (p, w, look, lift, deck) => flat(Array.from({ length: 10 }, (_, i) => [p[0] + Math.cos((i * Math.PI) / 5) * w, p[1] + Math.sin((i * Math.PI) / 5) * w]), look, lift, deck);
+    for (const [n, r] of q.roads.entries()) {
+      const layers = [[r.half, ...ROAD_LOOK[r.kind]]];
+      if (r.walk) layers.push([r.half + 0.32, '#e4e4e6', LIFT.curb], [r.half + r.walk, '#c8b5a6', LIFT.walk]);
+      r.pts.forEach((p, i) => { for (const [w, look, lift] of layers) { if (i) strip(r.pts[i - 1], p, -w, w, look, lift, true); if (r.kind < 5) disc(p, w, look, lift, true); } });
+      if (n % 25 === 24) yield;
+    }
 
-  city.buildings.forEach((b, k) => {
-    let [x, z] = [0, 0];
-    for (const p of b.pts) { x += p[0]; z += p[1]; }
-    tileAt(Math.floor((x / b.pts.length - x0) / span), Math.floor((z / b.pts.length - z0) / span)).homes.push([b, k]);
-  });
-  for (const f of city.fences) tileAt(Math.floor((f[0][0] - x0) / span), Math.floor((f[0][1] - z0) / span)).homes.push([{ fence: f }]);
-  for (const t of city.trees) tileAt(Math.floor((t[0] - x0) / span), Math.floor((t[1] - z0) / span)).trees.push(t);
+    // 차선, 횡단보도, 정지선, 신호등 자리
+    const signals = [];
+    for (const [n, e] of q.edges.entries()) {
+      const [c0, c1] = e.cut;
+      const [from, to] = [c0 + (e.zebra[0] ? 6 : 0), e.len - c1 - (e.zebra[1] ? 6 : 0)];
+      const spot = (d) => { let i = 1; while (i < e.at.length - 1 && e.at[i] < d) i++; const L = e.at[i] - e.at[i - 1] || 1; const t = (d - e.at[i - 1]) / L; const [p, w] = [e.pts[i - 1], e.pts[i]]; return { x: p[0] + (w[0] - p[0]) * t, z: p[1] + (w[1] - p[1]) * t, dx: (w[0] - p[0]) / L, dz: (w[1] - p[1]) / L }; };
+      const seg = (s0, s1, off, wide, look) => { // 굽은 길을 따라 s0~s1에 선을 긋는다
+        for (let i = 1; i < e.pts.length; i++) {
+          const [a, b] = [Math.max(s0, e.at[i - 1]), Math.min(s1, e.at[i])];
+          if (b - a < 0.05) continue;
+          const L = e.at[i] - e.at[i - 1];
+          const p = (s) => [0, 1].map((k) => e.pts[i - 1][k] + ((e.pts[i][k] - e.pts[i - 1][k]) * (s - e.at[i - 1])) / L);
+          strip(p(a), p(b), off - wide / 2, off + wide / 2, look, LIFT.paint, true);
+        }
+      };
+      if (to - from > 3) {
+        const lanes = e.way ? Math.max(1, Math.floor((e.half * 2 - 1) / 3.3)) : Math.max(1, Math.floor((e.half - 0.6) / 3.3));
+        const lines = [];
+        if (e.way) { seg(from, to, -e.half + 0.4, 0.14, '#ffc21a'); for (let k = 1; k < lanes; k++) lines.push((k - lanes / 2) * 3.3); } else { for (const s of [-0.16, 0.16]) seg(from, to, s, 0.13, '#ffc21a'); for (let k = 1; k < lanes; k++) lines.push(e.half - 0.25 - k * 3.3, -(e.half - 0.25 - k * 3.3)); }
+        for (const s of e.way ? [e.half - 0.4] : [e.half - 0.4, 0.4 - e.half]) seg(from, to, s, 0.12, '#eef1f6');
+        for (const off of lines) for (let s = from + 2; s < to - 3; s += 8) seg(s, s + 3.2, off, 0.14, '#eef1f6');
+      }
+      for (const k of [0, 1]) {
+        if (!e.zebra[k]) continue;
+        const near = k ? e.len - c1 - 3.8 : c0 + 0.6;
+        for (let o = -e.half + 0.7; o < e.half - 0.5; o += 1.15) seg(near, near + 3.2, o + 0.25, 0.55, '#f2f4f7');
+        const come = k ? 1 : -1; // 교차로로 들어오는 방향
+        if (k || !e.way) { const s = k ? e.len - c1 - STOP : c0 + STOP; seg(s - 0.2, s + 0.2, e.way ? 0 : (come * e.half) / 2, e.way ? e.half * 2 - 0.8 : e.half - 0.6, '#f2f4f7'); }
+        if (e.sig[k] < 0) continue;
+        const p = spot(k ? e.len - c1 + 0.2 : c0 - 0.2);
+        const [fx, fz] = [p.dx * come, p.dz * come];
+        const [rx, rz] = [-fz, fx];
+        const o = e.half + 0.75;
+        const pole = [p.x + rx * o, p.z + rz * o];
+        const arm = Math.min(e.half * (e.way ? 1 : 0.6), 5.5);
+        const z = spot(near + 1.6);
+        signals.push({ sig: e.sig[k], x: pole[0], z: pole[1], fx, fz, rx, rz, arm, car: k === 1 || !e.way, walk: [-1, 1].map((w) => ({ x: z.x + rx * w * (e.half + 0.75), z: z.z + rz * w * (e.half + 0.75), hx: -rx * w, hz: -rz * w })) });
+      }
+      if (n % 12 === 11) yield;
+    }
+    for (const s of signals) tileAt(s.x, s.z).homes.push([{ signal: s }]);
+    q.buildings.forEach((b, k) => {
+      let [x, z] = [0, 0];
+      for (const p of b.pts) { x += p[0]; z += p[1]; }
+      tileAt(x / b.pts.length, z / b.pts.length).homes.push([b, k]);
+    });
+    for (const f of q.fences) tileAt(...f.pts[0]).homes.push([{ fence: f.pts, deck: f.deck }]);
+    for (const t of q.trees) tileAt(t[0], t[1]).trees.push(t);
+    yield;
+    packs.set(q, { tiles, signals, marks: landmarks(q) });
+  }
 
   // ---------- 땅: 칸의 높이 삼각형에 맞춰 잘라 붙인다 ----------
-  const drape = (sheet, tile) => {
-    const [i0, j0] = [tile.i * TILE, tile.j * TILE];
+  function* drape(sheet, tile) {
+    const [x0, z0] = [tile.x, tile.z];
     const base = C('#bdb4aa');
-    const on = (p, lift) => [p[0], height(p[0], p[1]) + lift, p[1]];
-    const fan = (poly, k, lift) => { for (let i = 2; i < poly.length; i++) { const t = [poly[0], poly[i - 1], poly[i]]; const up = (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]) < 0; sheet.tri(on(t[0], lift), on(t[up ? 1 : 2], lift), on(t[up ? 2 : 1], lift), k); } };
-    for (let i = i0; i < Math.min(nx - 1, i0 + TILE); i++) for (let j = j0; j < Math.min(nz - 1, j0 + TILE); j++) {
+    // 칸 가장자리의 점은 옆 섹터로 넘어가지 않게 안쪽에서 잰다
+    const on = (p, lift, deck) => [p[0], height(Math.min(p[0], x0 + span - 1e-4), Math.min(p[1], z0 + span - 1e-4), deck) + lift, p[1]];
+    const fan = (poly, k, lift, deck) => { for (let i = 2; i < poly.length; i++) { const t = [poly[0], poly[i - 1], poly[i]]; const up = (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]) < 0; sheet.tri(on(t[0], lift, deck), on(t[up ? 1 : 2], lift, deck), on(t[up ? 2 : 1], lift, deck), k); } };
+    for (let i = 0; i < TILE; i++) for (let j = 0; j < TILE; j++) {
       const [a, b] = [x0 + i * cell, z0 + j * cell];
       fan([[a, b], [a + cell, b], [a + cell, b + cell]], base, 0);
       fan([[a, b], [a + cell, b + cell], [a, b + cell]], base, 0);
     }
-    for (const [poly, k, lift, a, b, c, d] of tile.flats) {
-      for (let i = Math.max(i0, Math.floor((a - x0) / cell)); i <= Math.min(nx - 2, i0 + TILE - 1, Math.floor((c - x0) / cell)); i++) {
+    let n = 0;
+    for (const [poly, k, lift, a, b, c, d, deck] of tile.flats) {
+      if (++n % 60 === 0) yield;
+      for (let i = Math.max(0, Math.floor((a - x0) / cell)); i <= Math.min(TILE - 1, Math.floor((c - x0) / cell)); i++) {
         const L = x0 + i * cell;
         const col = clip(clip(poly, -1, 0, -L), 1, 0, L + cell);
         if (col.length < 3) continue;
-        for (let j = Math.max(j0, Math.floor((b - z0) / cell)); j <= Math.min(nz - 2, j0 + TILE - 1, Math.floor((d - z0) / cell)); j++) {
+        for (let j = Math.max(0, Math.floor((b - z0) / cell)); j <= Math.min(TILE - 1, Math.floor((d - z0) / cell)); j++) {
           const T = z0 + j * cell;
           const sq = clip(clip(col, 0, -1, -T), 0, 1, T + cell);
           if (sq.length < 3) continue;
-          for (const s of [1, -1]) { const half = clip(sq, -s, s, s * (T - L)); if (half.length > 2) fan(half, k, lift); }
+          for (const s of [1, -1]) { const half = clip(sq, -s, s, s * (T - L)); if (half.length > 2) fan(half, k, lift, deck); }
         }
       }
     }
-  };
+  }
 
   // ---------- 건물 ----------
   const home = (out, b, k) => {
@@ -317,7 +346,7 @@ export function buildSeoul(scene, city, models) {
   const small = new Builder().at(mat(0, 3.8, 0, 0.3, 2.6, 3, 2.6)).add(new THREE.IcosahedronGeometry(1, 0), '#ffffff').build();
   const trunk = new Builder().at(mat(0, 0, 0)).add(new THREE.CylinderGeometry(0.14, 0.2, 2.6, 5).translate(0, 1.3, 0), '#7a5540').build();
   const grove = (tile, group) => {
-    const r = rng(tile.i * 97 + tile.j);
+    const r = rng(tile.seed);
     for (const [big, geo] of [[0, puff], [1, small]]) {
       const list = tile.trees.filter((t) => t[2] === big);
       if (!list.length) continue;
@@ -329,32 +358,77 @@ export function buildSeoul(scene, city, models) {
         parts[0].setColorAt(i, LEAF[Math.floor(r() ** (big ? 0.8 : 1.6) * LEAF.length)]);
       });
       for (const p of parts) { p.castShadow = true; p.computeBoundingSphere(); group.add(p); }
+      parts[1].userData.close = true;
     }
   };
 
-  function build(tile) {
+  // 신호등 기둥. 켜진 불은 따로 그린다.
+  const POLE = C('#4a515e');
+  const bar = (sheet, a, b, w, y0, y1, k) => { // a에서 b로 뻗은 네모 막대
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const [nx, nz] = [(-(b[1] - a[1]) / l) * w, ((b[0] - a[0]) / l) * w];
+    const p = [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]];
+    p.forEach((c, i) => { const d = p[(i + 1) % 4]; sheet.quad([c[0], y0, c[1]], [d[0], y0, d[1]], [d[0], y1, d[1]], [c[0], y1, c[1]], k); });
+    sheet.quad(...p.map(([x, z]) => [x, y1, z]), k); sheet.quad(...p.map(([x, z]) => [x, y0, z]), k);
+  };
+  const signal = (out, s) => {
+    if (s.car) {
+      s.y = level(s.x, s.z) + 0.1;
+      box(out.solid, [s.x, s.z], 0.11, s.y, 5.9, POLE);
+      const tip = [s.x - s.rx * s.arm, s.z - s.rz * s.arm];
+      bar(out.solid, [s.x, s.z], tip, 0.07, s.y + 5.6, s.y + 5.75, POLE);
+      s.head = [tip[0] + s.rx * 0.8, tip[1] + s.rz * 0.8]; // 가로로 빨강, 노랑, 초록
+      bar(out.solid, [s.head[0] - s.rx * 0.95, s.head[1] - s.rz * 0.95], [s.head[0] + s.rx * 0.95, s.head[1] + s.rz * 0.95], 0.16, s.y + 5.35, s.y + 6, C('#20242e'));
+    }
+    for (const w of s.walk) { w.y = level(w.x, w.z) + 0.1; box(out.solid, [w.x, w.z], 0.06, w.y, 2.3, POLE); box(out.solid, [w.x, w.z], 0.17, w.y + 2.3, 0.75, C('#20242e')); }
+    s.built = true;
+  };
+  function* build(tile) {
     const g = new THREE.Group();
     const land = new Sheet();
-    drape(land, tile);
+    yield* drape(land, tile);
+    yield;
     const out = { walls: [new Sheet(true), new Sheet(true)], signs: new Sheet(true), solid: new Sheet() };
+    let n = 0;
     for (const [b, k] of tile.homes) {
+      if (++n % 6 === 0) yield;
+      if (b.signal) { signal(out, b.signal); continue; }
       if (!b.fence) { home(out, b, k); continue; }
-      for (let i = 1; i < b.fence.length; i++) { // 물가 난간
-        const [a, c] = [b.fence[i - 1], b.fence[i]];
-        const [ya, yc] = [height(...a), height(...c)];
-        out.solid.quad([a[0], ya, a[1]], [c[0], yc, c[1]], [c[0], yc + 0.5, c[1]], [a[0], ya + 0.5, a[1]], C('#cfc8bd'));
-        out.solid.quad([a[0], ya + 0.85, a[1]], [c[0], yc + 0.85, c[1]], [c[0], yc + 1, c[1]], [a[0], ya + 1, a[1]], C('#5d7f8f'));
+      const low = b.deck ? -1.6 : 0; // 다리는 옆에서 상판 두께가 보인다
+      for (let i = 1; i < b.fence.length; i++) { // 물가와 다리 난간. 10m마다 끊어 땅의 굴곡을 따라간다
+        const [p, q] = [b.fence[i - 1], b.fence[i]];
+        const cuts = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 10);
+        const at = (t) => [p[0] + ((q[0] - p[0]) * t) / cuts, p[1] + ((q[1] - p[1]) * t) / cuts];
+        for (let t = 0; t < cuts; t++) {
+          const [a, c] = [at(t), at(t + 1)];
+          const [ya, yc] = [height(...a, !!b.deck), height(...c, !!b.deck)];
+          const wall = (y0, y1, k) => out.solid.quad([a[0], ya + y0, a[1]], [c[0], yc + y0, c[1]], [c[0], yc + y1, c[1]], [a[0], ya + y1, a[1]], k);
+          wall(low, 0.5, C('#cfc8bd'));
+          wall(0.85, 1, C('#5d7f8f'));
+        }
       }
     }
-    for (const m of [land.mesh(flatMaterial), out.walls[0].mesh(paint[0], true), out.walls[1].mesh(paint[1], true), out.signs.mesh(signMat), out.solid.mesh(solid, true)]) if (m) g.add(m);
+    yield;
+    const put = (m, close) => { if (m) { m.userData.close = close; m.userData.cast = m.castShadow; g.add(m); } };
+    put(land.mesh(flatMaterial));
+    yield;
+    put(out.walls[0].mesh(paint[0], true)); put(out.walls[1].mesh(paint[1], true));
+    yield;
+    put(out.signs.mesh(signMat), true); put(out.solid.mesh(solid, true));
+    yield;
     grove(tile, g);
+    for (const m of g.children) m.userData.cast ??= m.castShadow;
+    if (tile.dead) return;
+    tile.mesh = g;
+    tile.busy = false;
     root.add(g);
-    return g;
   }
 
   // ---------- 상징물 ----------
+  function landmarks(q) {
+  const group = new THREE.Group();
   const marks = new Sheet();
-  for (const g of city.gates) {
+  for (const g of q.gates) {
     const y = height(g.x, g.z);
     const at = (u, v) => [g.x + Math.cos(g.a) * u - Math.sin(g.a) * v, g.z + Math.sin(g.a) * u + Math.cos(g.a) * v];
     const wall = (u0, u1, v0, v1, h0, h1, k, lean = 0) => {
@@ -394,48 +468,104 @@ export function buildSeoul(scene, city, models) {
     else bronze.box(0, h, 0, 1.7, 2.4, 1.2, k, 0.75, 0.8).box(0, h + 2.4, 0, 1.9, 1.9, 1.1, k, 0.85, 0.85).box(1.25, h + 0.1, -0.3, 0.16, 3.4, 0.16, k);
     bronze.box(0, h + (sit ? 3.6 : 4.3), 0, 0.85, 0.95, 0.85, k, 0.85, 0.85).box(0, h + (sit ? 4.5 : 5.2), 0, 1.15, 0.5, 1.15, k, 0.3, 0.3);
   };
-  statue(-1168, -548, false);
-  statue(-1172, -760, true);
-  for (const m of [marks.mesh(solid, true), new THREE.Mesh(bronze.build(), flatMaterial)]) { m.castShadow = true; root.add(m); }
+  const mine = ([x, z]) => x >= q.x && x < q.x + city.side && z >= q.z && z < q.z + city.side;
+  if (mine([-1168, -548])) statue(-1168, -548, false);
+  if (mine([-1172, -760])) statue(-1172, -760, true);
+  for (const m of [marks.mesh(solid, true), bronze.pos.length && new THREE.Mesh(bronze.build(), flatMaterial)]) if (m) { m.castShadow = true; group.add(m); }
+  root.add(group);
+  return group;
+  }
 
   // 남산과 서울타워는 어디서나 보인다. 안개를 받지 않고 멀수록 하늘빛에 섞인다.
   const TOWER = [-160, 1531];
+  const LOTTE = [9936, 5815];
   const hill = new Sheet();
-  for (let i = 0; i < nx - 4; i += 4) for (let j = 0; j < nz - 4; j += 4) {
-    const p = [[i, j], [i, j + 4], [i + 4, j + 4], [i + 4, j]].map(([a, b]) => { const [x, z] = [x0 + a * cell, z0 + b * cell]; return [x, height(x, z) - 9, z]; });
-    if (Math.max(...p.map((q) => q[1])) > 62) hill.quad(...p, C('#ffffff'));
+  const [wx, wz] = [city.index.nsx * SIDE + 1, city.index.nsz * SIDE + 1];
+  for (let i = 0; i < wx - 1; i++) for (let j = 0; j < wz - 1; j++) {
+    const p = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]].map(([a, b]) => [city.box[0] + a * span, city.index.far[b * wx + a] - 8, city.box[1] + b * span]);
+    if (Math.max(...p.map((q) => q[1])) > 50) hill.quad(...p, C('#ffffff'));
   }
   const hillMat = new THREE.MeshLambertMaterial({ color: '#93a08f', fog: false });
   root.add(hill.mesh(hillMat));
   const tower = new Builder();
-  tower.at(mat(TOWER[0], height(...TOWER) - 1, TOWER[1]));
+  tower.at(mat(TOWER[0], 226, TOWER[1]));
   const ring = (y, r0, r1, h, k) => tower.add(new THREE.CylinderGeometry(r1, r0, h, 20).translate(0, y + h / 2, 0), k);
   ring(0, 17, 17, 6, '#d8dde2'); ring(6, 13, 13, 5, '#7f9bb0'); ring(0, 5.2, 4, 84, '#eceff2');
   ring(80, 4.5, 11, 6, '#dfe5ea'); ring(86, 11.5, 11.5, 5, '#5d7f9b'); ring(91, 11.5, 10.5, 3, '#eceff2'); ring(94, 9.6, 9.6, 6, '#6a8ba6'); ring(100, 10, 6, 4, '#dfe5ea'); ring(104, 3.2, 2.6, 12, '#eceff2');
   for (let i = 0; i < 6; i++) ring(116 + i * 8, 1.9 - i * 0.25, 1.8 - i * 0.25, 8, i % 2 ? '#f4f5f7' : '#d8402f');
+  // 잠실 롯데월드타워: 위로 갈수록 좁아지고 꼭대기가 둘로 갈라진다
+  tower.at(mat(LOTTE[0], 8, LOTTE[1], 0.3));
+  for (let i = 0; i < 10; i++) { const w = (k) => 34 * (1 - (k / 10) ** 1.7 * 0.62); const g = new THREE.CylinderGeometry(w(i + 1), w(i), 49, 12).translate(0, i * 50 + 24.5, 0); tower.add(g, i % 2 ? '#a9c3d6' : '#b9d0e0'); tower.add(new THREE.CylinderGeometry(w(i + 1) - 0.5, w(i + 1) - 0.5, 1, 12).translate(0, i * 50 + 49.5, 0), '#e6edf2'); }
+  for (const s of [-1, 1]) tower.box(s * 7, 500, 0, 5, 52, 20, '#cfdde8', 0.5, 0.6);
   const towerMat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false });
   const spire = new THREE.Mesh(tower.build(), towerMat);
   spire.castShadow = true;
   root.add(spire);
 
   // ---------- 가까운 칸 고르기 ----------
-  const all = [...tiles.values()].filter((t) => t.i >= 0 && t.j >= 0 && t.i * TILE < nx - 1 && t.j * TILE < nz - 1);
   const pose = { x: 0, z: 0, h: 0, s: 0, camH: 0 };
-  const free = (t) => { root.remove(t.mesh); t.mesh.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else o.geometry?.dispose(); }); t.mesh = null; };
-  function stream(budget) {
-    for (const t of all) {
-      t.far = Math.hypot(Math.max(0, Math.abs(pose.x - x0 - (t.i + 0.5) * span) - span / 2), Math.max(0, Math.abs(pose.z - z0 - (t.j + 0.5) * span) - span / 2));
-      if (t.mesh) { if (t.far > VIEW + 260) free(t); else t.mesh.visible = t.far < VIEW; }
+  const free = (t) => { t.dead = true; if (!t.mesh) return; root.remove(t.mesh); t.mesh.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else o.geometry?.dispose(); }); t.mesh = null; };
+  const every = () => [...packs.values()].flatMap((p) => p.tiles);
+  city.listeners.push({
+    add: pack,
+    drop(q) {
+      const p = packs.get(q);
+      if (!p) return;
+      p.tiles.forEach(free);
+      p.marks.traverse((o) => o.geometry?.dispose());
+      root.remove(p.marks);
+      packs.delete(q);
+    },
+  });
+  let order = 0;
+  function pick() { // 가까운 칸부터 하나씩 만들 일에 넣는다
+    let next = null;
+    for (const { tiles, marks } of packs.values()) {
+      for (const t of tiles) {
+        t.far = Math.hypot(Math.max(t.x - pose.x, 0, pose.x - t.x - span), Math.max(t.z - pose.z, 0, pose.z - t.z - span));
+        if (t.mesh) {
+          if (t.far > view + 260) { free(t); t.dead = false; continue; }
+          t.mesh.visible = t.far < view;
+          for (const m of t.mesh.children) { m.visible = !m.userData.close || t.far < CLOSE; m.castShadow = m.userData.cast && t.far < 130; }
+        } else if (!t.busy && t.far < view && (!next || t.far < next.far)) next = t;
+      }
+      marks.visible = true;
     }
-    const todo = all.filter((t) => !t.mesh && t.far < VIEW).sort((a, b) => a.far - b.far);
-    for (const t of todo.slice(0, budget)) t.mesh = build(t);
+    if (next) { next.busy = true; next.dead = false; city.jobs.push(build(next)); }
+    return next;
+  }
+
+  // 켜진 신호등 불빛: 가까운 것만 모아 한 번에 그린다
+  const LAMP = { red: C('#ff3322'), yellow: C('#ffc21a'), green: C('#2be08a') };
+  const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.21, 10, 8), new THREE.MeshBasicMaterial(), 400);
+  lamps.frustumCulled = false;
+  lamps.setColorAt(0, LAMP.red);
+  root.add(lamps);
+  const spotM = new THREE.Matrix4();
+  function shine(time) {
+    let n = 0;
+    const put = (x, y, z, k, color) => { if (n < 400) { lamps.setMatrixAt(n, spotM.makeScale(k, k, k).setPosition(x, y, z)); lamps.setColorAt(n++, LAMP[color]); } };
+    for (const { signals } of packs.values()) for (const s of signals) {
+      const far = Math.abs(s.x - pose.x) + Math.abs(s.z - pose.z);
+      if (!s.built || far > 330) continue;
+      const { color } = light(s.sig, time);
+      if (s.car) { const o = { red: -0.6, yellow: 0, green: 0.6 }[color]; put(s.head[0] + s.rx * o - s.fx * 0.14, s.y + 5.68, s.head[1] + s.rz * o - s.fz * 0.14, 1 + far / 300, color); }
+      if (far > 110) continue;
+      const go = walkLight(s.sig, time);
+      const late = light(s.sig, time);
+      const blink = late.color === 'red' && late.since >= 7 && late.since < 14; // 건너던 사람은 마저 건너라는 깜빡임
+      if (!blink || time % 0.8 < 0.45) for (const w of s.walk) put(w.x + w.hx * 0.14, w.y + (go || blink ? 2.5 : 2.85), w.z + w.hz * 0.14, 0.72, go || blink ? 'green' : 'red');
+    }
+    lamps.count = n;
+    lamps.instanceMatrix.needsUpdate = true;
+    lamps.instanceColor.needsUpdate = true;
   }
 
   // 다른 코스와 같은 길 좌표: s는 자전거 앞뒤, x는 좌우. 자전거가 보는 방향을 따라 돈다.
   const spot = (s, off, h) => [pose.x + Math.sin(h) * (s - pose.s) + Math.cos(h) * off, pose.z - Math.cos(h) * (s - pose.s) + Math.sin(h) * off];
-  const lifted = ([x, z], up) => [x, height(x, z) + ROAD_Y + up, z];
+  const lifted = ([x, z], up) => [x, level(x, z) + ROAD_Y + up, z];
   const path = {
-    sample: () => ({ x: pose.x, y: height(pose.x, pose.z), z: pose.z, h: pose.h, curv: 0, slope: 0 }),
+    sample: () => ({ x: pose.x, y: level(pose.x, pose.z), z: pose.z, h: pose.h, curv: 0, slope: 0 }),
     point: (s, off = 0, up = 0) => lifted(spot(s, off, pose.h), up),
     cam: (s, off = 0, up = 0) => lifted(spot(s, off, pose.camH), up),
     // 카메라와 자전거 사이에 벽이 있으면 벽 앞까지만 물러난다
@@ -447,8 +577,8 @@ export function buildSeoul(scene, city, models) {
       const [x, z] = spot(s, off, pose.h);
       const h = pose.h - yaw;
       const [dx, dz] = [Math.sin(h), -Math.cos(h)];
-      obj.position.set(x, height(x, z) + ROAD_Y + up, z);
-      obj.rotation.set(Math.atan((height(x + dx, z + dz) - height(x - dx, z - dz)) / 2), -h, 0, 'YXZ');
+      obj.position.set(x, level(x, z) + ROAD_Y + up, z);
+      obj.rotation.set(Math.atan((level(x + dx, z + dz) - level(x - dx, z - dz)) / 2), -h, 0, 'YXZ');
     },
     follow(b, dt) {
       if (dt === 0) pose.camH = b.h;
@@ -460,37 +590,53 @@ export function buildSeoul(scene, city, models) {
   const [HILL, HAZE, DUSK] = ['#93a08f', '#b7bcc9', '#7d6a94'].map((c) => new THREE.Color(c));
   return {
     root, seed: 'seoul', path, sky, fog, sun, lights: [], city,
-    warm() { stream(200); },
+    // 출발 전: 보이는 칸을 모두 만든다
+    warm() { city.work(); while (pick()) city.work(); },
+    // 프레임마다 한 번: 정해진 시간만큼만 만든다
+    frame(ms, time) {
+      if (order++ % 30 === 0) city.around(pose.x, pose.z);
+      if (!city.jobs.length || order % 20 === 0) pick();
+      city.work(ms);
+      shine(time);
+    },
+    // 느린 PC에서는 보이는 거리를 줄인다
+    nearer() { view = 340; fog.near = 90; fog.far = 325; },
     update(s, loop, dusk = 0) {
-      stream(1);
       const far = Math.min(1, Math.hypot(pose.x - TOWER[0], pose.z - TOWER[1]) / 2600);
       hillMat.color.copy(HILL).lerp(HAZE, 0.35 + far * 0.5).lerp(DUSK, dusk * 0.6);
       towerMat.color.set('#ffffff').lerp(HAZE, far * 0.5).lerp(DUSK, dusk * 0.35);
       for (const m of paint) m.emissiveIntensity = Math.max(0, dusk - 0.25) * 0.95;
       signMat.emissiveIntensity = 0.22 + dusk * 0.95;
     },
-    dispose() { for (const t of all) if (t.mesh) free(t); },
+    dispose() { every().forEach(free); },
   };
 }
 
 // ---------- 작은 지도 ----------
-const MAP = 0.45; // 지도 그림에서 1m의 크기(px)
+const MAP = 0.4; // 지도 그림에서 1m의 크기(px)
+const LABELS = [['서울타워', -160, 1531], ['시청', -1030, -190], ['명동', -430, 150], ['DDP', 1730, -200], ['종묘', 400, -900], ['경복궁', -1140, -1450], ['창덕궁', 80, -1550], ['서울역', -1640, 900], ['북촌', -440, -1500], ['홍대', -5790, 960], ['신촌', -4700, 1050], ['여의도공원', -5870, 4330], ['국회의사당', -6700, 3680], ['63빌딩', -4400, 5020], ['용산역', -2240, 3900], ['이태원', 350, 3400], ['반포한강공원', 500, 6000], ['고속터미널', 1300, 6700], ['강남역', 3330, 7450], ['코엑스', 6070, 5880], ['서울숲', 4170, 2250], ['성수', 5800, 2300], ['건대입구', 7060, 2750], ['잠실', 9700, 5700], ['석촌호수', 9500, 6170]];
 export function makeMinimap(canvas, city) {
-  const [x0, z0, x1, z1] = city.box;
-  const big = document.createElement('canvas');
-  big.width = (x1 - x0) * MAP;
-  big.height = (z1 - z0) * MAP;
-  const g = big.getContext('2d');
-  g.fillStyle = '#26344f'; g.fillRect(0, 0, big.width, big.height);
-  g.scale(MAP, MAP); g.translate(-x0, -z0);
-  const trace = (pts) => { g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); };
-  for (const [key, c] of [['green', '#3f6a4c'], ['water', '#4f9fd0']]) { g.fillStyle = c; for (const [ring] of city.data[key]) { trace(unpack(ring)); g.fill(); } }
-  g.lineCap = g.lineJoin = 'round';
-  for (const r of [...city.roads].sort((a, b) => b.kind - a.kind)) { if (r.kind === 5) continue; trace(r.pts); g.strokeStyle = r.kind < 2 ? '#ffffff' : r.kind === 2 ? '#c9d4e6' : '#74849f'; g.lineWidth = Math.max(r.kind < 3 ? 12 : 6, r.half * 2); g.stroke(); }
+  const pieces = new Map();
+  const wide = city.side;
+  function* add(q) {
+    const big = document.createElement('canvas');
+    big.width = big.height = wide * MAP;
+    const g = big.getContext('2d');
+    g.fillStyle = '#26344f'; g.fillRect(0, 0, big.width, big.height);
+    g.scale(MAP, MAP); g.translate(-q.x, -q.z);
+    const trace = (pts) => { g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); };
+    for (const [key, c] of [['green', '#3f6a4c'], ['water', '#4f9fd0']]) { g.fillStyle = c; for (const [ring] of q.data[key]) { trace(unpack(ring)); g.fill(); } }
+    yield;
+    g.lineCap = g.lineJoin = 'round';
+    const list = q.roads.filter((r) => r.kind < 5).sort((a, b) => b.kind - a.kind);
+    for (const [n, r] of list.entries()) { trace(r.pts); g.strokeStyle = r.kind < 2 ? '#ffffff' : r.kind === 2 ? '#c9d4e6' : '#74849f'; g.lineWidth = Math.max(r.kind < 3 ? 12 : 6, r.half * 2); g.stroke(); if (n % 80 === 79) yield; }
+    pieces.set(q, big);
+  }
+  city.listeners.push({ add, drop: (q) => pieces.delete(q) });
   const c = canvas.getContext('2d');
   const R = canvas.width / 2;
-  const names = [...city.gates.map((o) => [o.name, o.x, o.z]), ['서울타워', -160, 1531], ['시청', -1030, -190], ['명동', -430, 150], ['DDP', 1730, -200], ['종묘', 400, -900], ['경복궁', -1140, -1450], ['창덕궁', 80, -1550], ['서울역', -1640, 900], ['북촌', -440, -1500]];
-  return (b, dusk) => {
+  const names = [...city.gates.map((o) => [o.name, o.x, o.z]), ...LABELS];
+  return (b) => {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, R * 2, R * 2);
     c.save();
@@ -498,7 +644,7 @@ export function makeMinimap(canvas, city) {
     c.fillStyle = '#1b2a4a'; c.fillRect(0, 0, R * 2, R * 2);
     const zoom = R / 330;
     c.translate(R, R * 1.25); c.rotate(-b.h); c.scale(zoom, zoom); c.translate(-b.px, -b.pz);
-    c.drawImage(big, x0, z0, x1 - x0, z1 - z0);
+    for (const [q, big] of pieces) if (q.x < b.px + 480 && q.x + wide > b.px - 480 && q.z < b.pz + 480 && q.z + wide > b.pz - 480) c.drawImage(big, q.x, q.z, wide + 1, wide + 1);
     c.restore();
     c.font = '22px "Do Hyeon"'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#1b2a4a'; c.fillStyle = '#ffc21a';
     for (const [name, x, z] of names) {

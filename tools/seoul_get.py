@@ -2,7 +2,7 @@
 import sys,io,requests,re,pyarrow as pa,pyarrow.parquet as pq,threading
 from concurrent.futures import ThreadPoolExecutor
 B='https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/'; R='release/2026-12-16.0/'
-W,E,Se,N=126.966,127.014,37.543,37.583
+W,E,Se,N=126.896,127.112,37.484,37.597
 loc=threading.local()
 def ses():
     if not hasattr(loc,'s'): loc.s=requests.Session()

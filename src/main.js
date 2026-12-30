@@ -97,7 +97,7 @@ function useStage(seed) {
   if (stages[key]?.seed !== want) {
     const old = stages[key];
     if (old) { scene.remove(old.root); old.dispose(); }
-    stages[key] = key === 'mountain' ? buildMountain(scene, models, seed) : key === 'seoul' ? buildSeoul(scene, city) : buildWorld(scene, models, makePath(want), want);
+    stages[key] = key === 'mountain' ? buildMountain(scene, models, seed) : buildWorld(scene, models, makePath(want), want);
   }
   world = stages[key];
   for (const k in stages) stages[k].root.visible = stages[k] === world;
@@ -118,7 +118,7 @@ function newGame(keepRoad) {
   document.body.dataset.free = game.free ? store.mode : '';
   if (store.mode === 'seoul') {
     Object.assign(game, { city, traffic: true });
-    placeRider(game.bike, city, SPOTS.find((o) => o.id === store.spot));
+    placeRider(game.bike, city, spotNow());
     path.follow(game.bike, 0);
     world.warm();
   }
@@ -192,7 +192,7 @@ function moveMates(dt) {
 const COURSES = {
   delivery: { name: '배달', title: '배달 전표' },
   cruise: { name: '자유 주행', title: '오늘은 쉬는 날', text: '점수도 시간도 없습니다. 다른 자전거들과 함께 원하는 만큼 달리세요. 달리다 보면 해가 집니다.' },
-  seoul: { name: '서울', title: '서울 한 바퀴', text: '실제 지도로 만든 서울 도심입니다. 핸들을 꺾는 대로 어느 길로든 갈 수 있습니다. 점수도 시간도 없습니다.' },
+  seoul: { name: '서울', title: '서울 한 바퀴', text: '실제 지도로 만든 서울입니다. 홍대에서 잠실까지, 한강 다리도 건널 수 있습니다. 핸들을 꺾는 대로 어느 길로든 갈 수 있습니다. 점수도 시간도 없습니다.' },
   downhill: { name: '산길 다운힐', title: '산으로 가는 날', text: '단풍 든 굽잇길을 끝없이 내려갑니다. 점수도 시간도 없습니다. 빠르게 들어간 커브는 스키드로 도세요.' },
 };
 function renderGarage() {
@@ -238,17 +238,34 @@ function renderGarage() {
   gearNote();
 }
 async function loadCity() {
-  const res = await fetch('assets/seoul/map.json');
-  if (!res.ok) throw new Error(`map ${res.status}`);
-  city = makeCity(await res.json());
-  minimap = makeMinimap($('map'), city);
+  const get = async (name) => { const res = await fetch(`assets/seoul/${name}.json`); if (!res.ok) throw new Error(`map ${res.status}`); return res.json(); };
+  const next = makeCity(await get('index'), (i, j) => get(`${i}_${j}`));
+  const draw = makeMinimap($('map'), next);
+  stages.seoul = buildSeoul(scene, next);
+  stages.seoul.root.visible = false;
+  await next.open(...spotNow().at);
+  city = next;
+  minimap = draw;
 }
+let wantSpot;
+const spotNow = () => SPOTS.find((o) => o.id === store.spot);
 function showCourse() {
   $('spotBox').hidden = store.mode !== 'seoul';
   $('spots').replaceChildren(...SPOTS.map((o) => {
     const label = document.createElement('label');
     const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'spot', value: o.id, checked: store.spot === o.id });
-    input.onchange = () => { store.spot = o.id; save(store); initAudio(); sfx.click(); newGame(); };
+    input.onchange = async () => {
+      initAudio(); sfx.click();
+      wantSpot = o.id;
+      $('start').disabled = true;
+      let ok = true;
+      try { await city.open(...o.at); } catch { ok = false; }
+      if (wantSpot !== o.id) return; // 기다리는 사이 다른 출발지를 골랐다
+      $('start').disabled = false;
+      if (ok) { store.spot = o.id; save(store); if (store.mode === 'seoul' && screen === 'title') newGame(); return; }
+      showCourse();
+      $('slipText').textContent = '그 동네 지도를 불러오지 못했습니다. 다시 골라 주세요.';
+    };
     label.append(input, Object.assign(document.createElement('span'), { textContent: o.name }));
     return label;
   }));
@@ -319,6 +336,7 @@ function toGarage() {
 
 // ---------- 진행 ----------
 function start() {
+  if ($('start').disabled) return; // 지도를 아직 받고 있다
   const missed = screen === 'play' && rec ? [rec.order, ...rec.unlocks].filter(Boolean).map((u) => u.name) : [];
   rec = null;
   clearTimeout(countTimer);
@@ -542,7 +560,7 @@ let lastCombo = 0;
 function hud(input, dt) {
   const b = game.bike;
   $('dist').textContent = game.free ? `${(b.s / 1000).toFixed(2)}km` : `${Math.max(0, Math.ceil(LEN - b.s)).toLocaleString()}m`;
-  if (game.city) { if (clock > roadT) { roadT = clock + 0.4; $('distLabel').textContent = game.city.road(b.px, b.pz, 25, (r) => r.name && r.kind < 5)?.road.name || '이름 없는 길'; } minimap(b); }
+  if (game.city) { if (clock > roadT) { roadT = clock + 0.4; $('distLabel').textContent = game.city.road(b.px, b.pz, 25, (r) => r.name && r.kind < 5)?.road.name || '이름 없는 길'; } if (++mapT % 4 === 0) minimap(b); }
   else $('distLabel').textContent = game.free ? '달린 거리' : '배달지';
   $('prog').style.width = `${Math.min(100, (b.s / LEN) * 100)}%`;
   $('hud').classList.toggle('done', !game.free && game.state === 'won');
@@ -633,6 +651,7 @@ function handle(e) {
 let lastCount = '';
 let curbT = 0;
 let roadT = 0;
+let mapT = 3;
 let warned = null;
 let km = 0;
 let resultAt = 0;
@@ -805,7 +824,7 @@ function placeCamera(dt) {
 }
 
 // 느린 PC에서는 해상도, 그림자 순으로 낮춘다
-const tiers = [() => renderer.setPixelRatio(1), () => { renderer.shadowMap.enabled = false; sunLight.castShadow = false; }, () => renderer.setPixelRatio(0.7)];
+const tiers = [() => world.nearer?.(), () => renderer.setPixelRatio(1), () => { renderer.shadowMap.enabled = false; sunLight.castShadow = false; }, () => renderer.setPixelRatio(0.7)];
 let slow = 0;
 function adapt(ms) {
   if (screen !== 'play' || ms > 500) return;
@@ -824,6 +843,7 @@ function frame(now) {
   prev = now;
   if (screen === 'pause') { acc = 0; updateAudio({}); }
   else while (acc >= DT) { tick(DT); acc -= DT; }
+  world.frame?.(3, game.elapsed);
   renderer.render(scene, camera);
 }
 
@@ -839,7 +859,7 @@ async function boot() {
   // 테스트용 손잡이
   window.fixie = {
     get game() { return game; }, get screen() { return screen; }, get path() { return path; }, get stage() { return world; }, renderer, start,
-    drive(fn, seed = 7) { bot = fn; seedOverride = seed; }, advance(sec) { for (let i = 0; i < sec / DT; i++) tick(DT); renderer.render(scene, camera); },
+    drive(fn, seed = 7) { bot = fn; seedOverride = seed; }, advance(sec) { for (let i = 0; i < sec / DT; i++) { tick(DT); if (i % 6 === 0) world.frame?.(8, game.elapsed); } renderer.render(scene, camera); },
   };
   requestAnimationFrame((t) => { prev = t; frame(t); });
 }
