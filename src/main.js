@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.js';
 import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, GEARS } from './sim.js';
-import { loadModels, loadBike, loadPeople, flatMaterial } from './geo.js';
+import { loadModels, loadBike, loadPeople, flatMaterial, shadowBlob } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS } from './world.js';
 import { buildSeoul, makeMinimap } from './seoul.js';
 import { DESTS, makeCity, place as placeRider, ride, SPOTS } from './city.js';
@@ -11,7 +11,8 @@ import { makeBike, PARTS } from './bike.js';
 import { makeFx } from './fx.js';
 import { initAudio, setMuted, updateAudio, sfx } from './audio.js';
 import { readPad, padNames } from './pad.js';
-import { load, save, record, ITEMS, rule, unlocked, orderOpen, loadGhost, saveGhost, SKIES } from './garage.js';
+import { makeLight } from './light.js';
+import { load, save, record, ITEMS, rule, unlocked, orderOpen, loadGhost, saveGhost, SKIES, LIGHTS } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
 const DT = 1 / 60;
@@ -41,6 +42,7 @@ sunLight.shadow.bias = -0.0006;
 sunLight.shadow.normalBias = 0.08;
 Object.assign(sunLight.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 190 });
 scene.add(hemi, sunLight, sunLight.target);
+const paintLight = makeLight(renderer, scene, matchMedia('(pointer: coarse)').matches);
 
 let world; // 지금 보이는 무대
 let actors;
@@ -392,6 +394,20 @@ function drawFaces() {
 }
 for (const t of document.querySelectorAll('input[name=tab]')) t.onchange = () => { document.body.dataset.tab = t.value; spin = 0; };
 // 차고에서 끌어서 자전거를 돌려 본다
+// 차고와 일시정지 화면에 같은 단추를 둔다
+let tooSlow = false; // 느린 기기에서 그림자를 저절로 껐다
+function applyLights() {
+  sunLight.castShadow = store.lights.shadow && !tooSlow;
+  shadowBlob.visible = store.lights.shadow;
+  for (const el of document.querySelectorAll('[data-light]')) el.ariaPressed = String(store.lights[el.dataset.light]);
+}
+for (const box of document.querySelectorAll('.lights')) box.append(...Object.entries(LIGHTS).map(([id, name]) => {
+  const el = Object.assign(document.createElement('button'), { type: 'button', name: 'light', textContent: name });
+  el.dataset.light = id;
+  el.onclick = () => { store.lights[id] = !store.lights[id]; if (id === 'shadow') tooSlow = false; save(store); applyLights(); initAudio(); sfx.click(); };
+  return el;
+}));
+applyLights();
 let spin = 0;
 let dragX = null;
 addEventListener('pointerdown', (e) => { if (screen === 'title' && !e.target.closest('.slip, button')) dragX = e.clientX; });
@@ -571,7 +587,7 @@ function pollPad(dt) {
     spin += now.look * dt * 2.5;
     if (hit.tabL || hit.tabR) {
       const tabs = [...document.querySelectorAll('input[name=tab]')];
-      const t = tabs[(tabs.findIndex((o) => o.checked) + (hit.tabR ? 1 : 2)) % 3];
+      const t = tabs[(tabs.findIndex((o) => o.checked) + (hit.tabR ? 1 : tabs.length - 1)) % tabs.length];
       t.click(); t.focus();
     }
   }
@@ -950,13 +966,15 @@ function placeCamera(dt) {
 }
 
 // 느린 PC에서는 해상도, 그림자 순으로 낮춘다
-const tiers = [() => world.nearer?.(), () => renderer.setPixelRatio(1), () => { renderer.shadowMap.enabled = false; sunLight.castShadow = false; }, () => renderer.setPixelRatio(0.7)];
+const tiers = [() => world.nearer?.(), () => renderer.setPixelRatio(1), () => { tooSlow = true; applyLights(); }, () => renderer.setPixelRatio(0.7)];
 let slow = 0;
 function adapt(ms) {
   if (screen !== 'play' || ms > 500) return;
   slow = Math.max(0, slow + (ms > 24 ? 1 : -0.5));
   if (slow > 60 && tiers.length) { tiers.shift()(); slow = 0; resize(); }
 }
+
+const draw = () => paintLight(camera, store.lights, { sun: world.sun, sunColor: sunLight.color, fogColor: world.fog.color, dusk: duskNow(), night: skyNow().night || 0, wet: wetNow() ? 1 : 0, ground: path.point(game.bike.s, 0, 0)[1], t: reduced ? 0 : clock });
 
 let prev = 0;
 let acc = 0;
@@ -970,7 +988,7 @@ function frame(now) {
   if (screen === 'pause') { acc = 0; updateAudio({}); }
   else while (acc >= DT) { tick(DT); acc -= DT; }
   world.frame?.(3, game.elapsed);
-  renderer.render(scene, camera);
+  draw();
 }
 
 async function boot() {
@@ -985,7 +1003,7 @@ async function boot() {
   // 테스트용 손잡이
   window.fixie = {
     get game() { return game; }, get screen() { return screen; }, get path() { return path; }, get stage() { return world; }, renderer, start,
-    drive(fn, seed = 7) { bot = fn; seedOverride = seed; }, advance(sec) { for (let i = 0; i < sec / DT; i++) { tick(DT); if (i % 6 === 0) world.frame?.(8, game.elapsed); } renderer.render(scene, camera); },
+    drive(fn, seed = 7) { bot = fn; seedOverride = seed; }, advance(sec) { for (let i = 0; i < sec / DT; i++) { tick(DT); if (i % 6 === 0) world.frame?.(8, game.elapsed); } draw(); },
   };
   requestAnimationFrame((t) => { prev = t; frame(t); });
 }

@@ -12,7 +12,9 @@ const KEY = 'fixie-rush';
 const RANK = { S: 4, A: 3, B: 2, C: 1 };
 // 점수 없는 코스의 시간과 날씨. dusk가 없으면 달린 거리에 따라 해가 지고 뜬다
 export const SKIES = { flow: { name: '달리며 바뀜' }, day: { name: '낮', dusk: 0 }, sunset: { name: '노을', dusk: 0.8 }, night: { name: '밤', dusk: 1, night: 1 }, rain: { name: '비', dusk: 0.3, rain: true } };
-const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', spot: 'gwanghwamun', first: false, sky: 'flow', hints: {}, frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
+// 하나씩 켜고 끄는 빛 효과
+export const LIGHTS = { shadow: '그림자', rim: '가장자리 빛', rays: '빛줄기', bloom: '번지는 빛', fog: '안개', particles: '빛 입자', vignette: '비네트', grading: '색 보정' };
+const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', spot: 'gwanghwamun', first: false, sky: 'flow', hints: {}, lights: {}, frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', gear: 'g48', muted: false });
 
 export function load() {
   const s = fresh();
@@ -29,6 +31,7 @@ export function load() {
   if (!s.stamps || Array.isArray(s.stamps)) s.stamps = {};
   if (s.wins && s.best && !s.orders.noon) s.orders.noon = { time: s.best, score: s.bestScore }; // 주문이 하나뿐이던 때의 기록
   if (!s.close || Array.isArray(s.close)) s.close = {};
+  s.lights = Object.fromEntries(Object.keys(LIGHTS).map((k) => [k, s.lights?.[k] !== false])); // 따로 끄지 않은 것은 켠다
   if (!ORDERS[s.order] || !orderOpen(s, s.order)) s.order = 0;
   if (!Object.hasOwn(MODES, s.mode)) s.mode = 'delivery';
   if (!SPOTS.some((o) => o.id === s.spot)) s.spot = SPOTS[0].id;

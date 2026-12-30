@@ -38,14 +38,14 @@ legend { color: #54678c; padding: 0; }
 .opts .dot { width: 34px; height: 34px; padding: 0; border: 2px solid var(--rule); border-radius: 50%; }
 .opts .face { width: 62px; height: 62px; padding: 0; border: 2px solid var(--rule); border-radius: 8px; }
 .opts input:checked + :is(.dot, .face) { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--sign); }
-.tabs { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 10px; border-bottom: 2px solid var(--rule); }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 10px; border-bottom: 2px solid var(--rule); }
 .tabs label { position: relative; text-align: center; cursor: pointer; }
 .tabs input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .tabs span { display: block; padding: 4px; margin-bottom: -2px; font: 21px/1.3 "Do Hyeon"; color: #54678c; border-bottom: 4px solid transparent; }
 .tabs input:checked + span { color: var(--sign); border-color: var(--sign); }
 .tabs input:focus-visible + span { outline: 3px solid var(--ginkgo); }
 [data-for] { display: none; min-height: 430px; }
-body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[data-tab=rider] [data-for=rider] { display: block; }
+body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[data-tab=rider] [data-for=rider], body[data-tab=light] [data-for=light] { display: block; }
 .opts input:checked + span:not(.dot, .face) { border-color: var(--sign); background: var(--sign); color: #fff; }
 :is(.opts, .tabs) input:is(:focus-visible, [data-pad] :focus) + span { outline: 3px solid var(--ginkgo); outline-offset: 2px; }
 .opts :is(input:disabled + span, .locked) { color: #62708c; border-style: dashed; font-size: 13px; padding: 4px 7px; }
@@ -138,7 +138,7 @@ body:is([data-screen=pause], [data-screen=result]) #mute { right: auto; left: 24
 body[data-screen=title] { cursor: grab; }
 body[data-screen=title]:active { cursor: grabbing; }
 #garage { cursor: default; }
-body:is([data-tab=bike], [data-tab=rider]) #title h1 { font-size: min(11vh, 6.2vw); }
+body:is([data-tab=bike], [data-tab=rider], [data-tab=light]) #title h1 { font-size: min(11vh, 6.2vw); }
 #count.end { place-items: end center; padding: 0 0 70px; font-size: 120px; }
 #nextGrade { margin-top: 10px; color: var(--stamp); font-size: 16px; }
 #nextGrade:empty { display: none; }
@@ -151,7 +151,7 @@ body:is([data-tab=bike], [data-tab=rider]) #title h1 { font-size: min(11vh, 6.2v
 #delta.late { color: #ffb9ad; }
 #delta:empty { display: none; }
 @media (max-height: 500px) { .keys { display: none; } }
-body:is([data-tab=bike], [data-tab=rider]) .keys { display: none; }
+body:is([data-tab=bike], [data-tab=rider], [data-tab=light]) .keys { display: none; }
 body[data-screen=pause] #hint { visibility: hidden; }
 #map { position: absolute; left: 24px; bottom: 24px; width: 190px; height: 190px; display: none; }
 body[data-free=seoul] #map { display: block; }
@@ -164,11 +164,13 @@ body[data-free=seoul] .sign { width: auto; min-width: 236px; gap: 0 18px; }
 #nav b { font-weight: 400; font-size: 22px; color: var(--ginkgo); }
 #nav b:empty { display: none; }
 #pause .slip:has(#destBox:not([hidden])) { width: 430px; max-height: calc(96vh / var(--z, 1)); overflow: auto; }
-#destBox p { font-size: 14px; color: #54678c; margin: 8px 0; }
-#dests { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-.slip #dests button { width: auto; margin: 0; padding: 5px 10px; font-size: 14px; }
-.slip #dests button[aria-pressed=true] { background: var(--sign); border-color: var(--sign); color: #fff; }
-.slip #dests button:disabled { opacity: .4; }
+#destBox p, .small > p, [data-for=light] p { font-size: 14px; color: #54678c; margin: 8px 0; }
+#dests, .lights { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.slip :is(#dests, .lights) button { width: auto; margin: 0; padding: 5px 10px; font-size: 14px; }
+.slip :is(#dests, .lights) button[aria-pressed=true] { background: var(--sign); border-color: var(--sign); color: #fff; }
+/* 빛을 바꾸는 동안에는 어두운 막을 걷어 차이가 보이게 한다 */
+#pause:has(.lights:is(:hover, :focus-within)) { background: none; }
+.slip :is(#dests, .lights) button:disabled { opacity: .4; }
 
 /* ---------- 터치: 왼쪽 화면은 핸들, 오른쪽 아래는 단추 ---------- */
 #view, #title, #touch { touch-action: none; }
@@ -192,7 +194,7 @@ body:not([data-free=seoul]) #tDest { display: none; }
 body[data-touch] .keys { display: none; }
 body[data-touch] .opts span:not(.dot, .face) { padding: 7px 12px; }
 body[data-touch] .opts .dot { width: 40px; height: 40px; }
-body[data-touch] .slip #dests button { padding: 9px 12px; }
+body[data-touch] .slip :is(#dests, .lights) button { padding: 9px 12px; }
 body[data-touch] :is(#garage, .receipt, .small) { max-width: calc(100vw / var(--z, 1) - 16px); max-height: calc(100dvh / var(--z, 1) - 12px); overflow: auto; }
 body[data-touch] #garage { left: max(12px, env(safe-area-inset-left)); }
 body[data-touch] #mute, body[data-touch][data-screen] #mute { inset: auto max(12px, env(safe-area-inset-right)) 12px auto; }
@@ -227,7 +229,7 @@ body[data-touch][data-free=seoul] #hint { left: 162px; top: 124px; bottom: auto;
   body[data-touch] #nav { top: 142px; }
   body[data-touch] #map { top: 186px; }
   body[data-touch] :is(#garage, .receipt) { left: 0; right: 0; margin: 0 auto; top: auto; bottom: 0; translate: 0 0; width: 100%; max-width: 560px; max-height: calc(60dvh / var(--z, 1)); padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
-  body[data-touch] #title h1, body[data-touch]:is([data-tab=bike], [data-tab=rider]) #title h1 { left: 14px; right: auto; top: calc(14px + env(safe-area-inset-top)); text-align: left; font-size: 46px; }
+  body[data-touch] #title h1, body[data-touch]:is([data-tab=bike], [data-tab=rider], [data-tab=light]) #title h1 { left: 14px; right: auto; top: calc(14px + env(safe-area-inset-top)); text-align: left; font-size: 46px; }
   body[data-touch]:is([data-screen=title], [data-screen=result]) #mute { inset: calc(12px + env(safe-area-inset-top)) 12px auto auto; }
   body[data-touch] .clock { left: 14px; top: 156px; translate: none; font-size: 44px; min-width: 0; }
   body[data-touch] .score { right: 20px; top: 156px; }
