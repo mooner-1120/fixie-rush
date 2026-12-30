@@ -85,19 +85,31 @@ export const multiplier = (combo) => Math.min(8, 1 + Math.floor(combo / 2));
 
 export const LONG_SKID = 0.9; // m/s², 짧은 스키드의 10분의 1쯤
 
+const HOP = 3.5; // 뛰어오르는 속도(m/s). 0.6m쯤 떠서 0.7초 뒤에 내려앉는다
+const LOW = { cone: 0.3, puddle: 0 };
 export function stepBike(b, input, dt, st, env = {}) {
   const stunned = b.stun > 0;
+  // 바니홉: 누를 때마다 한 번. 떠 있는 동안은 밟지도, 미끄러지지도, 꺾지도 못한다
+  if (input.hop && !b.hopHeld && !stunned && b.hopY === 0 && b.v > 1.5) b.hopV = HOP;
+  b.hopHeld = !!input.hop;
+  if (b.hopV || b.hopY) {
+    b.hopV -= 9.8 * dt;
+    b.hopY += b.hopV * dt;
+    if (b.hopY <= 0) b.hopY = b.hopV = 0;
+  }
+  const air = b.hopY > 0;
   const steer = stunned ? 0 : input.steer;
   // 롱 스키드: 몸을 앞으로 실어 뒷바퀴를 가볍게 잠근다. 거의 느려지지 않는 대신 옆으로 크게 흐르지도 않는다.
-  const long = !stunned && !!input.long && !input.skid && b.v > (b.long ? 2 : 4);
+  const long = !stunned && !air && !!input.long && !input.skid && b.v > (b.long ? 2 : 4);
   if (long !== !!b.long) b.skidTime = 0;
   b.long = long;
-  b.skidding = long || (!stunned && input.skid && b.v > 1.5);
-  b.sprinting = !stunned && input.sprint && input.pedal && !input.resist && !b.skidding && b.hp > SPRINT_FLOOR;
+  b.skidding = long || (!stunned && !air && input.skid && b.v > 1.5);
+  b.sprinting = !stunned && !air && input.sprint && input.pedal && !input.resist && !b.skidding && b.hp > SPRINT_FLOOR;
   const vmax = st.vmax * (b.sprinting ? 1.28 : 1);
 
   let a = 0;
-  if (b.long) a = -LONG_SKID;
+  if (air) a = -0.2;
+  else if (b.long) a = -LONG_SKID;
   else if (b.skidding) a = -st.skid;
   else if (stunned) a = -1;
   else if (input.resist) a = -st.resist * Number(input.resist) * (1 - 0.5 * clamp(b.v / 22, 0, 1)); // 빠를수록 다리로 못 버틴다
@@ -106,7 +118,7 @@ export function stepBike(b, input, dt, st, env = {}) {
     if (b.boost > 0 && b.v < b.skidFrom) a = Math.max(a, 0) + b.boostBy; // 스키드로 잃은 만큼까지만 돌려받는다
     a = Math.max(a, -1.6);
   } else a = -0.35 - 0.0025 * b.v * b.v;
-  a -= 9.8 * (env.pull || 0.45) * (env.slope || 0);
+  if (!air) a -= 9.8 * (env.pull || 0.45) * (env.slope || 0);
   b.boost = Math.max(0, b.boost - dt);
   b.v = Math.max(0, b.v + a * dt);
   b.acc = a;
@@ -115,7 +127,7 @@ export function stepBike(b, input, dt, st, env = {}) {
   // 멈춰 서도 1.4m/s로는 옆걸음칠 수 있어야 정체 뒤에 갇히지 않는다.
   const latMax = b.skidding && !b.long ? Math.min(9, b.v * 0.95) : clamp(b.v * 0.6, 1.4, 5.6);
   const resp = (b.skidding && !b.long ? 34 : 28 - 13 * clamp(b.v / 20, 0, 1)) * (st.grip || 1) * (b.slip > 0 ? 0.12 : 1); // 젖은 길에서는 방향이 늦게 바뀌고 물웅덩이에서는 거의 안 먹는다
-  b.vx = approach(b.vx, steer * latMax, resp * dt);
+  if (!air) b.vx = approach(b.vx, steer * latMax, resp * dt);
   b.x += (b.vx - (env.curv || 0) * b.v * b.v * (0.35 + (env.rush || 0) * Math.max(0, b.v - 15))) * dt;
 
   b.skidTime = b.skidding ? b.skidTime + dt : 0;
@@ -254,7 +266,7 @@ export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), 
   stats.vmax *= rules.vmax || 1;
   return {
     rand, env, stats, mode: rules, job, free: !!rules.free,
-    bike: { s: 0, x: mode === 'downhill' ? 1.85 : 3.4, v: 0, vx: 0, hp: 100, crank: 0, stun: 0, ghost: 0, boost: 0, skidTime: 0, skidding: false, sprinting: false, acc: 0 },
+    bike: { s: 0, x: mode === 'downhill' ? 1.85 : 3.4, v: 0, vx: 0, hp: 100, crank: 0, stun: 0, ghost: 0, boost: 0, skidTime: 0, hopY: 0, hopV: 0, skidding: false, sprinting: false, acc: 0 },
     cars: rules.free ? [] : buildTraffic(rand, job.busy), parked, statics, peds: [], cross: [],
     lights: job.crossings.map((c) => ({ ...c, state: 'green', t: 0, next: [0, 1] })),
     jay: course.jay, crowds: course.crowds,
@@ -556,7 +568,8 @@ function collide(g) {
     if (Math.abs(ds) > 14) { o.ahead = ds > 0; return; }
     const gapX = Math.abs(o.x - b.x) - o.w / 2 - HALF_W;
     const gapS = Math.abs(ds) - o.len / 2 - HALF_L;
-    if (gapX < 0 && gapS < 0 && b.ghost <= 0 && !(o.down > 0) && !(o.grace > g.elapsed)) {
+    const over = b.hopY > LOW[o.kind]; // 낮은 것은 뛰어넘는다
+    if (gapX < 0 && gapS < 0 && !over && b.ghost <= 0 && !(o.down > 0) && !(o.grace > g.elapsed)) {
       o.touched = true;
       hit(g, o, -gapX);
     }
@@ -639,6 +652,11 @@ function hazardAhead(g) {
 }
 
 // 롱 스키드로 미끄러진 거리를 재서 끝날 때 알려 준다
+// 뛰어오르고 내려앉는 순간을 소리와 화면에 알린다
+export function hopEvents(g) {
+  const { bike: b } = g;
+  if (b.hopY > 0 !== !!g.airborne) { g.airborne = b.hopY > 0; emit(g, g.airborne ? 'hop' : 'land'); }
+}
 export function longSkid(g) {
   const b = g.bike;
   if (b.long) b.longFrom ??= b.s;
@@ -677,6 +695,7 @@ export function step(g, input, dt) {
   }
 
   longSkid(g);
+  hopEvents(g);
   if (b.skidTime > 0 && !b.long) {
     if (b.skidTime < 0.05) { b.skidPays = b.slideUsed = false; b.skidFrom = b.v; b.skidX = b.x; }
     b.skidPays ||= hazardAhead(g);

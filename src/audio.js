@@ -100,6 +100,8 @@ export const sfx = {
   door() { tone(1500, 0.05, { type: 'square', vol: 0.1 }); burst(0.12, { freq: 500, vol: 0.4, at: 0.03 }); },
   warn() { tone(980, 0.09, { type: 'square', vol: 0.09 }); tone(980, 0.09, { type: 'square', vol: 0.09, at: 0.13 }); },
   splash() { burst(0.45, { freq: 2600, to: 500, vol: 0.35 }); },
+  hop() { burst(0.14, { freq: 500, to: 1500, vol: 0.22 }); },
+  land() { burst(0.1, { freq: 220, type: 'lowpass', vol: 0.8 }); tone(110, 0.09, { to: 60, vol: 0.3 }); },
   boost() { burst(0.4, { freq: 400, to: 1800, vol: 0.25 }); },
   tick(go) { tone(go ? 1046 : 523, go ? 0.5 : 0.14, { type: 'triangle', vol: 0.3 }); },
   click() { tone(660, 0.05, { type: 'triangle', vol: 0.15 }); },

@@ -76,6 +76,9 @@ body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[d
 #combo em { font-style: normal; font-size: 46px; color: var(--ginkgo); margin-right: 10px; }
 #comboBar { display: block; height: 6px; margin: 4px 0 0 auto; width: 170px; background: var(--ginkgo); border-radius: 3px; transform-origin: 100% 0; }
 .speed { position: absolute; right: 26px; bottom: 20px; color: #fff; text-shadow: 0 2px 0 var(--ink), 0 0 10px #1b2a4acc; font-size: 24px; }
+/* 미끄러진 거리: 길을 가리지 않게 속도 위에 작게 */
+#slide { position: absolute; right: 2px; bottom: 100%; margin-bottom: 8px; font-style: normal; font-size: 19px; white-space: nowrap; opacity: 0; transition: opacity .25s; }
+#slide.on { opacity: 1; }
 .speed b { font-size: 92px; line-height: .8; margin-right: 6px; }
 .hp { position: absolute; left: 24px; bottom: 24px; width: 290px; color: #fff; font-size: 22px; text-shadow: 0 2px 0 var(--ink), 0 0 10px #1b2a4acc; }
 .hp .bar { height: 17px; background: #1b2a4ab0; border: 3px solid #fff; border-radius: 9px; }
@@ -84,6 +87,8 @@ body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[d
 @keyframes fill { to { box-shadow: 0 0 0 5px #ffc21a80; } }
 /* 자유 주행과 다운힐: 거리와 속도만 */
 body[data-free]:not([data-free=""]) :is(.clock, .score, .hp, .track, #pops) { display: none; }
+/* 급하지 않은 알림은 화면 맨 위에 작게 */
+body[data-free]:not([data-free=""]) #notice:not(.danger) { top: 18px; font-size: 17px; padding: 3px 12px; background: #1b2a4ab0; color: #fff; }
 #pops { position: absolute; right: 24px; top: 176px; gap: 4px; display: flex; flex-direction: column; align-items: flex-end; }
 #pops div { white-space: nowrap; color: #fff; font-size: 24px; background: #1b2a4ae0; padding: 2px 14px; border-radius: 7px; animation: pop .95s ease-out forwards; }
 #pops .big { font-size: 29px; color: var(--ginkgo); }

@@ -289,7 +289,7 @@ export function makeBike(look, kit, people) {
   const pt = { hip: V(0, 0, 0), sh: V(0, 0, 0), foot: V(0, 0, 0), knee: V(0, 0, 0), a: V(0, 0, 0), b: V(0, 0, 0), e: V(0, 0, 0) };
   const fwd = V(0, 0.35, -1);
   const REST = new THREE.Quaternion();
-  const state = { long: 0, stand: 0, skid: 0, rest: 0, resist: 0 };
+  const state = { air: 0, long: 0, stand: 0, skid: 0, rest: 0, resist: 0 };
 
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.9).rotateX(-Math.PI / 2), shadowBlob);
   blob.position.y = 0.035;
@@ -302,6 +302,7 @@ export function makeBike(look, kit, people) {
     state.stand += ((p.stand ? 1 : 0) - state.stand) * k;
     state.skid += ((p.skid ? 1 : 0) - state.skid) * k;
     state.long += ((p.long ? 1 : 0) - state.long) * k; // 가슴을 핸들 위로 숙이고 엉덩이를 안장 앞으로 뺀다
+    state.air += ((p.air > 0 ? 1 : 0) - state.air) * k * 1.4; // 자전거를 몸 쪽으로 끌어 올린다
     state.resist += ((p.resist ? 1 : 0) - state.resist) * k;
     state.rest += ((p.rest ? 1 : 0) - state.rest) * k;
     // 앞으로 고꾸라졌다가 옆으로 눕고, 끝에 다시 일어선다
@@ -318,10 +319,11 @@ export function makeBike(look, kit, people) {
     // 자전거만 좌우로 기울고 몸은 가운데에 머문다
     const sway = Math.sin(p.crank) * 0.1 * state.stand;
     lean.rotation.z = -p.lean + sway - (p.side || 1) * fall * 1.42 * (p.flat ?? 1) - state.rest * 0.13;
-    lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75;
+    lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75 + (p.air > 0 ? p.rise * 0.09 : 0); // 앞바퀴부터 들고 앞바퀴부터 내린다
+    blob.position.y = 0.035 - (p.air || 0);
     lean.position.y = Math.sin(buck * Math.PI) * 0.22 + fall * 0.1;
 
-    pt.hip.set(sway * 1.1, SEAT.y - state.rest * 0.05 + state.stand * 0.25 + state.skid * 0.11 + state.long * 0.05 + fall * 0.3, SEAT.z - state.rest * 0.05 - state.stand * 0.2 - state.skid * 0.32 - state.long * 0.1 - fall * 0.26 + state.resist * 0.05);
+    pt.hip.set(sway * 1.1, SEAT.y + state.air * 0.13 - state.rest * 0.05 + state.stand * 0.25 + state.skid * 0.11 + state.long * 0.05 + fall * 0.3, SEAT.z + state.air * 0.12 - state.rest * 0.05 - state.stand * 0.2 - state.skid * 0.32 - state.long * 0.1 - fall * 0.26 + state.resist * 0.05);
     const tuck = Math.min(1, p.v / 18) * (1 - state.stand) * 0.09;
     pt.sh.set(sway * 1.3, 1.43 - tuck * (1 - state.resist) + state.resist * (0.14 + Math.sin(p.crank * 2) * 0.02) + state.stand * 0.15 + fall * 0.16 + won * 0.1 - slump * 0.16 - state.long * 0.13, -0.1 - state.long * 0.17 - tuck + state.resist * 0.2 - state.stand * 0.08 - state.skid * 0.06 - fall * 0.22 + won * 0.16 - slump * 0.08);
     hips.position.copy(pt.hip);
@@ -370,8 +372,11 @@ export function makeBike(look, kit, people) {
   root.traverse((o) => { if (o !== blob && o.material) for (const m of [o.material].flat()) mats.add(m); });
   let shown = 1;
   const fade = (k) => { if (k !== shown) for (const m of mats) { m.transparent = k < 1; m.opacity = k; m.needsUpdate = true; } shown = k; };
-  // 1인칭: 머리를 감추고 눈 자리를 알려 준다
+  // 1인칭: 머리와 몸통은 화면에서만 빼고(그림자는 남는다) 눈 자리를 알려 준다. 스키드로 몸을 실으면 몸통이 눈앞까지 나온다
+  const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const own = new Map();
+  for (const part of [head, neck, torso, hips, bag]) part.traverse((o) => { if (o.isMesh) own.set(o, o.material); });
   const eye = (out) => head.localToWorld(out.set(0, 0.05, 0.17));
-  const firstPerson = (on) => { head.visible = neck.visible = !on; };
+  const firstPerson = (on) => { for (const [o, m] of own) o.material = on ? unseen : m; };
   return { root, pose, fade, eye, firstPerson };
 }

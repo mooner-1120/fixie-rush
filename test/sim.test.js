@@ -110,11 +110,11 @@ test('산길 급커브: 최고 속도로 버티면 밀리고, 스키드로 돌�
 
 test('게임패드: 스틱 유격은 무시하고 기운 만큼 꺾으며, 단추 이름은 기종을 따른다', () => {
   const pad = (axes, ...held) => readPad({ axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: false, value: held.includes(i) ? 1 : 0 })) });
-  assert.deepEqual(pad([0.1, 0, 0, 0]).drive, { ...idle, long: false });
+  assert.deepEqual(pad([0.1, 0, 0, 0]).drive, { ...idle, long: false, hop: false });
   const half = pad([0.5, 0, 0, 0]).drive.steer;
   assert.ok(half > 0.2 && half < 0.6);
   assert.equal(pad([-1, 0, 0, 0]).drive.steer, -1);
-  assert.deepEqual(pad([0, 0, 0, 0], 7, 5).drive, { ...idle, long: false, pedal: true, sprint: true });
+  assert.deepEqual(pad([0, 0, 0, 0], 7, 5).drive, { ...idle, long: false, hop: false, pedal: true, sprint: true });
   assert.ok(pad([0, 0, 0, 0], 2).drive.long);
   assert.equal(readPad({ axes: [], buttons: [] }).drive.steer, 0); // 단추가 모자란 패드도 죽지 않는다
   assert.equal(padNames('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)').pedal, 'R2');
@@ -288,4 +288,21 @@ test('롱 스키드는 짧은 스키드보다 훨씬 덜 느려지고, 페달은
   g.bike.v = 14; g.state = 'run';
   run(g, { long: true }, 3); run(g, {}, 0.1);
   assert.ok(g.events.some((e) => e.type === 'long' && e.m > 30));
+});
+
+test('바니홉: 한 번 누르면 한 번 뛰고, 고깔은 넘지만 차는 넘지 못한다', () => {
+  const g = started({ mode: 'cruise', order: 0, seed: 1 });
+  g.cars = []; g.bike.v = 10;
+  let [top, jumps, was] = [0, 0, false];
+  for (let t = 0; t < 2; t += 1 / 60) { stepBike(g.bike, { ...idle, hop: true }, 1 / 60, g.stats); const up = g.bike.hopY > 0; if (up && !was) jumps++; was = up; top = Math.max(top, g.bike.hopY); }
+  assert.ok(jumps === 1 && top > 0.5 && top < 0.7 && g.bike.hopY === 0, `${jumps}번 ${top}m`);
+  const run = (kind, hop) => {
+    const q = started({ mode: 'cruise', order: 0, seed: 1 });
+    const o = { kind, s: q.bike.s + 6, x: q.bike.x, len: 0.4, w: 0.5, v: 0, vx: 0 };
+    Object.assign(q, { cars: [], parked: [], statics: [o] });
+    q.bike.v = 10;
+    for (let t = 0; t < 1.2; t += 1 / 60) step(q, { ...idle, hop: hop && q.bike.s > o.s - 3.4 }, 1 / 60);
+    return !!o.down || q.crashes > 0;
+  };
+  assert.deepEqual([run('cone', false), run('cone', true), run('barrier', true)], [true, false, true]);
 });
