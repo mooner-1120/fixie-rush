@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FRAMES, R, layout, frameTubes } from '../src/frames.js';
+
+const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * 1000;
+test('프레임은 표에 적힌 길이와 각도대로 풀린다', () => {
+  for (const [id, f] of Object.entries(FRAMES)) {
+    const L = layout(f);
+    assert.ok(Math.abs(L.rear[0] - R) < 1e-9 && Math.abs(L.front[0] - R) < 1e-9, `${id} 두 바퀴가 땅에 닿는다`);
+    assert.ok(Math.abs(gap(L.bb, L.rear) - f.cs) < 0.01, `${id} 체인스테이`);
+    assert.ok(Math.abs(gap(L.crown, L.front) - 367) < 0.5, `${id} 포크 길이`);
+    const hta = Math.atan2(L.headTop[0] - L.crown[0], L.headTop[1] - L.crown[1]) * 180 / Math.PI;
+    assert.ok(Math.abs(hta - f.hta) < 0.01, `${id} 헤드각 ${hta}`);
+    assert.ok(L.ht > 75 && L.ht < 175, `${id} 헤드튜브 ${L.ht}`);
+  }
+});
+test('표에 휠베이스가 함께 있는 프레임은 그 값과 1.5cm 안에서 맞는다', () => {
+  for (const [id, base] of [['tipo', 969], ['bianchi', 959], ['vortex', 971]]) { const L = layout(FRAMES[id]); const w = gap(L.front, L.rear); assert.ok(Math.abs(w - base) < 15, `${id} ${w}`); }
+});
+test('모든 관에 깨진 점이 없다', () => {
+  for (const [id, f] of Object.entries(FRAMES)) for (const list of Object.values(frameTubes(f)).filter((v) => v[0]?.attributes)) for (const g of list) assert.ok(g.attributes.position.array.every(Number.isFinite), id);
+});

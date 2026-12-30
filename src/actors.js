@@ -114,37 +114,31 @@ function makeCar(geo, type, color) {
   return { obj: g, body, near: geo, far: lods.get(geo), tail, beam, shaft, blinks, door, hole, alert };
 }
 
-// 보행자: 캐릭터 조각을 관절에 걸고 팔은 내려 둔다
+// 보행자: 한 덩어리 사람에 다리와 팔이 흔들리는 뼈대를 끼운다. 뼈 순서는 bike.js의 BONES와 같다
+const PED_BONES = [['hip'], ['hip', 0], ['neck', 1], ['head', 2], ['thigh0', 0], ['knee0', 4], ['ankle0', 5], ['thigh1', 0], ['knee1', 7], ['ankle1', 8], ['arm0', 1], ['elbow0', 10], ['wrist0', 11], ['arm1', 1], ['elbow1', 13], ['wrist1', 14]];
 function makePed(who) {
   const g = new THREE.Group();
-  const body = new THREE.Group();
-  body.scale.setScalar(1.95);
-  g.add(body);
-  const part = (key) => {
-    const m = new THREE.Mesh(who[key], flatMaterial);
-    m.position.copy(who.at[key]);
+  const at = (name) => new THREE.Vector3(...who.joints[name]);
+  const bones = PED_BONES.map(([name, up]) => { const b = new THREE.Bone(); b.position.copy(at(name)); if (up !== undefined) b.position.sub(at(PED_BONES[up][0])); return b; });
+  PED_BONES.forEach(([, up], i) => (up === undefined ? g : bones[up]).add(bones[i]));
+  g.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(bones);
+  who.material ||= new THREE.MeshLambertMaterial({ map: who.map, alphaTest: 0.45, side: THREE.DoubleSide });
+  for (const part of [who.core, who.limb]) {
+    const m = new THREE.SkinnedMesh(part, who.material);
+    m.bind(skeleton, new THREE.Matrix4());
     m.castShadow = true;
-    body.add(m);
-    return m;
-  };
-  part('torso');
-  part('head').scale.setScalar(0.74);
-  const legs = [part('leg_left'), part('leg_right')];
-  const arms = [part('arm_left'), part('arm_right')];
-  // 원본은 다리가 아주 짧다. 라이더와 나란히 서도 어색하지 않게 다리를 늘리고 그만큼 몸을 올린다.
-  const LEG = 2.5;
-  legs.forEach((l) => { l.scale.y = LEG; });
-  body.position.y = legs[0].position.y * (LEG - 1) * 1.95;
-  arms.forEach((a) => a.scale.setScalar(0.82));
-  arms.forEach((a) => { a.rotation.order = 'XYZ'; a.rotation.z = -Math.sign(a.position.x) * 1.15; });
+    g.add(m);
+  }
+  const arms = [bones[10], bones[13]];
+  arms.forEach((a, i) => { a.rotation.z = i ? -0.72 : 0.72; }); // 벌리고 선 팔을 내린다
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), shadowBlob);
   blob.position.y = 0.034;
   g.add(blob);
-  return { obj: g, legs, arms, alert: makeAlert(g, 2.7) };
+  return { obj: g, legs: [bones[4], bones[7]], knees: [bones[5], bones[8]], arms, alert: makeAlert(g, 2.3) };
 }
 
-export function makeActors(scene, models, people) {
-  const crowd = Object.values(people);
+export function makeActors(scene, models, crowd) {
   let path;
   const cars = {};
   for (const type in VARIANTS) cars[type] = VARIANTS[type].map(([name, color]) => fitCar(repaint(models[name], color), CARS[type].w, CARS[type].len));
@@ -228,6 +222,7 @@ export function makeActors(scene, models, people) {
       path.place(e.obj, o.s, o.x, 0, o.turn === undefined ? -Math.sign(o.vx) * Math.PI / 2 : -o.turn);
       const w = o.down > 0 || o.v === 0 ? 0 : Math.sin(time * (o.runner ? 15 : 9) + o.id * 6) * (o.runner ? 0.8 : 0.5);
       e.legs[0].rotation.x = w; e.legs[1].rotation.x = -w;
+      e.knees[0].rotation.x = -Math.max(0, -w) * 0.9; e.knees[1].rotation.x = -Math.max(0, w) * 0.9; // 뒤로 간 다리는 무릎을 굽힌다
       e.arms[0].rotation.x = -w; e.arms[1].rotation.x = w;
       e.obj.rotation.z = o.down > 0 ? Math.min(1, (3 - o.down) * 5) * 1.45 : 0;
       e.alert(!!o.runner && !(o.down > 0) && Math.abs(o.x) < 11, time, o.s - bikeS);

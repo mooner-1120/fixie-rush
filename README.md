@@ -28,7 +28,7 @@ GitHub Pages에서는 저장소 설정의 Pages에서 `main` 브랜치, `/ (root
 
 ## 꾸미기
 
-차고의 자전거 탭에서 프레임, 휠, 림, 타이어, 핸들바, 안장 색을, 라이더 탭에서 캐릭터 12명과 헬멧, 배달 가방, 목도리를 고릅니다. 목도리는 달리는 속도와 바람에 따라 날립니다. 특수 휠, 큰 기어, 특별한 프레임 색은 배달 실적으로 열리고, 잠긴 휠과 프레임도 미리 달아 볼 수 있습니다.
+차고의 자전거 탭에서 프레임(실제로 팔린 픽시·트랙 프레임 11종)과 그 색, 휠, 림, 타이어, 핸들바, 안장 색을, 라이더 탭에서 캐릭터 12명과 헬멧, 배달 가방, 목도리를 고릅니다. 목도리는 달리는 속도와 바람에 따라 날립니다. 특수 휠, 큰 기어, 특별한 프레임 색은 배달 실적으로 열리고, 잠긴 휠과 프레임도 미리 달아 볼 수 있습니다.
 
 ## 빛
 
@@ -87,6 +87,7 @@ PS4, PS5, Xbox 컨트롤러를 USB나 블루투스로 연결하고 아무 단추
 | `src/world.js` | 도로 경로와 도심 |
 | `src/city.js`, `src/seoul.js` | 서울: 조향, 충돌, 교통 / 지도 그리기 |
 | `src/route.js` | 서울 길 찾기 |
+| `src/frames.js` | 실제 픽시 프레임의 지오메트리와 관 만들기 |
 | `src/bike.js`, `src/actors.js`, `src/fx.js` | 자전거와 라이더, 차와 보행자, 효과 |
 | `src/audio.js` | 합성 효과음과 음악 |
 | `src/garage.js` | 기록 저장과 해금 |
@@ -113,4 +114,4 @@ v/bin/python tools/seoul_bake.py raw assets/seoul
 v/bin/python tools/seoul_curb.py assets/seoul   # 한 단 높은 보도를 더한다
 ```
 
-3D 모델 출처는 [assets/CREDITS.md](assets/CREDITS.md)에 있습니다. Kenney 모델과 Poly Haven 하늘은 CC0, 나무는 CC BY 4.0(LOLIPOP), 자전거는 Apache-2.0입니다.
+3D 모델 출처는 [assets/CREDITS.md](assets/CREDITS.md)에 있습니다. Kenney 모델, Poly Haven 하늘, 사람(MakeHuman), 자전거 부품(tevy)은 CC0, 나무는 CC BY 4.0(LOLIPOP)입니다.

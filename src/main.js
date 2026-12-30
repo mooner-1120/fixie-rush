@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.js';
 import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, GEARS } from './sim.js';
-import { loadModels, loadBike, loadPeople, flatMaterial, shadowBlob } from './geo.js';
+import { loadModels, loadBike, loadRider, loadCrowd, shadowBlob } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS, loadSkies, moveSun } from './world.js';
 import { buildSeoul, makeMinimap } from './seoul.js';
 import { DESTS, makeCity, place as placeRider, ride, SPOTS } from './city.js';
@@ -32,7 +32,7 @@ scene.add(camera);
 let path; // 지금 달리는 길
 let models;
 let kit; // 자전거 조각
-let people; // 캐릭터 조각
+let who; // 지금 라이더의 몸
 let city; // 서울 지도. 처음 고를 때 한 번 만든다
 let minimap;
 const stages = {};
@@ -93,12 +93,16 @@ function show(name) {
   document.body.dataset.screen = name;
 }
 
-function mountBike() {
+async function mountBike() {
+  const look = { ...store, ...tryOn };
+  const body = await loadRider(look.rider).catch(() => who); // 못 받으면 입던 몸 그대로 간다
+  if (look.rider !== { ...store, ...tryOn }.rider) return; // 기다리는 사이 다른 사람을 골랐다
+  who = body;
   if (bike) {
     scene.remove(bike.root);
-    bike.root.traverse((o) => { if (o.material !== flatMaterial) for (const m of [o.material].flat()) m?.map?.dispose(); });
+    bike.root.traverse((o) => { if (!o.isSkinnedMesh) for (const m of [o.material].flat()) m?.map?.dispose(); });
   }
-  bike = makeBike({ ...store, ...tryOn }, kit, people);
+  bike = makeBike({ ...store, ...tryOn }, kit, who);
   scene.add(bike.root);
 }
 
@@ -164,7 +168,7 @@ function moveGhost(dt) {
   }
   const on = i > 0 && s > b.s - 3 && s < b.s + 70 && Math.hypot(s - b.s, x - b.x) > 1.2;
   if (on && !ghost) {
-    ghost = makeBike(store, kit, people);
+    ghost = makeBike(store, kit, who);
     ghost.root.traverse((o) => { o.castShadow = false; if (o.isMesh) o.material = ghostMat; });
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 28).rotateX(-Math.PI / 2), ghostMat);
     ring.position.y = 0.06;
@@ -182,15 +186,19 @@ function moveGhost(dt) {
 
 // 자유 주행에서 길가를 함께 달리는 자전거들. 부딪히지 않고 점수와도 상관없다.
 const MATES = [ // city.js의 RIDERS만큼 있어야 한다
-  { frame: 'red', wheel: 'deep', rim: 'black', tire: 'black', bar: 'flat', seat: 'black', rider: 'male_c', helmet: 'white', bag: 'black' },
-  { frame: 'mint', wheel: 'spoke', rim: 'silver', tire: 'gum', bar: 'horn', seat: 'brown', rider: 'female_e', helmet: 'yellow', bag: 'orange' },
-  { frame: 'pink', wheel: 'tri', rim: 'white', tire: 'black', bar: 'drop', seat: 'white', rider: 'male_a', helmet: 'blue', bag: 'purple' },
+  { model: 'langster', frame: 'red', wheel: 'deep', rim: 'black', tire: 'black', bar: 'flat', seat: 'black', rider: 'male_c', helmet: 'white', bag: 'black' },
+  { model: 'feather', frame: 'mint', wheel: 'spoke', rim: 'silver', tire: 'gum', bar: 'horn', seat: 'brown', rider: 'female_e', helmet: 'yellow', bag: 'orange' },
+  { model: 'precursa', frame: 'pink', wheel: 'tri', rim: 'white', tire: 'black', bar: 'drop', seat: 'white', rider: 'male_a', helmet: 'blue', bag: 'purple' },
 ];
 let mates;
+let calling = false; // 동료들의 몸을 받는 중
 function moveMates(dt) {
   const on = store.mode === 'cruise' && screen !== 'title';
   const town = store.mode === 'seoul' && screen !== 'title' && !!game.riders?.length;
-  if ((on || (store.mode === 'seoul' && screen !== 'title')) && !mates) mates = MATES.map((look) => { const m = { ...makeBike(look, kit, people), x: 6.6, crank: 0 }; scene.add(m.root); return m; });
+  if ((on || (store.mode === 'seoul' && screen !== 'title')) && !mates && !calling) {
+    calling = true;
+    Promise.all(MATES.map((look) => loadRider(look.rider))).then((all) => { mates = MATES.map((look, i) => { const m = { ...makeBike(look, kit, all[i]), x: 6.6, crank: 0 }; scene.add(m.root); return m; }); }).catch(() => { setTimeout(() => { calling = false; }, 5000); });
+  }
   if (!mates) return;
   if (town) { // 서울: 자전거길을 달리는 사람들
     mates.forEach((m, i) => {
@@ -379,26 +387,6 @@ function showCourse() {
   $('orderBox').hidden = $('slipRows').hidden = !!text;
   $('slipText').hidden = !text;
   $('slipText').textContent = text || '';
-}
-// 라이더 고르기에 쓸 얼굴 사진을 한 번 찍어 둔다
-function drawFaces() {
-  const booth = new THREE.Scene();
-  booth.add(new THREE.HemisphereLight('#ffffff', '#d6a683', 3.4));
-  const cam = new THREE.PerspectiveCamera(24, 1, 0.1, 9);
-  cam.position.set(-0.55, 0.3, -1.25);
-  cam.lookAt(0, 0.12, 0);
-  renderer.setPixelRatio(1);
-  renderer.setSize(96, 96, false);
-  for (const id in PARTS.rider) {
-    const m = new THREE.Mesh(people[id].head, flatMaterial);
-    booth.add(m);
-    renderer.setClearColor('#cfe0f2');
-    renderer.render(booth, cam);
-    PARTS.rider[id].img = renderer.domElement.toDataURL();
-    booth.remove(m);
-  }
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
-  resize();
 }
 for (const t of document.querySelectorAll('input[name=tab]')) t.onchange = () => { document.body.dataset.tab = t.value; spin = 0; };
 // 차고에서 끌어서 자전거를 돌려 본다
@@ -1069,10 +1057,10 @@ function frame(now) {
 async function boot() {
   await Promise.all([document.fonts.load('40px "Do Hyeon"', '픽시'), document.fonts.load('15px "Plex KR"', '픽시')]);
   models = await loadModels([...new Set([...WORLD_MODELS, ...MOUNTAIN_MODELS, ...ACTOR_MODELS])], (p) => { $('loadbar').style.width = `${p * 100}%`; });
-  [kit, people] = await Promise.all([loadBike(), loadPeople(), loadSkies(), loadTrees(matchMedia('(pointer: coarse)').matches)]);
-  drawFaces();
-  actors = makeActors(scene, models, people);
-  mountBike();
+  let crowd;
+  [kit, crowd] = await Promise.all([loadBike(), loadCrowd(Object.keys(PARTS.rider)), loadSkies(), loadTrees(matchMedia('(pointer: coarse)').matches)]);
+  actors = makeActors(scene, models, crowd);
+  await mountBike();
   if (store.mode === 'seoul') await loadCity().catch(() => { store.mode = 'delivery'; });
   toGarage();
   // 테스트용 손잡이

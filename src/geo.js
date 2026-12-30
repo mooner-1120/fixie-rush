@@ -138,47 +138,25 @@ export async function loadModels(names, onProgress) {
   return out;
 }
 
-// 재질 색을 바꿔 쓸 자전거 조각: { 부품: { at, meshes: { 재질: 지오메트리 } } }
+// 재질 색을 바꿔 쓸 자전거 부품: { 부품: { 재질: 지오메트리 } }
 export async function loadBike() {
-  const { scene } = await new THREE.GLTFLoader().loadAsync('assets/bike/bike-road.glb');
-  return Object.fromEntries(scene.children.map((g) => {
-    const meshes = {};
-    g.traverse((o) => { if (o.isMesh) meshes[o.material.name] = o.geometry; });
-    return [g.name, { at: g.position.clone(), meshes }];
-  }));
+  const { scene } = await new THREE.GLTFLoader().loadAsync('assets/bike/parts.glb');
+  const kit = {};
+  scene.traverse((o) => { if (o.isMesh) (kit[(o.parent === scene ? o : o.parent).name] ||= {})[o.material.name] = o.geometry; });
+  return kit;
 }
 
-// 캐릭터 조각: 관절을 원점으로, 앞(-z)을 보게 돌린 지오메트리와 팔다리 색
-export async function loadPeople() {
-  const { scene } = await new THREE.GLTFLoader().loadAsync('assets/people/characters.glb');
-  return Object.fromEntries(scene.children.map((who) => {
-    const out = { at: {}, colors: {} };
-    for (const o of who.children) {
-      const key = o.name.replace(/_\d+$/, '').replace('-', '_'); // 로더가 겹치는 이름에 번호를 붙인다
-      const g = o.geometry.clone();
-      // 관절에서 가장 가까운 면과 가장 먼 면의 색으로 소매와 손, 바지와 신발을 안다
-      const p = g.attributes.position;
-      const far = (i) => (key.startsWith('arm') ? Math.abs(p.getX(i)) : -p.getY(i));
-      let [lo, hi] = [0, 0];
-      for (let i = 0; i < p.count; i++) { if (far(i) < far(lo)) lo = i; if (far(i) > far(hi)) hi = i; }
-      const hex = (i) => `#${c.fromBufferAttribute(g.attributes.color, i).getHexString()}`;
-      if (key === 'arm_left') Object.assign(out.colors, { sleeve: hex(lo), hand: hex(hi) });
-      if (key === 'leg_left') Object.assign(out.colors, { pants: hex(lo), shoe: hex(hi) });
-      if (key === 'head') { // 귀가 가장 옆으로 나온 살색이다. 장갑 낀 손과 달리 목 색으로 쓸 수 있다.
-        g.computeBoundingBox();
-        const edge = g.boundingBox.max.x * 0.9;
-        const n = {};
-        for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) > edge) n[hex(i)] = (n[hex(i)] || 0) + 1;
-        out.colors.skin = Object.entries(n).sort((x, y) => y[1] - x[1])[0][0];
-      }
-      g.rotateY(Math.PI);
-      g.computeVertexNormals();
-      out[key] = g;
-      out.at[key] = new THREE.Vector3(-o.position.x, o.position.y, -o.position.z);
-    }
-    return [who.name, out];
-  }));
+// 사람 한 명: 관절 자리와, 몸통(core)과 팔다리(limb) 지오메트리, 텍스처
+async function loadPerson(url) {
+  const { scene } = await new THREE.GLTFLoader().loadAsync(url);
+  const out = {};
+  scene.traverse((o) => { if (o.userData.joints) out.joints = o.userData.joints; if (o.isMesh) { out[o.name] = o.geometry; out.map = o.material.map; } });
+  return out;
 }
+const riders = {};
+// 라이더는 하나에 0.4MB쯤이라 고를 때 받는다. 실패하면 다음에 다시 받는다
+export const loadRider = (id) => (riders[id] ||= loadPerson(`assets/people/${id}.glb`).catch((err) => { delete riders[id]; throw err; }));
+export const loadCrowd = (ids) => Promise.all(ids.map((id) => loadPerson(`assets/people/crowd/${id}.glb`)));
 
 // 채도가 높은 차체 색을 원하는 색으로 바꾼 복사본
 export function repaint(g, hex) {
