@@ -99,7 +99,7 @@ function helmetShell(c, r, material, inner) {
   return [new THREE.Mesh(make(1, true), material), new THREE.Mesh(make(0.92), inner)];
 }
 
-// 다운튜브에 붙는 가짜 상표. base(관의 색)가 밝으면 어둡게, 어두우면 밝게 찍는다
+// 다운튜브에 붙는 모델 이름. base(관의 색)가 밝으면 어둡게, 어두우면 밝게 찍는다
 function logoTexture({ logo }, ratio, base) {
   const c = new THREE.Color(base);
   const ink = c.r * 0.3 + c.g * 0.6 + c.b * 0.1 > 0.32 ? '#171922' : '#f7f4ea';

@@ -116,6 +116,9 @@ test('게임패드: 스틱 유격은 무시하고 기운 만큼 꺾으며, 단�
   assert.equal(pad([-1, 0, 0, 0]).drive.steer, -1);
   assert.deepEqual(pad([0, 0, 0, 0], 7, 5).drive, { ...idle, long: false, hop: false, pedal: true, sprint: true });
   assert.ok(pad([0, 0, 0, 0], 2).drive.long);
+  const r = pad([0, 0, 1, -1]);
+  assert.deepEqual([r.look, r.tilt], [1, -1]); // 오른쪽 스틱으로 둘러본다
+  assert.equal(pad([0, 0, 0.1, 0.1]).look, 0);
   assert.equal(readPad({ axes: [], buttons: [] }).drive.steer, 0); // 단추가 모자란 패드도 죽지 않는다
   assert.equal(padNames('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)').pedal, 'R2');
   assert.equal(padNames('Xbox 360 Controller (XInput STANDARD GAMEPAD)').pedal, 'RT');

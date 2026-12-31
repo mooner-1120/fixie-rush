@@ -681,8 +681,9 @@ export function buildSeoul(scene, city, models) {
     cam: (s, off = 0, up = 0) => eased(spot(s, off, pose.camH), up),
     view: (s, off = 0, up = 0) => eased(spot(s, off, pose.h), up),
     // 카메라와 자전거 사이에 벽이 있으면 벽 앞까지만 물러난다
-    back(want) {
-      for (let d = 0.8; d < want; d += 0.4) { const [x, z] = spot(pose.s - d, 0, pose.camH); if (city.touch(x, z, 0.35)?.deep > 0) return Math.max(1.2, d - 0.4); }
+    // turn: 카메라를 자전거 둘레로 돌린 각도
+    back(want, turn = 0) {
+      for (let d = 0.8; d < want; d += 0.4) { const [x, z] = spot(pose.s - d, 0, pose.camH - turn); if (city.touch(x, z, 0.35)?.deep > 0) return Math.max(1.2, d - 0.4); }
       return want;
     },
     place(obj, s, off = 0, up = 0, yaw = 0) {

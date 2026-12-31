@@ -6,7 +6,7 @@ import * as THREE from '../vendor/three.js';
 export const R = 0.336; // 700C 바퀴 반지름
 // box 모난 정도(1 둥근 관, 작을수록 네모), low 시트스테이가 붙는 자리(탑튜브에서 아래로 mm), arch 탑튜브가 휜 높이, cut 뒷바퀴를 따라 파낸 시트튜브
 // ride 처음 프레임(후지 페더)에 견준 성능, price 배달로 번 돈으로 사는 값(원). 둘 다 게임을 위해 정한 것이다
-// tone 부위별 색(paint 고른 색, dark 카본, light 크림, chrome), bands 띠 [관, 시작, 끝, 색], logo는 이 게임에서 지어낸 가짜 상표다
+// tone 부위별 색(paint 고른 색, dark 카본, light 크림, chrome), bands 띠 [관, 시작, 끝, 색], logo는 모델 이름을 이 게임의 글꼴로 쓴 것이고 실제 로고 그림이 아니다
 const steel = { tt: [28, 28], dt: [32, 32], seat: [28, 28], stay: [16, 22], seatstay: [14, 14], head: 34, fork: 'curved' };
 const alu = { tt: [36, 40], dt: [44, 54], seat: [33, 33], stay: [20, 28], seatstay: [15, 20], head: 44, fork: 'straight' };
 const aero = { tt: [32, 40], dt: [34, 72], seat: [27, 56], stay: [18, 30], seatstay: [13, 26], head: 46, fork: 'blade' };
@@ -14,27 +14,27 @@ const SANS = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
 const SERIF = 'Georgia, "Times New Roman", serif';
 export const FRAMES = {
   vigorelli: { name: '치넬리 비고렐리', ride: { accel: 1.06, vmax: 1.03, turn: 1.04 }, price: 72000, hta: 73.5, sta: 74, cs: 392, drop: 50, stack: 520, reach: 401, off: 35, st: 480, ...alu, dt: [50, 74], tt: [40, 46], seatstay: [16, 24], fork: 'blade', box: 0.72, low: 30,
-    tone: { fork: 'dark', seat: 'dark' }, bands: [['tt', 0.06, 0.3, 'light'], ['tt', 0.33, 0.36, 'light']], logo: { text: 'VENTORE', font: `italic 900 100px ${SANS}`, art: 'slash' } },
+    tone: { fork: 'dark', seat: 'dark' }, bands: [['tt', 0.06, 0.3, 'light'], ['tt', 0.33, 0.36, 'light']], logo: { text: 'VIGORELLI', font: `italic 900 100px ${SANS}`, art: 'slash' } },
   tipo: { name: '치넬리 티포 피스타', ride: { accel: 1.02, vmax: 1, turn: 1.03 }, price: 15000, hta: 73.5, sta: 74.4, cs: 392, drop: 55, stack: 542, reach: 400, off: 35, st: 490, ...alu, dt: [42, 44], tt: [32, 32], box: 0.5, low: 0,
-    tone: { fork: 'chrome' }, bands: [['seat', 0.4, 0.62, 'light'], ['dt', 0.05, 0.08, 'light'], ['dt', 0.1, 0.13, 'light']], logo: { text: 'pistino', font: `900 100px ${SANS}`, art: 'none' } },
+    tone: { fork: 'chrome' }, bands: [['seat', 0.4, 0.62, 'light'], ['dt', 0.05, 0.08, 'light'], ['dt', 0.1, 0.13, 'light']], logo: { text: 'tipo pista', font: `900 100px ${SANS}`, art: 'none' } },
   bianchi: { name: '비앙키 피스타', ride: { accel: 1.03, vmax: 1.01, turn: 1 }, price: 20000, hta: 74, sta: 75.5, cs: 383, drop: 58, stack: 532.9, reach: 411.2, off: 35, ...steel, lugs: 'chrome',
-    tone: { fork: 'chrome', stays: 'chrome' }, bands: [['seat', 0.42, 0.66, 'dark']], logo: { text: 'Lago di Sera', font: `italic 700 100px ${SERIF}`, art: 'none' } },
+    tone: { fork: 'chrome', stays: 'chrome' }, bands: [['seat', 0.42, 0.66, 'dark']], logo: { text: 'Pista', font: `italic 700 100px ${SERIF}`, art: 'none' } },
   vortex: { name: '엔진11 볼텍스', ride: { accel: 1.05, vmax: 1.08, turn: 1.02 }, price: 110000, hta: 73, sta: 76, cs: 400, drop: 81, stack: 544.3, reach: 392.8, off: 43, st: 483, ...aero, dt: [36, 86], tt: [30, 46], cut: 64, low: 70,
-    tone: { fork: 'dark', stays: 'dark', tt: 'dark' }, bands: [], logo: { text: 'HANGANG', font: `900 100px ${SANS}`, art: 'block', gap: 14 } },
+    tone: { fork: 'dark', stays: 'dark', tt: 'dark' }, bands: [], logo: { text: 'VORTEX', font: `900 100px ${SANS}`, art: 'block', gap: 14 } },
   precursa: { name: '돌란 프리커사', ride: { accel: 1.02, vmax: 1.06, turn: 1 }, price: 56000, hta: 74, sta: 75, cs: 400, drop: 52, stack: 539.5, reach: 408, off: 35, st: 500, ...aero, dt: [32, 70], tt: [34, 34], cut: 54, low: 10,
-    tone: { fork: 'light', stays: 'light', head: 'light' }, bands: [['seat', 0.62, 0.8, 'light']], logo: { text: 'MERSEY', font: `italic 700 100px ${SANS}`, art: 'lines', gap: 18 } },
+    tone: { fork: 'light', stays: 'light', head: 'light' }, bands: [['seat', 0.62, 0.8, 'light']], logo: { text: 'PRE CURSA', font: `italic 700 100px ${SANS}`, art: 'lines', gap: 18 } },
   lopro: { name: '어피니티 로프로', ride: { accel: 1.07, vmax: 1, turn: 0.99 }, price: 28000, hta: 73.5, sta: 75.5, cs: 385, drop: 55, stack: 511, reach: 381, off: 35, st: 535, ...steel, tt: [32, 32], dt: [35, 35], lugs: 'paint',
-    tone: { fork: 'dark' }, bands: [['seat', 0.3, 0.34, 'light'], ['seat', 0.37, 0.41, 'light'], ['seat', 0.44, 0.48, 'light'], ['tt', 0.4, 0.44, 'light']], logo: { text: 'LOWTIDE', font: `900 100px ${SANS}`, art: 'none', gap: 30 } },
+    tone: { fork: 'dark' }, bands: [['seat', 0.3, 0.34, 'light'], ['seat', 0.37, 0.41, 'light'], ['seat', 0.44, 0.48, 'light'], ['tt', 0.4, 0.44, 'light']], logo: { text: 'LO PRO', font: `900 100px ${SANS}`, art: 'none', gap: 30 } },
   kissena: { name: '어피니티 키세나', ride: { accel: 1.04, vmax: 1.01, turn: 1.08 }, price: 48000, hta: 75, sta: 74, cs: 391.2, drop: 55, stack: 530.1, reach: 412.9, off: 35, st: 480, ...alu, dt: [48, 64], tt: [38, 44], stay: [22, 32], box: 0.6, low: 60,
-    tone: { fork: 'dark', head: 'dark', stays: 'dark' }, bands: [['dt', 0.02, 0.14, 'dark']], logo: { text: 'QNS 75', font: `900 100px ${SANS}`, art: 'checks' } },
+    tone: { fork: 'dark', head: 'dark', stays: 'dark' }, bands: [['dt', 0.02, 0.14, 'dark']], logo: { text: 'KISSENA', font: `900 100px ${SANS}`, art: 'checks' } },
   look: { name: '룩 875 매디슨', ride: { accel: 1.05, vmax: 1.05, turn: 1.05 }, price: 90000, hta: 73, sta: 73.5, cs: 380, drop: 50, stack: 510, reach: 410, off: 43, st: 470, ...aero, dt: [44, 80], tt: [44, 34], seat: [32, 46], low: 95,
-    tone: { fork: 'light', dt: 'light', seat: 'dark' }, bands: [['tt', 0.62, 0.8, 'dark']], logo: { text: 'loire', font: `900 100px ${SANS}`, art: 'dots' } },
+    tone: { fork: 'light', dt: 'light', seat: 'dark' }, bands: [['tt', 0.62, 0.8, 'dark']], logo: { text: '875 madison', font: `900 100px ${SANS}`, art: 'dots' } },
   langster: { name: '스페셜라이즈드 랭스터 프로', ride: { accel: 1.03, vmax: 1.03, turn: 1.03 }, price: 36000, hta: 73, sta: 74, cs: 385, drop: 52.5, stack: 518, reach: 390, off: 45, st: 405, ...alu, dt: [50, 60], tt: [40, 46], arch: 26, low: 45,
-    tone: { fork: 'dark' }, bands: [['tt', 0.02, 0.22, 'dark'], ['seat', 0.02, 0.3, 'dark']], logo: { text: 'SIERRA', font: `italic 900 100px ${SANS}`, art: 'speed' } },
+    tone: { fork: 'dark' }, bands: [['tt', 0.02, 0.22, 'dark'], ['seat', 0.02, 0.3, 'dark']], logo: { text: 'LANGSTER PRO', font: `italic 900 100px ${SANS}`, art: 'speed' } },
   feather: { name: '후지 페더', ride: { accel: 1, vmax: 1, turn: 1 }, price: 0, hta: 73.5, sta: 73, cs: 408, drop: 58, stack: 521, reach: 394, off: 40, ...steel, tt: [26, 26], dt: [29, 29],
-    tone: { head: 'light' }, bands: [['seat', 0.4, 0.7, 'light'], ['dt', 0.22, 0.24, 'light'], ['dt', 0.8, 0.82, 'light'], ['tt', 0.1, 0.12, 'light'], ['tt', 0.88, 0.9, 'light']], logo: { text: 'Hoshi', font: `italic 400 100px ${SERIF}`, art: 'none' } },
+    tone: { head: 'light' }, bands: [['seat', 0.4, 0.7, 'light'], ['dt', 0.22, 0.24, 'light'], ['dt', 0.8, 0.82, 'light'], ['tt', 0.1, 0.12, 'light'], ['tt', 0.88, 0.9, 'light']], logo: { text: 'Feather', font: `italic 400 100px ${SERIF}`, art: 'none' } },
   classic: { name: '후지 트랙 클래식', ride: { accel: 1, vmax: 1.03, turn: 1.02 }, price: 16000, hta: 74.5, sta: 74, cs: 390, drop: 45, stack: 508, reach: 409, off: 30, ...steel, dt: [35, 35], tt: [32, 32], lugs: 'light',
-    tone: { dt: 'light', fork: 'paint' }, bands: [['seat', 0.35, 0.65, 'light']], logo: { text: 'KUMO TRACK', font: `700 100px ${SERIF}`, art: 'lines', gap: 10 } },
+    tone: { dt: 'light', fork: 'paint' }, bands: [['seat', 0.35, 0.65, 'light']], logo: { text: 'TRACK CLASSIC', font: `700 100px ${SERIF}`, art: 'lines', gap: 10 } },
 };
 
 const FORK = 367; // 앞축에서 포크 크라운까지

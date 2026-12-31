@@ -165,12 +165,12 @@ body[data-free=seoul] .sign { width: auto; min-width: 236px; gap: 0 18px; }
 #nav b:empty { display: none; }
 #pause .slip { width: 430px; max-height: calc(96vh / var(--z, 1)); overflow: auto; }
 #destBox p, .small > p, [data-for=light] p, [data-for=sound] p { font-size: 14px; color: #54678c; margin: 8px 0; }
-#dests, .lights { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-.slip :is(#dests, .lights) button { width: auto; margin: 0; padding: 5px 10px; font-size: 14px; }
-.slip :is(#dests, .lights) button[aria-pressed=true] { background: var(--sign); border-color: var(--sign); color: #fff; }
+#dests, .lights, .feet { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.slip :is(#dests, .lights, .feet) button { width: auto; margin: 0; padding: 5px 10px; font-size: 14px; }
+.slip :is(#dests, .lights, .feet) button[aria-pressed=true] { background: var(--sign); border-color: var(--sign); color: #fff; }
 /* 빛을 바꾸는 동안에는 어두운 막을 걷어 차이가 보이게 한다 */
 #pause:has(.lights:is(:hover, :focus-within)) { background: none; }
-.slip :is(#dests, .lights) button:disabled { opacity: .4; }
+.slip :is(#dests, .lights, .feet) button:disabled { opacity: .4; }
 
 /* 소리 크기 */
 .sounds { display: grid; gap: 4px; margin-bottom: 8px; }
@@ -211,11 +211,16 @@ body[data-touch][data-screen=play] #touch { display: block; }
 .tools { position: absolute; right: 14px; top: 12px; display: flex; gap: 6px; }
 #touch .tools button { height: 40px; padding: 0 11px; border-radius: 8px; border-width: 1.5px; font-size: 14px; }
 body:not([data-free=seoul]) #tDest { display: none; }
+/* 직접 밟을 때는 엄지 자리에 큰 페달을 두고 스키드를 그 옆으로 옮긴다 */
+body:not([data-touch]) .feet, body:not([data-pedal]) .acts [data-code=KeyW] { display: none; }
+body[data-pedal] .acts { width: 264px; }
+@media (orientation: portrait) { body[data-pedal] .acts { width: 190px; } }
+.acts [data-code=KeyW] { width: 96px; height: 96px; font-size: 22px !important; }
 
 body[data-touch] .keys { display: none; }
 body[data-touch] .opts span:not(.dot, .face) { padding: 7px 12px; }
 body[data-touch] .opts .dot { width: 40px; height: 40px; }
-body[data-touch] .slip :is(#dests, .lights) button { padding: 9px 12px; }
+body[data-touch] .slip :is(#dests, .lights, .feet) button { padding: 9px 12px; }
 body[data-touch] :is(#garage, .receipt, .small) { max-width: calc(100vw / var(--z, 1) - 16px); max-height: calc(100dvh / var(--z, 1) - 12px); overflow: auto; }
 body[data-touch] #garage { left: max(12px, env(safe-area-inset-left)); }
 body[data-touch] #mute, body[data-touch][data-screen] #mute { inset: auto max(12px, env(safe-area-inset-right)) 12px auto; }

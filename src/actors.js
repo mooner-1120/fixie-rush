@@ -248,7 +248,7 @@ export function makeActors(scene, models, crowd) {
       dark = dusk > 0.45;
       path = road;
       bikeS = g.bike.s;
-      const s0 = g.bike.s - 22;
+      const s0 = g.bike.s - 60; // 뒤를 돌아볼 수 있다
       const s1 = g.bike.s + 210;
       // 카메라를 덮는 차는 그리지 않는다
       // 도착해서 카메라가 오른쪽으로 돌아 나올 때는 그 자리를 비운다

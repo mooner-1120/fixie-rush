@@ -69,6 +69,7 @@ let rec; // 결승선을 넘는 순간 저장한 기록
 let camX = 3.4;
 let camFov = 62;
 let camBack = 4.8;
+const gaze = { yaw: 0, tilt: 0, hold: 0 }; // 둘러보는 각도. hold초가 지나면 앞으로 돌아온다
 let eyeY = null; // 1인칭 눈높이를 부드럽게 따라간다
 let vis = { lean: 0, yaw: 0, steer: 0 };
 const keys = new Set();
@@ -136,6 +137,7 @@ function useStage(seed) {
 
 // 산길은 차고에서 본 그 길을 달리고, 처음부터 다시 해도 같은 길이다. 새 산길은 차고에 돌아올 때 만든다.
 function newGame(keepRoad) {
+  gaze.yaw = gaze.tilt = gaze.hold = 0;
   const seed = seedOverride ?? (store.mode === 'delivery' && ORDERS[store.order].seed || (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : Math.floor(Math.random() * 1e9)));
   useStage(seed);
   endT = freeze = noticeT = 0;
@@ -504,6 +506,13 @@ for (const box of document.querySelectorAll('.lights')) box.append(...Object.ent
 }));
 applyLights();
 setVolumes(store.vol);
+// 터치 화면의 페달: 알아서 밟거나 단추로 직접 밟는다
+function showPedal() {
+  document.body.toggleAttribute('data-pedal', !store.autoPedal);
+  for (const el of document.querySelectorAll('.feet button')) el.ariaPressed = String(!store.autoPedal);
+}
+for (const box of document.querySelectorAll('.feet')) box.append(Object.assign(document.createElement('button'), { type: 'button', name: 'feet', textContent: '페달 직접 밟기', onclick() { store.autoPedal = !store.autoPedal; save(store); showPedal(); initAudio(); sfx.click(); } }));
+showPedal();
 for (const box of document.querySelectorAll('.sounds')) box.append(...Object.entries(VOLUMES).map(([id, name]) => {
   const label = Object.assign(document.createElement('label'), { textContent: name });
   const input = Object.assign(document.createElement('input'), { type: 'range', name: `vol-${id}`, min: 0, max: 100, step: 5, value: store.vol[id] });
@@ -628,6 +637,22 @@ $('closeJobs').onclick = resume;
 $('toGarage').onclick = toGarage;
 
 function toggleView() { store.first = !store.first; save(store); notice(store.first ? '1인칭' : '3인칭', 1); }
+// 달리면서 둘러보기: 마우스로 끌기, 핸들과 단추가 아닌 화면 밀기, 오른쪽 스틱
+function gazeBy(yaw, tilt) {
+  const far = store.first ? 2 : Math.PI; // 1인칭에서는 고개가 돌아가는 만큼만
+  gaze.yaw = Math.max(-far, Math.min(far, gaze.yaw + yaw));
+  gaze.tilt = Math.max(-0.6, Math.min(0.8, gaze.tilt + tilt));
+  gaze.hold = 2.5;
+  seenHints.add('look');
+}
+let gazeFrom = null; // 끄는 중인 손가락이나 마우스
+addEventListener('pointerdown', (e) => { if (screen === 'play' && !gazeFrom && !e.target.closest('button, #steer')) gazeFrom = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+addEventListener('pointermove', (e) => {
+  if (e.pointerId !== gazeFrom?.id || screen !== 'play') return;
+  gazeBy((gazeFrom.x - e.clientX) * 0.006, (e.clientY - gazeFrom.y) * 0.004);
+  Object.assign(gazeFrom, { x: e.clientX, y: e.clientY });
+});
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, (e) => { if (e.pointerId === gazeFrom?.id) gazeFrom = null; });
 function toggleMute() { store.muted = !store.muted; save(store); showMute(); }
 function showMute() {
   setMuted(store.muted);
@@ -641,11 +666,11 @@ let pad = null; // 이번 프레임의 패드 상태
 let padRaw = null;
 let padDown = {}; // 지난 프레임에 눌려 있던 단추
 let names = null; // 패드로 하는 중이면 화면 안내에 쓸 단추 이름
-const KEY_NAMES = { W: 'pedal', S: 'resist', Space: 'skid', E: 'long', Q: 'hop', V: 'view', Shift: 'sprint', Enter: 'ok', Esc: 'menu', G: 'dest' };
+const KEY_NAMES = { W: 'pedal', S: 'resist', Space: 'skid', E: 'long', Q: 'hop', V: 'view', '마우스 끌기': 'look', Shift: 'sprint', Enter: 'ok', Esc: 'menu', G: 'dest' };
 const keyName = (key) => (!names ? key : key === 'A D' || key === 'A' ? names.steer || '왼쪽 스틱' : names[KEY_NAMES[key]] || '');
 const hintText = (text) => (touching() ? text.replace('W와 함께 눌러', '눌러').replace('Esc를', '일시정지를').replace('방향키와', '핸들과') : names ? text.replace('W와', `${names.pedal}와`).replace('Esc를', `${names.menu} 단추를`).replace('방향키와', '스틱과') : text);
 for (const k of document.querySelectorAll('kbd')) k.dataset.key = k.textContent;
-const TOUCH = { resist: '버티기', skid: '스키드', long: '롱 스키드', hop: '바니홉', sprint: '댄싱', view: '시점', dest: '목적지 단추', steer: '왼쪽 화면 밀기' };
+const TOUCH = { pedal: '페달', look: '오른쪽 화면 밀기', resist: '버티기', skid: '스키드', long: '롱 스키드', hop: '바니홉', sprint: '댄싱', view: '시점', dest: '목적지 단추', steer: '왼쪽 화면 밀기' };
 function showKeys(to) {
   names = to;
   document.body.toggleAttribute('data-pad', !!to && to !== TOUCH);
@@ -698,7 +723,7 @@ function pollPad(dt) {
   let list = [];
   try { list = [...navigator.getGamepads()].filter(Boolean); } catch { /* 틀 안에서 패드가 막힌 페이지 */ }
   const reads = list.map((p) => [p, readPad(p)]);
-  const busy = reads.find(([, r]) => r.drive.steer || r.look || Object.values(r.drive).some(Boolean) || Object.values(r.down).some(Boolean));
+  const busy = reads.find(([, r]) => r.drive.steer || r.look || r.tilt || Object.values(r.drive).some(Boolean) || Object.values(r.down).some(Boolean));
   const [raw, now] = busy || reads[0] || [];
   pad = now || null;
   padRaw = raw || null;
@@ -708,7 +733,7 @@ function pollPad(dt) {
   if (!now) return;
   if (busy && !document.body.hasAttribute('data-pad')) showKeys(padNames(raw.id));
   if (hit.mute) toggleMute();
-  if (screen === 'play') { if (hit.menu) pause(); if (hit.view) toggleView(); if (hit.dest && game.city) pickDest(); return; }
+  if (screen === 'play') { if (now.look || now.tilt) gazeBy(-now.look * dt * 2.8, now.tilt * dt * 1.6); if (hit.menu) pause(); if (hit.view) toggleView(); if (hit.dest && game.city) pickDest(); return; }
   if (screen === 'loading') return;
   if (screen === 'title') {
     spin += now.look * dt * 2.5;
@@ -757,7 +782,7 @@ function readInput() {
   const on = (...c) => c.some((k) => keys.has(k));
   return {
     steer: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) || touchSteer || pad?.drive.steer || 0,
-    pedal: on('KeyW', 'ArrowUp') || (touching() && !on('KeyS')) || // 터치에서는 버티지 않는 동안 알아서 밟는다
+    pedal: on('KeyW', 'ArrowUp') || (touching() && (store.autoPedal ? !on('KeyS') : on('ShiftLeft'))) || // 터치에서는 버티지 않는 동안 알아서 밟는다. 직접 밟을 때도 댄싱은 단추 하나로 한다
       !!pad?.drive.pedal, resist: on('KeyS', 'ArrowDown') || !!pad?.drive.resist,
     skid: on('Space') || !!pad?.drive.skid, long: on('KeyE') || !!pad?.drive.long, hop: on('KeyQ') || !!pad?.drive.hop, sprint: on('ShiftLeft', 'ShiftRight') || !!pad?.drive.sprint,
   };
@@ -786,16 +811,18 @@ function notice(text, t = 1.6, rank = 0) {
 
 const HINTS = [
   { id: 'low', key: 'S', text: '체력이 낮습니다. 다리로 버티며 채우세요', when: (g) => g.bike.hp < 35, done: (i) => i.resist && game.bike.v > 5 },
-  { id: 'pedal', key: 'W', text: '페달을 밟아 출발하세요', when: () => !touching(), done: (i) => i.pedal && game.bike.v > 5 },
+  { id: 'pedal', key: 'W', text: '페달을 밟아 출발하세요', when: () => !touching() || !store.autoPedal, done: (i) => i.pedal && game.bike.v > 5 },
   { id: 'sprint', key: 'Shift', text: 'W와 함께 눌러 치고 나가세요. 체력을 씁니다', when: (g) => g.bike.s > 25, done: () => game.bike.sprinting && game.bike.v > 16 || game.bike.s > 110 },
   { id: 'steer', key: 'A D', text: '좌우로 파고들며 차를 스치면 콤보가 쌓입니다', when: (g) => g.bike.s > 110, done: () => game.combo > 1 || game.bike.s > 210 },
   { id: 'skid', key: 'Space', text: '차 앞에서 방향키와 함께 꾹. 피하면 빨라지고 체력이 찹니다', when: (g) => g.bike.s > 210 && g.bike.s < 340, done: () => game.slides > 0 },
   { id: 'resist', key: 'S', text: '다리로 버티면 체력이 차고 콤보가 오래갑니다', when: (g) => g.bike.s > 390, done: (i) => i.resist || game.bike.s > 500 },
 ];
+const lookHint = (from) => ({ id: 'look', key: '마우스 끌기', text: '주변을 둘러봅니다', when: (g) => g.bike.s > from, done: () => game.bike.s > from + 140 });
 const FREE_HINTS = {
   seoul: [
     { id: 'hop', key: 'Q', text: '인도 턱 앞에서 뛰면 올라탑니다', when: (g) => g.curbed || g.bike.s > 700, done: () => game.mounted || game.bike.s > 1500 },
     { id: 'seoul1', key: 'A D', text: '핸들을 꺾는 대로 돕니다. 골목으로도 들어가 보세요', when: () => true, done: () => game.bike.s > 120 },
+    lookHint(120),
     { id: 'dest', key: 'G', text: '목적지를 고르면 길을 안내합니다', when: (g) => g.bike.s > 120 && g.bike.s < 420, done: () => dest || game.bike.s > 400 },
     { id: 'seoul2', key: 'Space', text: '모퉁이에서 함께 누르면 더 급하게 돕니다', when: (g) => g.bike.s > 420, done: () => game.skidBest > 0.4 || game.bike.s > 560 },
     { id: 'seoul3', key: 'E', text: '속도를 거의 잃지 않고 길게 미끄러집니다', when: (g) => g.bike.s > 560, done: (i) => i.long || game.bike.s > 700 },
@@ -804,12 +831,14 @@ const FREE_HINTS = {
   courier: [
     { id: 'job1', key: 'G', text: '주문을 고르세요', when: (g) => shift && !shift.job && g.bike.s > 60, done: () => !!shift?.job },
     { id: 'job2', key: 'S', text: '빛기둥에서 멈추면 음식을 받습니다', when: () => !!shift?.job && !shift.job.carrying && Math.hypot(dest?.at[0] - game.bike.px, dest?.at[1] - game.bike.pz) < 90, done: () => !!shift?.job?.carrying },
+    lookHint(150),
   ],
   cruise: [{ id: 'cruise', key: 'W', text: '마음껏 달리세요. Esc를 누르면 멈춥니다', when: () => true, done: () => game.bike.s > 90 },
-    { id: 'cruise2', key: 'Shift', text: '일어서서 밟으면 더 빨라집니다. 지치지 않습니다', when: (g) => g.bike.s > 90, done: () => game.bike.sprinting || game.bike.s > 500 }],
+    { id: 'cruise2', key: 'Shift', text: '일어서서 밟으면 더 빨라집니다. 지치지 않습니다', when: (g) => g.bike.s > 90, done: () => game.bike.sprinting || game.bike.s > 500 }, lookHint(500)],
   downhill: [
     { id: 'down1', key: 'A D', text: '커브에서는 바깥으로 밀립니다. 안쪽으로 꺾으세요', when: () => true, done: () => game.bike.s > 160 },
     { id: 'down2', key: 'Space', text: '급커브는 방향키와 함께 눌러 미끄러지며 도세요', when: (g) => g.bike.s > 160, done: () => game.skidBest > 0.5 || game.bike.s > 420 },
+    lookHint(420),
   ],
 };
 let lastCombo = 0;
@@ -1045,6 +1074,7 @@ const wetNow = () => !!skyNow().rain;
 const snowNow = () => !!skyNow().snow;
 const DUSK = Object.fromEntries(Object.entries({ wet: '#8b93a3', snow: '#bcc6d4', snowSun: '#ffe3c2', snowHemi: '#cfdcf2', far0: '#ffffff', far1: '#8d6a94', fog: '#c98a86', sun0: '#ffe2b8', sun1: '#ff9a62', hemi0: '#dcebfa', hemi1: '#a99ad6', nightFog: '#242c48', nightSun: '#a9bcff', nightHemi: '#7c87b4', nightFar: '#2b3354' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const look = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 let isFirst = false;
 function placeCamera(dt) {
   const b = game.bike;
@@ -1070,9 +1100,11 @@ function placeCamera(dt) {
     camX += (b.x * 0.9 - camX) * (1 - Math.exp(-dt * 7));
     wantFov = 62 + Math.min(1, b.v / 21) * 20 + (b.sprinting ? 9 : 0) - (b.skidding && !b.long ? Math.min(1, b.v / 18) * 5 : 0); // 급히 세울 때는 살짝 조인다
     let back = 4.8 - Math.min(1, b.v / 21) * 1.2;
-    if (path.back) back = camBack += (path.back(back) - camBack) * (1 - Math.exp(-dt * 8));
-    camera.position.set(...at(b.s - back, camX, 2.95 - Math.min(1, b.v / 21) * 0.2 - (b.sprinting ? 0.1 : 0)));
-    look.set(...at(b.s + 10, camX * 0.85 + b.x * 0.1, 0.95));
+    if ((gaze.hold -= dt) < 0 && !gazeFrom && b.v > 1 || game.state === 'won') { const k = Math.exp(-dt * 3); gaze.yaw *= k; gaze.tilt *= k; }
+    const { yaw, tilt } = gaze;
+    if (path.back) back = camBack += (path.back(back, yaw) - camBack) * (1 - Math.exp(-dt * 8));
+    camera.position.set(...at(b.s - back * Math.cos(yaw), camX + back * Math.sin(yaw), 2.95 - Math.min(1, b.v / 21) * 0.2 - (b.sprinting ? 0.1 : 0) + tilt * 3));
+    look.set(...at(b.s + 10 * Math.cos(yaw), camX * 0.85 + b.x * 0.1 - 10 * Math.sin(yaw), 0.95 - tilt * 5));
     camera.lookAt(look);
     if (first) {
       wantFov = 78 + Math.min(1, b.v / 21) * 14;
@@ -1085,6 +1117,8 @@ function placeCamera(dt) {
       const [fx2, fy2, fz2] = (path.view || path.point)(b.s + 9, b.x + vis.steer * 1.6 + b.vx * 0.25);
       look.set(camera.position.x + fx2 - fx1, fy2 - 1.7 + b.hopY * 0.7, camera.position.z + fz2 - fz1);
       camera.lookAt(look);
+      camera.rotateOnWorldAxis(UP, yaw);
+      camera.rotateX(-tilt);
       if (b.stun > 0) camera.rotateZ(-(b.fallSide || 1) * Math.sin(Math.PI * (1 - b.stun / b.stunFor)) * 0.5);
       camera.rotateZ(-vis.lean * 0.4);
     } else eyeY = null;
