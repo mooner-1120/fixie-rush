@@ -52,14 +52,14 @@ export const orderOpen = (s, i) => i === 0 || !!s.orders[ORDERS[i - 1].id] || s.
 
 // 예전에는 프레임을 모두 거저 골랐고 휠은 점수로 열었다. 달고 있던 프레임과 열어 둔 휠은 그대로 갖는다
 const had = (raw, s) => (!raw ? [] : [`model:${raw.model || 'vigorelli'}`, s.points >= 8000 && 'wheel:deep', s.points >= 40000 && 'wheel:tri', (RANK[s.grade] || 0) >= RANK.A && 'wheel:disc'].filter(Boolean));
-export const won = (n) => `${Math.round(n).toLocaleString()}원`;
+export const cash = (n) => `${Math.round(n).toLocaleString()}원`;
 const wins = (n) => ({ need: n === 1 ? '첫 배달 완료' : `배달 ${n}번 완료`, ok: (s) => s.wins >= n });
 const stamps = (n) => ({ need: `도장 ${n}개`, ok: (s) => Object.keys(s.stamps).length >= n });
 const RULES = {
   frame: { chrome: stamps(2), plated: stamps(5), neon: stamps(9) },
   gear: { g49: wins(1), g52: wins(3) },
 };
-for (const kind of ['model', 'wheel']) RULES[kind] = Object.fromEntries(Object.entries(PARTS[kind]).filter(([, o]) => o.price).map(([id, { price }]) => [id, { need: won(price), price, ok: (s) => s.owned.includes(`${kind}:${id}`) }]));
+for (const kind of ['model', 'wheel']) RULES[kind] = Object.fromEntries(Object.entries(PARTS[kind]).filter(([, o]) => o.price).map(([id, { price }]) => [id, { need: cash(price), price, ok: (s) => s.owned.includes(`${kind}:${id}`) }]));
 export const ITEMS = { ...PARTS, gear: Object.fromEntries(GEARS.map((g) => [g.id, { ...g, name: g.label }])) };
 export const rule = (kind, id) => RULES[kind][id];
 export const unlocked = (s, kind, id) => !RULES[kind]?.[id] || RULES[kind][id].ok(s);

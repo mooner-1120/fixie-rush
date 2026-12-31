@@ -17,7 +17,7 @@ import { makeMirror } from './mirror.js';
 import { SNOW, makeFlakes } from './snow.js';
 import { SHAFT } from './shaft.js';
 import { loadTrees } from './trees.js';
-import { load, save, record, ITEMS, rule, unlocked, orderOpen, loadGhost, saveGhost, SKIES, LIGHTS, buy, tuneOf, won } from './garage.js';
+import { load, save, record, ITEMS, rule, unlocked, orderOpen, loadGhost, saveGhost, SKIES, LIGHTS, buy, tuneOf, cash } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
 const DT = 1 / 60;
@@ -287,14 +287,14 @@ let wanted = null; // 사려는 부품의 종류
 function shopNote(kind) {
   const tune = tuneOf({ ...store, ...tryOn });
   const diff = Object.entries({ accel: '가속', vmax: '최고속', turn: '코너링' }).map(([k, name]) => { const p = Math.round((tune[k] - 1) * 100); return `${name} ${p > 0 ? '+' : ''}${p}%`; });
-  $('rideNote').textContent = `지갑 ${won(store.money)}. ${diff.join(', ')}`;
+  $('rideNote').textContent = `지갑 ${cash(store.money)}. ${diff.join(', ')}`;
   const r = kind && rule(kind, tryOn[kind]);
   wanted = r?.price ? kind : null;
   $('tryNote').textContent = !r ? '' : r.price ? `${ITEMS[kind][tryOn[kind]].name} 미리보기` : `미리보기입니다. ${r.need} 조건을 채우면 달 수 있습니다.`;
   $('buy').hidden = !wanted;
   if (wanted) {
     $('buy').disabled = store.money < r.price;
-    $('buy').textContent = store.money < r.price ? `${won(r.price)}, ${won(r.price - store.money)} 더 필요합니다` : `${won(r.price)}에 사기`;
+    $('buy').textContent = store.money < r.price ? `${cash(r.price)}, ${cash(r.price - store.money)} 더 필요합니다` : `${cash(r.price)}에 사기`;
   }
 }
 $('buy').onclick = () => {
@@ -377,10 +377,10 @@ function pickJob() {
   const { job } = shift;
   if (!job) offers = stops ? shift.offers(game.bike) : [];
   $('jobsTitle').textContent = job ? '배달 중' : '주문 고르기';
-  $('jobsNote').textContent = job ? `${job.shop}의 ${job.food}. ${job.road}까지 ${(job.len / 1000).toFixed(1)}km` : offers.length ? `${shift.done ? `오늘 ${shift.done}건, ${won(shift.earned)}. ` : ''}빨리 건네면 팁이 붙습니다.` : '이 근처에는 주문이 없습니다. 조금 달린 뒤 다시 열어 보세요.';
+  $('jobsNote').textContent = job ? `${job.shop}의 ${job.food}. ${job.road}까지 ${(job.len / 1000).toFixed(1)}km` : offers.length ? `${shift.done ? `오늘 ${shift.done}건, ${cash(shift.earned)}. ` : ''}빨리 건네면 팁이 붙습니다.` : '이 근처에는 주문이 없습니다. 조금 달린 뒤 다시 열어 보세요.';
   const button = (title, text, go, i = 0) => { const el = Object.assign(document.createElement('button'), { type: 'button', name: `offer${i}`, onclick: go }); el.append(Object.assign(document.createElement('b'), { textContent: title }), Object.assign(document.createElement('span'), { textContent: text })); return el; };
   $('offers').replaceChildren(...(job ? [button('주문 취소', '다른 주문을 고를 수 있습니다', () => { shift.drop(); aim(); askAt = clock + 0.5; resume(); })]
-    : offers.map((o, i) => button(`${won(o.pay)}부터 ${won(o.pay + o.tip)}`, `${o.shop}, ${o.food}. ${Math.round(o.come / 10) * 10}m 앞에서 받아 ${o.road}까지 ${(o.len / 1000).toFixed(1)}km`, () => { shift.accept(o); aim(); resume(); sfx.click(); notice(`${o.shop}에서 ${o.food} 받기`, 2.5); }, i))));
+    : offers.map((o, i) => button(`${cash(o.pay)}부터 ${cash(o.pay + o.tip)}`, `${o.shop}, ${o.food}. ${Math.round(o.come / 10) * 10}m 앞에서 받아 ${o.road}까지 ${(o.len / 1000).toFixed(1)}km`, () => { shift.accept(o); aim(); resume(); sfx.click(); notice(`${o.shop}에서 ${o.food} 받기`, 2.5); }, i))));
   $('closeJobs').firstChild.textContent = job ? '계속 달리기 ' : '그냥 달리기 ';
   show('jobs');
   ($('offers').firstChild || $('closeJobs')).focus();
@@ -402,7 +402,7 @@ function stepShift(dt) {
     if (e.type === 'pickup') { sfx.pickup(); notice(`${e.job.road}로 배달`, 2.5); }
     else {
       store.money += e.pay; store.trips++; save(store);
-      sfx.cash(); notice(`배달 완료, ${won(e.pay)} 받음${e.tip ? ` (팁 ${won(e.tip)})` : ''}`, 3.5);
+      sfx.cash(); notice(`배달 완료, ${cash(e.pay)} 받음${e.tip ? ` (팁 ${cash(e.tip)})` : ''}`, 3.5);
       askAt = clock + 2.2;
     }
     aim();
@@ -412,7 +412,7 @@ function stepShift(dt) {
   $('job').hidden = !job;
   if (job) {
     $('jobTime').textContent = job.carrying ? (job.left > 0 ? fmt(job.left).slice(0, -2) : '늦음') : '';
-    $('jobText').textContent = job.carrying ? `음식 ${job.intact}%, 지금 ${won(shift.worth())}` : `${job.shop}, ${job.food}`;
+    $('jobText').textContent = job.carrying ? `음식 ${job.intact}%, 지금 ${cash(shift.worth())}` : `${job.shop}, ${job.food}`;
     $('job').className = job.carrying && job.left < job.limit * 0.25 ? 'late' : '';
   }
   if (askAt && clock >= askAt && !job) { askAt = 0; pickJob(); }
@@ -459,7 +459,7 @@ function showCourse() {
   }));
   const { text, title } = COURSES[store.mode];
   $('slipTitle').textContent = title;
-  $('slipNo').textContent = `지갑 ${won(store.money)}`;
+  $('slipNo').textContent = `지갑 ${cash(store.money)}`;
   $('sprintKey').textContent = text ? '댄싱' : '댄싱, 체력 소모';
   gearNote();
   $('orders').replaceChildren(...ORDERS.map((o, i) => {
@@ -559,7 +559,7 @@ function startNext() {
   if (screen === 'result' && rec?.order) { store.order = ORDERS.indexOf(rec.order); save(store); }
   start();
 }
-function pause() { if (screen === 'play' && game.state !== 'won' && game.state !== 'lost') { showDests(); $('shiftNote').hidden = !shift; if (shift) $('shiftNote').textContent = `오늘 ${shift.done}건, ${won(shift.earned)}. 지갑 ${won(store.money)}`; show('pause'); $('resume').focus(); } }
+function pause() { if (screen === 'play' && game.state !== 'won' && game.state !== 'lost') { showDests(); $('shiftNote').hidden = !shift; if (shift) $('shiftNote').textContent = `오늘 ${shift.done}건, ${cash(shift.earned)}. 지갑 ${cash(store.money)}`; show('pause'); $('resume').focus(); } }
 function resume() { initAudio(); document.activeElement?.blur(); freeze = 0.8; notice('다시 달립니다', 0.8); show('play'); }
 
 function finishScreen() {
@@ -572,7 +572,7 @@ function finishScreen() {
   $('resScore').textContent = game.score.toLocaleString();
   const rows = [['근접 통과', `${game.near}번`], ['최대 콤보', `${game.maxCombo}`], ['스키드 회피', game.slides ? `${game.slides}번` : `0번. 차 앞에서 ${names ? '스틱과' : '방향키와'} ${keyName('Space')}`], ['최고 속도', `${Math.round(game.topSpeed * 3.6)}km/h`], ['충돌', `${game.crashes}번${game.hits > game.crashes ? `, 긁힘 ${game.hits - game.crashes}번` : ''}`]];
   if (won) rows.push(['남은 시간 보너스', `+${game.bonus.time.toLocaleString()}`], ['남은 체력 보너스', `+${game.bonus.hp.toLocaleString()}`]);
-  if (rec.money) rows.push(['배달비', won(rec.money)]);
+  if (rec.money) rows.push(['배달비', cash(rec.money)]);
   if (rec.newTime || rec.newScore) rows.push(['새 기록', [rec.newTime && '시간', rec.newScore && '점수'].filter(Boolean).join(', ')]);
   $('resList').replaceChildren(...rows.map(([a, b]) => {
     const d = document.createElement('div');
