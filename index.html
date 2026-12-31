@@ -42,7 +42,6 @@
         <div id="stampRow"><dt>도장</dt><dd id="slipStamps"></dd></div>
       </dl>
       <fieldset data-kind="gear"><legend>기어비</legend><div class="opts"></div><p id="gearNote"></p></fieldset>
-      <div class="feet"></div>
       </div>
       <div data-for="bike">
         <div id="shop"><p id="rideNote"></p><p id="tryNote" role="status"></p><button type="button" id="buy" hidden></button></div>
@@ -77,6 +76,9 @@
       <li><kbd>Space</kbd>스키드로 감속</li>
       <li><kbd>E</kbd>롱 스키드</li>
       <li><kbd>Q</kbd>바니홉</li>
+      <li><kbd>F</kbd>윌리</li>
+      <li><kbd>X</kbd>백 라이딩</li>
+      <li><kbd>C</kbd>노핸드</li>
       <li><kbd>V</kbd>1인칭</li>
       <li><kbd>마우스 끌기</kbd>둘러보기</li>
       <li id="destKey" hidden><kbd>G</kbd>목적지</li>
@@ -103,13 +105,13 @@
   <section id="touch">
     <div id="steer"><i></i></div>
     <div class="acts">
-      <button data-code="KeyQ">바니홉</button><button data-code="ShiftLeft">댄싱</button>
-      <button data-code="KeyS">버티기</button><button data-code="KeyE">롱 스키드</button><button data-code="Space">스키드</button><button data-code="KeyW">페달</button>
+      <button data-code="KeyF">윌리</button><button data-code="KeyX">백 라이딩</button><button data-code="KeyC">노핸드</button><button data-code="KeyQ">바니홉</button><button data-code="ShiftLeft">댄싱</button>
+      <button data-code="KeyS">버티기</button><button data-code="KeyE">롱 스키드</button><button data-code="Space">스키드</button>
     </div>
     <div class="tools"><button id="tDest">목적지</button><button id="tView">시점</button><button id="tPause">일시정지</button></div>
   </section>
 
-  <section id="pause"><div class="slip small"><h2>잠시 멈춤</h2><div id="destBox" hidden><p>목적지를 고르면 길을 안내합니다</p><div id="dests"></div></div><p id="shiftNote" hidden></p><div class="feet"></div><p>소리</p><div class="sounds"></div><p>빛 효과</p><div class="lights"></div><button class="go" id="resume">계속 달리기 <kbd>Esc</kbd></button><button id="retry">처음부터 다시 <kbd>R</kbd></button><button id="quit">차고로 나가기</button></div></section>
+  <section id="pause"><div class="slip small"><h2>잠시 멈춤</h2><div id="destBox" hidden><p>목적지를 고르면 길을 안내합니다</p><div id="dests"></div></div><p id="shiftNote" hidden></p><p>소리</p><div class="sounds"></div><p>빛 효과</p><div class="lights"></div><button class="go" id="resume">계속 달리기 <kbd>Esc</kbd></button><button id="retry">처음부터 다시 <kbd>R</kbd></button><button id="quit">차고로 나가기</button></div></section>
 
   <section id="jobs"><div class="slip small"><h2 id="jobsTitle"></h2><p id="jobsNote"></p><div id="offers"></div><button class="go" id="closeJobs">그냥 달리기 <kbd>Esc</kbd></button></div></section>
 

@@ -1,6 +1,6 @@
 // 서울: 실제 지도 위를 마음대로 달린다. 화면을 모르는 순수 로직이라 node에서도 돈다.
 // 좌표는 m, x = 동쪽, z = 남쪽. 방향 h는 북쪽이 0이고 시계 방향이 +, 앞은 (sin h, -cos h), 오른쪽은 (cos h, sin h).
-import { stepBike, hopEvents, longSkid, emit, approach, clamp, CARS } from './sim.js';
+import { stepBike, hopEvents, longSkid, tricks, emit, approach, clamp, CARS } from './sim.js';
 
 export const SPOTS = [
   { id: 'gwanghwamun', name: '광화문', at: [-1119, -640] },
@@ -300,6 +300,7 @@ export function ride(g, input, dt) {
   stepBike(b, { ...input, steer: 0 }, dt, g.stats, { slope, pull: 0.6 });
   longSkid(g);
   hopEvents(g);
+  tricks(g, dt);
   g.topSpeed = Math.max(g.topSpeed, b.v);
   g.skidBest = Math.max(g.skidBest, b.skidTime);
   b.hp = 100;
@@ -308,7 +309,7 @@ export function ride(g, input, dt) {
 
   const hold = (b.long ? 4.5 : b.skidding ? 11 : 7) * grip * turn; // 옆으로 버티는 힘(m/s²). 스키드는 뒷바퀴를 흘려 더 급하게 돈다.
   const most = Math.min(2.1, hold / Math.max(1.5, b.v));
-  if (b.hopY === 0) b.w = approach(b.w, b.stun > 0 ? 0 : input.steer * most, Math.max(0.6, most) * 5 * grip * dt);
+  if (b.hopY === 0) b.w = approach(b.w, b.stun > 0 ? 0 : input.steer * most * b.loose, Math.max(0.6, most) * 5 * grip * dt);
   b.h += b.w * dt;
   const go = b.h - b.w * (1 - grip) * (b.skidding ? 1.1 : 0.5); // 젖은 길에서는 몸이 도는 만큼 바로 따라가지 못하고 바깥으로 흐른다
   b.px += Math.sin(go) * b.v * dt;

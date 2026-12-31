@@ -506,13 +506,6 @@ for (const box of document.querySelectorAll('.lights')) box.append(...Object.ent
 }));
 applyLights();
 setVolumes(store.vol);
-// 터치 화면의 페달: 알아서 밟거나 단추로 직접 밟는다
-function showPedal() {
-  document.body.toggleAttribute('data-pedal', !store.autoPedal);
-  for (const el of document.querySelectorAll('.feet button')) el.ariaPressed = String(!store.autoPedal);
-}
-for (const box of document.querySelectorAll('.feet')) box.append(Object.assign(document.createElement('button'), { type: 'button', name: 'feet', textContent: '페달 직접 밟기', onclick() { store.autoPedal = !store.autoPedal; save(store); showPedal(); initAudio(); sfx.click(); } }));
-showPedal();
 for (const box of document.querySelectorAll('.sounds')) box.append(...Object.entries(VOLUMES).map(([id, name]) => {
   const label = Object.assign(document.createElement('label'), { textContent: name });
   const input = Object.assign(document.createElement('input'), { type: 'range', name: `vol-${id}`, min: 0, max: 100, step: 5, value: store.vol[id] });
@@ -603,7 +596,7 @@ function finishScreen() {
 }
 
 // ---------- 입력 ----------
-const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'KeyF', 'KeyX', 'KeyC', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 addEventListener('keydown', (e) => {
   if (names) showKeys(null);
   if (e.code === 'KeyM' && !e.repeat) toggleMute();
@@ -666,11 +659,11 @@ let pad = null; // 이번 프레임의 패드 상태
 let padRaw = null;
 let padDown = {}; // 지난 프레임에 눌려 있던 단추
 let names = null; // 패드로 하는 중이면 화면 안내에 쓸 단추 이름
-const KEY_NAMES = { W: 'pedal', S: 'resist', Space: 'skid', E: 'long', Q: 'hop', V: 'view', '마우스 끌기': 'look', Shift: 'sprint', Enter: 'ok', Esc: 'menu', G: 'dest' };
+const KEY_NAMES = { W: 'pedal', S: 'resist', Space: 'skid', E: 'long', Q: 'hop', V: 'view', '마우스 끌기': 'look', Shift: 'sprint', Enter: 'ok', Esc: 'menu', G: 'dest', F: 'wheelie', X: 'back', C: 'hands' };
 const keyName = (key) => (!names ? key : key === 'A D' || key === 'A' ? names.steer || '왼쪽 스틱' : names[KEY_NAMES[key]] || '');
 const hintText = (text) => (touching() ? text.replace('W와 함께 눌러', '눌러').replace('Esc를', '일시정지를').replace('방향키와', '핸들과') : names ? text.replace('W와', `${names.pedal}와`).replace('Esc를', `${names.menu} 단추를`).replace('방향키와', '스틱과') : text);
 for (const k of document.querySelectorAll('kbd')) k.dataset.key = k.textContent;
-const TOUCH = { pedal: '페달', look: '오른쪽 화면 밀기', resist: '버티기', skid: '스키드', long: '롱 스키드', hop: '바니홉', sprint: '댄싱', view: '시점', dest: '목적지 단추', steer: '왼쪽 화면 밀기' };
+const TOUCH = { look: '오른쪽 화면 밀기', wheelie: '윌리', back: '백 라이딩', hands: '노핸드', resist: '버티기', skid: '스키드', long: '롱 스키드', hop: '바니홉', sprint: '댄싱', view: '시점', dest: '목적지 단추', steer: '왼쪽 화면 밀기' };
 function showKeys(to) {
   names = to;
   document.body.toggleAttribute('data-pad', !!to && to !== TOUCH);
@@ -782,9 +775,10 @@ function readInput() {
   const on = (...c) => c.some((k) => keys.has(k));
   return {
     steer: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) || touchSteer || pad?.drive.steer || 0,
-    pedal: on('KeyW', 'ArrowUp') || (touching() && (store.autoPedal ? !on('KeyS') : on('ShiftLeft'))) || // 터치에서는 버티지 않는 동안 알아서 밟는다. 직접 밟을 때도 댄싱은 단추 하나로 한다
+    pedal: on('KeyW', 'ArrowUp') || (touching() && !on('KeyS')) || // 터치에서는 버티지 않는 동안 알아서 밟는다
       !!pad?.drive.pedal, resist: on('KeyS', 'ArrowDown') || !!pad?.drive.resist,
     skid: on('Space') || !!pad?.drive.skid, long: on('KeyE') || !!pad?.drive.long, hop: on('KeyQ') || !!pad?.drive.hop, sprint: on('ShiftLeft', 'ShiftRight') || !!pad?.drive.sprint,
+    wheelie: on('KeyF') || !!pad?.drive.wheelie, back: on('KeyX') || !!pad?.drive.back, hands: on('KeyC') || !!pad?.drive.hands,
   };
 }
 
@@ -811,13 +805,17 @@ function notice(text, t = 1.6, rank = 0) {
 
 const HINTS = [
   { id: 'low', key: 'S', text: '체력이 낮습니다. 다리로 버티며 채우세요', when: (g) => g.bike.hp < 35, done: (i) => i.resist && game.bike.v > 5 },
-  { id: 'pedal', key: 'W', text: '페달을 밟아 출발하세요', when: () => !touching() || !store.autoPedal, done: (i) => i.pedal && game.bike.v > 5 },
+  { id: 'pedal', key: 'W', text: '페달을 밟아 출발하세요', when: () => !touching(), done: (i) => i.pedal && game.bike.v > 5 },
   { id: 'sprint', key: 'Shift', text: 'W와 함께 눌러 치고 나가세요. 체력을 씁니다', when: (g) => g.bike.s > 25, done: () => game.bike.sprinting && game.bike.v > 16 || game.bike.s > 110 },
   { id: 'steer', key: 'A D', text: '좌우로 파고들며 차를 스치면 콤보가 쌓입니다', when: (g) => g.bike.s > 110, done: () => game.combo > 1 || game.bike.s > 210 },
   { id: 'skid', key: 'Space', text: '차 앞에서 방향키와 함께 꾹. 피하면 빨라지고 체력이 찹니다', when: (g) => g.bike.s > 210 && g.bike.s < 340, done: () => game.slides > 0 },
   { id: 'resist', key: 'S', text: '다리로 버티면 체력이 차고 콤보가 오래갑니다', when: (g) => g.bike.s > 390, done: (i) => i.resist || game.bike.s > 500 },
 ];
 const lookHint = (from) => ({ id: 'look', key: '마우스 끌기', text: '주변을 둘러봅니다', when: (g) => g.bike.s > from, done: () => game.bike.s > from + 140 });
+const trickHints = (from) => [
+  { id: 'wheelie', key: 'F', text: '누르고 있으면 앞바퀴를 듭니다', when: (g) => g.bike.s > from, done: (i) => i.wheelie || game.bike.s > from + 140 },
+  { id: 'back', key: 'X', text: '뒤로 돌아 달립니다. 다시 누르면 돌아옵니다', when: (g) => g.bike.s > from + 140, done: () => game.bike.back || game.bike.s > from + 280 },
+];
 const FREE_HINTS = {
   seoul: [
     { id: 'hop', key: 'Q', text: '인도 턱 앞에서 뛰면 올라탑니다', when: (g) => g.curbed || g.bike.s > 700, done: () => game.mounted || game.bike.s > 1500 },
@@ -827,6 +825,7 @@ const FREE_HINTS = {
     { id: 'seoul2', key: 'Space', text: '모퉁이에서 함께 누르면 더 급하게 돕니다', when: (g) => g.bike.s > 420, done: () => game.skidBest > 0.4 || game.bike.s > 560 },
     { id: 'seoul3', key: 'E', text: '속도를 거의 잃지 않고 길게 미끄러집니다', when: (g) => g.bike.s > 560, done: (i) => i.long || game.bike.s > 700 },
     { id: 'seoul4', key: 'V', text: '1인칭으로 바꿔 보세요', when: (g) => g.bike.s > 900, done: () => store.first || game.bike.s > 1100 },
+    ...trickHints(1100),
   ],
   courier: [
     { id: 'job1', key: 'G', text: '주문을 고르세요', when: (g) => shift && !shift.job && g.bike.s > 60, done: () => !!shift?.job },
@@ -834,13 +833,16 @@ const FREE_HINTS = {
     lookHint(150),
   ],
   cruise: [{ id: 'cruise', key: 'W', text: '마음껏 달리세요. Esc를 누르면 멈춥니다', when: () => true, done: () => game.bike.s > 90 },
-    { id: 'cruise2', key: 'Shift', text: '일어서서 밟으면 더 빨라집니다. 지치지 않습니다', when: (g) => g.bike.s > 90, done: () => game.bike.sprinting || game.bike.s > 500 }, lookHint(500)],
+    { id: 'cruise2', key: 'Shift', text: '일어서서 밟으면 더 빨라집니다. 지치지 않습니다', when: (g) => g.bike.s > 90, done: () => game.bike.sprinting || game.bike.s > 500 }, lookHint(500), ...trickHints(640)],
   downhill: [
     { id: 'down1', key: 'A D', text: '커브에서는 바깥으로 밀립니다. 안쪽으로 꺾으세요', when: () => true, done: () => game.bike.s > 160 },
     { id: 'down2', key: 'Space', text: '급커브는 방향키와 함께 눌러 미끄러지며 도세요', when: (g) => g.bike.s > 160, done: () => game.skidBest > 0.5 || game.bike.s > 420 },
     lookHint(420),
+    ...trickHints(560),
   ],
 };
+const TRICKS = { wheelie: '윌리', back: '백 라이딩', hands: '노핸드', stand: '트랙 스탠드' };
+const trickText = (kind, n) => `${TRICKS[kind]} ${n}${kind === 'stand' ? '초' : 'm'}`;
 let lastCombo = 0;
 function hud(input, dt) {
   const b = game.bike;
@@ -872,6 +874,7 @@ function hud(input, dt) {
     if (game.combo > lastCombo) $('combo').animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], 180);
   }
   lastCombo = game.combo;
+  if (game.trick?.n >= 2) { $('slide').textContent = trickText(game.trick.kind, Math.floor(game.trick.n)); $('slide').className = 'on'; slideT = 0.2; }
   if (slideT > 0 && (slideT -= dt) <= 0) $('slide').className = '';
   if (noticeT > 0 && (noticeT -= dt) <= 0) $('notice').className = '';
 
@@ -925,6 +928,13 @@ function handle(e) {
     case 'hop': sfx.hop(); break;
     case 'land': sfx.land(); rumble(0.45, 0.2, 90); shake = Math.max(shake, 0.12); for (const d of [-0.5, 0.5]) for (let i = 0; i < 4; i++) fx.spawn(path.point(b.s + d, b.x, 0.08), [(Math.random() - 0.5) * 2, 0.5, (Math.random() - 0.5) * 2], '#d9cfc4', { life: 0.4, size: 0.16, grow: 0.9, alpha: 0.35 }); break;
     case 'long': $('slide').textContent = `롱 스키드 ${e.m}m`; $('slide').className = 'on'; slideT = 1.4; break;
+    case 'flip': sfx.bite(0.5); rumble(0.2, 0.3, 80); break;
+    case 'trick': {
+      const best = store.tricks[e.kind] || 0;
+      if (e.n > best) { store.tricks[e.kind] = e.n; save(store); }
+      $('slide').textContent = trickText(e.kind, e.n) + (e.n > best ? ', 최고 기록' : '');
+      $('slide').className = 'on'; slideT = 2; break;
+    }
     case 'edge': notice('지도의 끝입니다. 다른 길로 가 보세요', 2.5); break;
     case 'boost': sfx.boost(); rumble(0, 0.5, 90); break;
     case 'splash':
@@ -1011,9 +1021,11 @@ function tick(dt) {
   vis.lean += (Math.atan((b.vx * (b.skidding && !game.city ? 0.5 : 1.3)) / 9.8) * (b.v > 1 ? 1 : 0) - vis.lean) * k;
   const drift = b.long ? Math.sin(clock * 2.6) * 0.16 + b.vx * 0.05 : b.skidding ? Math.max(-0.75, Math.min(0.75, (b.vx || (b.skidSide ||= 1.2)) * 0.13)) : 0;
   vis.yaw += ((b.v > 1 && !game.city ? Math.atan2(b.vx, Math.max(4, b.v)) : 0) + drift - vis.yaw) * k;
-  bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: vis.steer * (b.skidding ? -1 : 1), lean: vis.lean, stand: b.sprinting, skid: b.skidding, long: b.long, dark: duskNow() > 0.5, air: b.hopY, rise: b.hopV, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / b.stunFor : 0, side: b.fallSide, flat: b.fallBy,
+  vis.flip = (vis.flip || 0) + ((b.back ? 1 : 0) - (vis.flip || 0)) * (1 - Math.exp(-dt * 7));
+  const stand = game.trick?.kind === 'stand' && screen === 'play'; // 앞바퀴를 꺾고 서서 버틴다
+  bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: stand ? 2.4 : vis.steer * (b.skidding ? -1 : 1), lean: stand ? Math.sin(clock * 2.3) * 0.05 : vis.lean * Math.cos(vis.flip * Math.PI), stand: b.sprinting || stand, wheel: b.wheel, back: b.back, hands: b.hands, skid: b.skidding, long: b.long, dark: duskNow() > 0.5, air: b.hopY, rise: b.hopV, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / b.stunFor : 0, side: b.fallSide, flat: b.fallBy,
     rest: game.state === 'won' && b.v < 0.5 ? 'win' : game.state === 'lost' && b.v < 0.5 && !b.stun ? 'fail' : game.state === 'ready' ? 'ready' : null, t: clock }, dt);
-  path.place(bike.root, b.s, b.x, b.hopY + (b.lift || 0), -vis.yaw);
+  path.place(bike.root, b.s, b.x, b.hopY + (b.lift || 0), vis.flip * Math.PI - vis.yaw);
   bike.flutter(dt, clock);
   bike.fade(game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 24) > -0.2 ? 1 : 0.35);
 
@@ -1115,6 +1127,9 @@ function placeCamera(dt) {
       camera.position.set(look.x, reduced ? eyeY : look.y * 0.4 + eyeY * 0.6, look.z);
       const [fx1, , fz1] = path.point(b.s, b.x);
       const [fx2, fy2, fz2] = (path.view || path.point)(b.s + 9, b.x + vis.steer * 1.6 + b.vx * 0.25);
+      const out = (0.3 * (b.wheel || 0) + 0.4 * (vis.flip || 0) + (b.hands ? 0.12 : 0)) / 9; // 상체를 세우는 트릭에서는 어깨가 시야를 가리지 않게 앞으로 나온다
+      camera.position.x += (fx2 - fx1) * out;
+      camera.position.z += (fz2 - fz1) * out;
       look.set(camera.position.x + fx2 - fx1, fy2 - 1.7 + b.hopY * 0.7, camera.position.z + fz2 - fz1);
       camera.lookAt(look);
       camera.rotateOnWorldAxis(UP, yaw);

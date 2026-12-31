@@ -106,8 +106,16 @@ export function stepBike(b, input, dt, st, env = {}) {
   if (long !== !!b.long) b.skidTime = 0;
   b.long = long;
   b.skidding = long || (!stunned && !air && input.skid && b.v > 1.5);
-  b.sprinting = !stunned && !air && input.sprint && input.pedal && !input.resist && !b.skidding && b.hp > SPRINT_FLOOR;
-  const vmax = st.vmax * (b.sprinting ? 1.28 : 1);
+  // 트릭. 백 라이딩은 누를 때마다 뒤로 돌거나 되돌아오고, 윌리와 노핸드는 누르는 동안만 한다
+  const calm = !stunned && !air && !b.skidding;
+  if (input.back && !b.backHeld && calm && (b.back || b.v > 1.5)) b.back = !b.back;
+  b.backHeld = !!input.back;
+  if (!calm || input.sprint) b.back = false;
+  b.wheel = approach(b.wheel || 0, calm && !b.back && input.wheelie && b.v > (b.wheel ? 1.5 : 3) ? 1 : 0, dt * 2.4); // 앞바퀴를 든 정도 0~1
+  b.hands = calm && !b.back && !b.wheel && !!input.hands && b.v > 2;
+  b.loose = b.hands ? 0.4 : 1 - 0.5 * b.wheel; // 핸들이 듣는 정도
+  b.sprinting = calm && !b.back && !b.wheel && input.sprint && input.pedal && !input.resist && b.hp > SPRINT_FLOOR;
+  const vmax = st.vmax * (b.sprinting ? 1.28 : b.back ? 0.42 : b.wheel ? 0.8 : b.hands ? 0.9 : 1);
 
   let a = 0;
   if (air) a = -0.2;
@@ -118,7 +126,7 @@ export function stepBike(b, input, dt, st, env = {}) {
   else if (input.pedal) {
     a = st.accel * (b.sprinting ? 1.7 : 1) * (1 - b.v / vmax);
     if (b.boost > 0 && b.v < b.skidFrom) a = Math.max(a, 0) + b.boostBy; // 스키드로 잃은 만큼까지만 돌려받는다
-    a = Math.max(a, -1.6);
+    a = Math.max(a, b.back ? -3 : -1.6);
   } else a = -0.35 - 0.0025 * b.v * b.v;
   if (!air) a -= 9.8 * (env.pull || 0.45) * (env.slope || 0);
   b.boost = Math.max(0, b.boost - dt);
@@ -128,13 +136,13 @@ export function stepBike(b, input, dt, st, env = {}) {
   // 스키드 중에는 옆으로 더 크게 흐르고, 고속에서는 조향이 둔해진다.
   // 멈춰 서도 1.4m/s로는 옆걸음칠 수 있어야 정체 뒤에 갇히지 않는다.
   const latMax = b.skidding && !b.long ? Math.min(9, b.v * 0.95) : clamp(b.v * 0.6, 1.4, 5.6 * (st.turn || 1));
-  const resp = (b.skidding && !b.long ? 34 : 28 - 13 * clamp(b.v / 20, 0, 1)) * (st.grip || 1) * (st.turn || 1) * (b.slip > 0 ? 0.12 : 1); // 젖은 길에서는 방향이 늦게 바뀌고 물웅덩이에서는 거의 안 먹는다
+  const resp = (b.skidding && !b.long ? 34 : 28 - 13 * clamp(b.v / 20, 0, 1)) * (st.grip || 1) * (st.turn || 1) * (b.slip > 0 ? 0.12 : 1) * b.loose; // 젖은 길에서는 방향이 늦게 바뀌고 물웅덩이에서는 거의 안 먹는다
   if (!air) b.vx = approach(b.vx, steer * latMax, resp * dt);
   b.x += (b.vx - (env.curv || 0) * b.v * b.v * (0.35 + (env.rush || 0) * Math.max(0, b.v - 15))) * dt;
 
   b.skidTime = b.skidding ? b.skidTime + dt : 0;
   // 고정기어: 바퀴가 도는 만큼 페달이 돈다. 스키드 때만 둘 다 잠긴다.
-  if (!b.skidding) b.crank += (b.v / (0.34 * st.ratio)) * dt;
+  if (!b.skidding) b.crank += (b.back ? -1 : 1) * (b.v / (0.34 * st.ratio)) * dt;
   b.s += b.v * dt;
 }
 
@@ -670,6 +678,21 @@ export function longSkid(g) {
   }
 }
 
+// 트릭을 이어 간 거리(트랙 스탠드는 초)를 재서 끝날 때 알려 준다. 넘어지면 치지 않는다
+export function tricks(g, dt) {
+  const b = g.bike;
+  b.still = b.v < 0.3 ? (b.still || 0) + dt : 0;
+  const kind = b.stun > 0 ? '' : b.back ? 'back' : b.wheel > 0.3 ? 'wheelie' : b.hands ? 'hands' : b.still > 0.8 ? 'stand' : '';
+  if (!!b.back !== !!g.turned) { g.turned = !!b.back; emit(g, 'flip'); }
+  if (g.trick && g.trick.kind !== kind) {
+    if (!b.stun && g.trick.n >= (g.trick.kind === 'stand' ? 3 : 10)) emit(g, 'trick', { kind: g.trick.kind, n: Math.round(g.trick.n) });
+    g.trick = null;
+  }
+  if (!kind) return;
+  g.trick ||= { kind, n: 0 };
+  g.trick.n += (kind === 'stand' ? 1 : b.v) * dt;
+}
+
 export function step(g, input, dt) {
   const b = g.bike;
   if (g.state !== 'run') return;
@@ -700,6 +723,7 @@ export function step(g, input, dt) {
 
   longSkid(g);
   hopEvents(g);
+  tricks(g, dt);
   if (b.skidTime > 0 && !b.long) {
     if (b.skidTime < 0.05) { b.skidPays = b.slideUsed = false; b.skidFrom = b.v; b.skidX = b.x; }
     b.skidPays ||= hazardAhead(g);

@@ -326,7 +326,7 @@ export function makeBike(look, kit, who) {
 
   const pt = { hip: V(0, 0, 0), sh: V(0, 0, 0), foot: V(0, 0, 0), knee: V(0, 0, 0), a: V(0, 0, 0), b: V(0, 0, 0), e: V(0, 0, 0) };
   const fwd = V(0, 0.35, -1);
-  const state = { air: 0, long: 0, stand: 0, skid: 0, rest: 0, resist: 0 };
+  const state = { air: 0, long: 0, stand: 0, skid: 0, rest: 0, resist: 0, back: 0, hands: 0 };
   const [XAX, qa, qb] = [V(1, 0, 0), new THREE.Quaternion(), new THREE.Quaternion()];
   // 뼈 o를 a에 두고 b를 보게 한다. 쉬는 자세의 방향 d에서 위 뼈(from)를 따라 돌고, 나머지는 가장 짧게 돈다
   const point = (o, a, b, d, from) => { o.position.copy(a); qa.setFromUnitVectors(bv.copy(d).applyQuaternion(from), dir.subVectors(b, a).normalize()); o.quaternion.multiplyQuaternions(qa, from); };
@@ -364,26 +364,34 @@ export function makeBike(look, kit, who) {
     state.air += ((p.air > 0 ? 1 : 0) - state.air) * k * 1.4; // 자전거를 몸 쪽으로 끌어 올린다
     state.resist += ((p.resist ? 1 : 0) - state.resist) * k;
     state.rest += ((p.rest ? 1 : 0) - state.rest) * k;
+    state.back += ((p.back ? 1 : 0) - state.back) * k;
+    state.hands += ((p.hands ? 1 : 0) - state.hands) * k;
+    const wheel = p.wheel || 0;
+    const roll = ((p.back ? -p.v : p.v) / R) * dt;
     // 앞으로 고꾸라졌다가 옆으로 눕고, 끝에 다시 일어선다
     const fall = p.crash ? Math.sin(Math.PI * Math.min(1, p.crash) ** 0.7) : 0;
     const buck = p.crash ? Math.max(0, 1 - p.crash * 2.6) : 0;
     const down = p.crash && p.v < 0.3; // 넘어진 채 멈췄으면 팔을 늘어뜨리고 고개를 숙인다
     const won = p.rest === 'win' ? state.rest : 0;
     const slump = p.rest === 'fail' ? state.rest : 0;
-    front.rotation.x -= (p.v / R) * dt;
-    if (!p.skid) rear.rotation.x -= (p.v / R) * dt;
+    front.rotation.x -= roll;
+    if (!p.skid) rear.rotation.x -= roll;
     crank.rotation.x = -p.crank;
     steer.rotation.y = -p.steer * 0.22;
 
+    // 윌리: 뒷바퀴 축을 중심으로 든다
+    const lift = wheel * (0.62 + Math.sin(p.t * 3.1) * 0.05);
+    const [ay, az] = L.rear;
     // 자전거만 좌우로 기울고 몸은 가운데에 머문다
     const sway = Math.sin(p.crank) * 0.1 * state.stand;
     lean.rotation.z = -p.lean + sway - (p.side || 1) * fall * 1.42 * (p.flat ?? 1) - state.rest * 0.13;
-    lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75 + (p.air > 0 ? p.rise * 0.09 : 0); // 앞바퀴부터 들고 앞바퀴부터 내린다
+    lean.rotation.x = -Math.sin(buck * Math.PI) * 0.75 + (p.air > 0 ? p.rise * 0.09 : 0) + lift; // 앞바퀴부터 들고 앞바퀴부터 내린다
     blob.position.y = 0.035 - (p.air || 0);
     beam.position.y = 0.05 - (p.air || 0);
     beam.visible = shaft.visible = !!p.dark;
     back.emissiveIntensity = p.dark ? 1 : 0;
-    lean.position.y = Math.sin(buck * Math.PI) * 0.22 + fall * 0.1;
+    lean.position.y = Math.sin(buck * Math.PI) * 0.22 + fall * 0.1 + ay - ay * Math.cos(lift) + az * Math.sin(lift);
+    lean.position.z = az - ay * Math.sin(lift) - az * Math.cos(lift);
 
     pt.hip.set(sway * 1.1, SEAT.y + state.air * 0.13 - state.rest * 0.07 + state.stand * 0.17 + state.skid * 0.08 + state.long * 0.04 + fall * 0.25, SEAT.z + state.air * 0.12 - state.rest * 0.27 - state.stand * 0.2 - state.skid * 0.3 - state.long * 0.1 - fall * 0.26 + state.resist * 0.05);
     pt.hip.y = Math.min(pt.hip.y, LOW.y + Math.sqrt((LEG * 0.985) ** 2 - (pt.hip.z - LOW.z) ** 2) + fall * 0.3); // 일어서도 아래쪽 발이 페달에 닿는다
@@ -391,12 +399,13 @@ export function makeBike(look, kit, who) {
     // 팔이 조금 굽을 만큼 숙이고, 빠르면 더 숙인다. 바를 놓치지 않는 만큼만 일어선다
     let a = 0.1;
     bow(a);
-    while (a < 1.4 && reach() > 0.96) bow(a += 0.02);
-    a += tuck * 2 * (1 - state.resist) - state.resist * (0.35 + Math.sin(p.crank * 2) * 0.03) + state.long * 0.25 + state.skid * 0.1 + slump * 0.35 - won * 0.5 + fall * 0.3;
+    const slack = 1 + state.hands * 2; // 손을 놓으면 바에 닿지 않아도 된다
+    while (a < 1.4 && reach() > 0.96 * slack) bow(a += 0.02);
+    a += tuck * 2 * (1 - state.resist) - state.resist * (0.35 + Math.sin(p.crank * 2) * 0.03) + state.long * 0.25 + state.skid * 0.1 + slump * 0.35 - won * 0.5 + fall * 0.3 - wheel * 0.35 - state.hands * 0.1;
     bow(a);
-    while (a < 1.5 && fall < 0.3 && reach() > 0.99) bow(a += 0.02);
+    while (a < 1.5 && fall < 0.3 && reach() > 0.99 * slack) bow(a += 0.02);
     bone.pelvis.position.copy(pt.hip);
-    head.rotation.set(-0.12 + tuck * 1.5 - slump * 0.8 + won * 0.2 + fall * (down ? -0.7 : 0.4), -p.steer * 0.35, p.lean * 0.6);
+    head.rotation.set(-0.12 + tuck * 1.5 - slump * 0.8 + won * 0.2 + fall * (down ? -0.7 : 0.4), -p.steer * 0.35 + state.back * 1.3, p.lean * 0.6); // 뒤로 달릴 때는 어깨 너머로 본다
     bone.neck.position.subVectors(J.neck, CHEST).applyQuaternion(bone.chest.quaternion).add(bone.chest.position);
     bone.neck.quaternion.copy(bone.chest.quaternion).slerp(head.quaternion, 0.5);
     head.position.subVectors(J.head, J.neck).applyQuaternion(bone.neck.quaternion).add(bone.neck.position);
@@ -434,6 +443,7 @@ export function makeBike(look, kit, who) {
       armRoot(i, pt.a);
       pt.b.copy(wrist).applyMatrix4(grab);
       pt.b.lerp(pt.e.set(sd * (down ? 0.34 : 0.62), pt.sh.y + (down ? -0.42 : 0.18 + Math.sin(p.t * 25 + i * 2) * 0.12), pt.sh.z - 0.2), Math.min(1, fall * 1.5));
+      pt.b.lerp(pt.e.set(sd * 0.72, pt.sh.y + 0.06 + Math.sin(p.t * 2 + i * 2) * 0.04, pt.sh.z - 0.08), state.hands);
       if (i) pt.b.lerp(pt.e.set(0.4, pt.sh.y + 0.5 + Math.sin(p.t * 7) * 0.05, pt.sh.z - 0.05), won);
       joint(pt.a, pt.b, up.l, low.l, pt.e.set(sd * 0.7, -0.7, 0.2), pt.knee);
       const [upper, fore, fist] = [bone[`upper${i}`], bone[`fore${i}`], bone[`hand${i}`]];
@@ -441,7 +451,7 @@ export function makeBike(look, kit, who) {
       point(fore, pt.knee, pt.b, low.d, upper.quaternion);
       fist.position.copy(pt.knee).addScaledVector(dir, low.l);
       // 평소에는 바를 감아쥐고, 손을 놓으면 팔뚝을 따라간다
-      fist.quaternion.multiplyQuaternions(qb, turn).slerp(fore.quaternion, Math.max(Math.min(1, fall * 1.5), i ? won : 0));
+      fist.quaternion.multiplyQuaternions(qb, turn).slerp(fore.quaternion, Math.max(Math.min(1, fall * 1.5), i ? won : 0, state.hands));
     }
   }
   const grab = new THREE.Matrix4();

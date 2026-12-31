@@ -110,12 +110,14 @@ test('산길 급커브: 최고 속도로 버티면 밀리고, 스키드로 돌�
 
 test('게임패드: 스틱 유격은 무시하고 기운 만큼 꺾으며, 단추 이름은 기종을 따른다', () => {
   const pad = (axes, ...held) => readPad({ axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: false, value: held.includes(i) ? 1 : 0 })) });
-  assert.deepEqual(pad([0.1, 0, 0, 0]).drive, { ...idle, long: false, hop: false });
+  assert.deepEqual(pad([0.1, 0, 0, 0]).drive, { ...idle, long: false, hop: false, wheelie: false, back: false, hands: false });
   const half = pad([0.5, 0, 0, 0]).drive.steer;
   assert.ok(half > 0.2 && half < 0.6);
   assert.equal(pad([-1, 0, 0, 0]).drive.steer, -1);
-  assert.deepEqual(pad([0, 0, 0, 0], 7, 5).drive, { ...idle, long: false, hop: false, pedal: true, sprint: true });
+  assert.deepEqual(pad([0, 0, 0, 0], 7, 5).drive, { ...idle, long: false, hop: false, wheelie: false, back: false, hands: false, pedal: true, sprint: true });
   assert.ok(pad([0, 0, 0, 0], 2).drive.long);
+  const t = pad([0, 0, 0, 0], 4, 13).drive;
+  assert.deepEqual([t.wheelie, t.back, t.hands], [true, true, false]);
   const r = pad([0, 0, 1, -1]);
   assert.deepEqual([r.look, r.tilt], [1, -1]); // 오른쪽 스틱으로 둘러본다
   assert.equal(pad([0, 0, 0.1, 0.1]).look, 0);
@@ -308,4 +310,30 @@ test('바니홉: 한 번 누르면 한 번 뛰고, 고깔은 넘지만 차는 �
     return !!o.down || q.crashes > 0;
   };
   assert.deepEqual([run('cone', false), run('cone', true), run('barrier', true)], [true, false, true]);
+});
+
+test('트릭: 누르는 동안 이어지고, 끝나면 거리를 알리고, 넘어지면 치지 않는다', () => {
+  const g = empty({ mode: 'cruise', seed: 1 });
+  const said = () => g.events.splice(0).filter((e) => e.type === 'trick').map((e) => e.kind);
+  run(g, { pedal: true }, 5);
+  run(g, { pedal: true, wheelie: true }, 3);
+  assert.equal(g.bike.wheel, 1);
+  assert.equal(g.bike.sprinting, false);
+  run(g, { pedal: true }, 1);
+  assert.deepEqual(said(), ['wheelie']);
+  const at = g.bike.s; // 백 라이딩: 한 번 누르면 돌고, 느려지지만 가던 길로 계속 간다
+  run(g, { pedal: true, back: true }, 6);
+  assert.ok(g.bike.back && g.bike.v < 8 && g.bike.v > 4 && g.bike.s > at, `${g.bike.v}`);
+  run(g, { pedal: true }, 0.1);
+  run(g, { pedal: true, back: true }, 0.1);
+  assert.equal(g.bike.back, false);
+  assert.deepEqual(said(), ['back']);
+  run(g, { pedal: true, hands: true }, 3);
+  run(g, { resist: true }, 12);
+  run(g, { pedal: true }, 1);
+  assert.deepEqual(said(), ['hands', 'stand']);
+  run(g, { pedal: true, wheelie: true }, 4);
+  g.bike.stun = 1;
+  run(g, {}, 0.1);
+  assert.deepEqual(said(), []);
 });
