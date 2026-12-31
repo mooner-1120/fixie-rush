@@ -16,7 +16,7 @@ export function makeLight(renderer, scene, coarse) {
   // shortcut: 반정밀도 버퍼에 그릴 수 없는 기기에서는 후처리 없이 그린다. 그런 기기를 지원해야 하면 8비트 버퍼를 더한다
   const able = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
   const half = { type: THREE.HalfFloatType, depthBuffer: false };
-  const main = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: coarse ? 2 : 4, colorSpace: THREE.SRGBColorSpace, depthTexture: new THREE.DepthTexture(1, 1) });
+  const main = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: coarse || devicePixelRatio >= 1.5 ? 2 : 4, colorSpace: THREE.SRGBColorSpace, depthTexture: new THREE.DepthTexture(1, 1) });
   main.isXRRenderTarget = true; // three는 이런 버퍼에만 화면과 같은 색 공간으로 그려 준다. 그래야 효과를 다 꺼도 켜도 바탕색이 같다
   const blooms = Array.from({ length: 5 }, () => new THREE.WebGLRenderTarget(1, 1, half));
   const rays = new THREE.WebGLRenderTarget(1, 1, half);
@@ -115,7 +115,7 @@ export function makeLight(renderer, scene, coarse) {
     m.tall.value = size.y;
     m.color.value.set(...(night ? [0.75, 0.95, 0.55] : [1, 0.86, 0.55]));
     m.power.value = night ? 1 : 0.95;
-    if (!able || !(on.rim || on.rays || on.bloom || on.fog || on.vignette || on.grading)) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+    if (!able) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
 
     if (main.width !== size.x || main.height !== size.y) {
       main.setSize(size.x, size.y);

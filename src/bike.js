@@ -54,26 +54,15 @@ function makeWheel(kind, skin, tireColor) {
   const depth = { deep: 0.075, tri: 0.05, disc: 0.05 }[kind];
   const rim = new THREE.Mesh(dish([[R - 0.03 - depth, 0.004], [R - 0.03 - depth * 0.5, 0.017], [R - 0.018, 0.011]]), skin);
   g.add(rim);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 16), metal);
-  hub.rotation.x = Math.PI / 2;
-  g.add(hub);
+  const hub = new THREE.CylinderGeometry(0.018, 0.018, 0.1, 16).rotateX(Math.PI / 2);
+  // 살은 한 덩어리로 묶어 한 번에 그린다
+  const spokes = (n, make) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return make().rotateZ(a - Math.PI / 2).translate((Math.cos(a) * R) / 2, (Math.sin(a) * R) / 2, 0); });
   if (kind === 'deep') {
-    for (let i = 0; i < 20; i++) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.0022, R - 0.04, 0.0022), metal);
-      const a = (i / 20) * Math.PI * 2;
-      s.position.set((Math.cos(a) * R) / 2, (Math.sin(a) * R) / 2, 0);
-      s.rotation.z = a - Math.PI / 2;
-      g.add(s);
-    }
+    g.add(new THREE.Mesh(merge([hub, ...spokes(20, () => new THREE.BoxGeometry(0.0022, R - 0.04, 0.0022))]), metal));
   } else if (kind === 'tri') {
-    for (let i = 0; i < 3; i++) {
-      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.03, R - 0.05, 20).scale(1, 1, 0.38), skin);
-      const a = (i / 3) * Math.PI * 2;
-      s.position.set((Math.cos(a) * R) / 2, (Math.sin(a) * R) / 2, 0);
-      s.rotation.z = a - Math.PI / 2;
-      g.add(s);
-    }
+    g.add(new THREE.Mesh(hub, metal), new THREE.Mesh(merge(spokes(3, () => new THREE.CylinderGeometry(0.036, 0.03, R - 0.05, 20).scale(1, 1, 0.38))), skin));
   } else {
+    g.add(new THREE.Mesh(hub, metal));
     const d = new THREE.Mesh(dish([[0.02, 0.06], [0.11, 0.045], [0.125, 0.03], [0.21, 0.027], [0.225, 0.012], [R - 0.03, 0.006]]), skin);
     g.add(d);
   }
@@ -355,6 +344,7 @@ export function makeBike(look, kit, who) {
 
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.9).rotateX(-Math.PI / 2), shadowBlob);
   blob.position.y = 0.035;
+  blob.layers.set(1); // 길에 비치지 않는다(mirror.js)
   root.add(blob);
 
   // 밤길을 비추는 앞등: 바닥에 번지는 빛

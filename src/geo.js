@@ -230,6 +230,23 @@ export function simplify(g, cell = 0.3) {
   return b.build();
 }
 
+// 멀리서 볼 모양: 가까운 점끼리 합쳐 삼각형만 줄인다. 점 자료는 원본과 함께 쓴다
+export function coarse(g, cell) {
+  const { position: p, uv } = g.attributes;
+  const first = new Map();
+  const to = Array.from({ length: p.count }, (_, i) => {
+    const key = [p.getX(i) / cell, p.getY(i) / cell, p.getZ(i) / cell, uv.getX(i) * 4, uv.getY(i) * 4].map(Math.round).join();
+    if (!first.has(key)) first.set(key, i);
+    return first.get(key);
+  });
+  const idx = [];
+  for (let i = 0; i < g.index.count; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => to[g.index.getX(i + k)]); if (a !== b && b !== c && a !== c) idx.push(a, b, c); }
+  const out = new THREE.BufferGeometry();
+  Object.assign(out.attributes, g.attributes);
+  out.setIndex(idx);
+  return out;
+}
+
 // 이미시브 맵: 그림에서 밝은 글자와 선만 남기고 바탕은 어둡게 한 그림. lo보다 어두우면 빛나지 않는다
 export function emissiveOf(tex, lo, hi, floor = 0) {
   if (!tex) return null; // node 테스트

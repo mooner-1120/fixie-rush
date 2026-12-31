@@ -25,11 +25,14 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store = load();
 const inSeoul = () => store.mode === 'seoul' || store.mode === 'courier';
 
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' });
+let sharp = 1.75; // 느린 기기에서는 adapt()가 낮춘다
+let still = 0; // 마지막으로 그린 때. 0이면 곧바로 다시 그린다
+const PIXELS = 3.7e6; // 4K 화면에서도 2560x1440만큼만 그린다
 renderer.shadowMap.enabled = true;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 1000);
+camera.layers.enable(1); // 1번 층: 길에 비치지 않는 것
 scene.add(camera);
 let path; // 지금 달리는 길
 let models;
@@ -77,6 +80,8 @@ let freeze = 0; // 충돌 순간 멈칫, 일시정지에서 돌아올 때 숨 �
 
 const touching = () => document.body.hasAttribute('data-touch');
 function resize() {
+  still = 0;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, sharp, Math.sqrt(PIXELS / (innerWidth * innerHeight))));
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -1133,7 +1138,7 @@ function placeCamera(dt) {
 }
 
 // 느린 PC에서는 해상도, 그림자 순으로 낮춘다
-const tiers = [() => world.nearer?.(), () => renderer.setPixelRatio(1), () => { tooSlow = true; applyLights(); }, () => renderer.setPixelRatio(0.7)];
+const tiers = [() => world.nearer?.(), () => { sharp = 1; }, () => { tooSlow = true; applyLights(); }, () => { sharp = 0.7; }];
 let slow = 0;
 function adapt(ms) {
   if (screen !== 'play' || ms > 500) return;
@@ -1201,10 +1206,11 @@ function frame(now) {
   if (slowmo > 0) slowmo -= real;
   acc = Math.min(0.1, acc + real * (slowmo > 0 ? 0.4 : 1));
   prev = now;
-  if (screen === 'pause' || screen === 'jobs') { acc = 0; updateAudio({}); }
+  let moved = acc >= DT; // 120Hz 화면에서 달라진 것 없는 장면을 두 번 그리지 않는다
+  if (screen === 'pause' || screen === 'jobs') { acc = 0; updateAudio({}); moved = now - still > 100; }
   else while (acc >= DT) { tick(DT); acc -= DT; }
   world.frame?.(3, game.elapsed);
-  draw();
+  if (moved || !still) { still = now; draw(); }
 }
 
 async function boot() {

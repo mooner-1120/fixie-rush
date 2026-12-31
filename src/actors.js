@@ -1,7 +1,7 @@
 // 시뮬레이션 물체(차, 보행자, 공사 장비)를 화면에 그린다. 보이는 것만 풀에서 꺼내 쓴다.
 import * as THREE from '../vendor/three.js';
 import { makeShaft } from './shaft.js';
-import { Builder, dryMaterial as flatMaterial, mat, repaint, fitCar, simplify, canvasTexture, shadowBlob } from './geo.js';
+import { Builder, dryMaterial as flatMaterial, mat, repaint, fitCar, simplify, coarse, canvasTexture, shadowBlob } from './geo.js';
 import { CARS } from './sim.js';
 
 const VARIANTS = {
@@ -58,6 +58,7 @@ const alertMat = new THREE.SpriteMaterial({ depthTest: false, transparent: true,
 function makeAlert(parent, y) {
   const s = new THREE.Sprite(alertMat);
   s.renderOrder = 10;
+  s.layers.set(1); // 1번 층은 길에 비치지 않는다(mirror.js)
   s.userData.y = y;
   parent.add(s);
   // 가까우면 줄여 길을 가리지 않는다
@@ -90,7 +91,9 @@ function makeCar(geo, type, color) {
   beam.position.set(0, y, (type === 'bus' ? -len / 2 : surface(geo, w, y, -1)) - 0.03);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.35, len * 1.18).rotateX(-Math.PI / 2), shadowBlob);
   blob.position.y = 0.034;
+  blob.layers.set(1);
   const shaft = makeShaft(16);
+  shaft.layers.set(1);
   shaft.position.copy(beam.position);
   g.add(tail, beam, blob, shaft);
   const alert = makeAlert(g, type === 'truck' ? 3.6 : 3);
@@ -111,7 +114,7 @@ function makeCar(geo, type, color) {
   const hole = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.05, 0.95), basic('#14151d'));
   hole.position.set(-w / 2 - 0.005, 0.85, -0.5);
   g.add(hole);
-  return { obj: g, body, near: geo, far: lods.get(geo), tail, beam, shaft, blinks, door, hole, alert };
+  return { obj: g, body, blob, near: geo, far: lods.get(geo), tail, beam, shaft, blinks, door, hole, alert };
 }
 
 // 보행자: 한 덩어리 사람에 다리와 팔이 흔들리는 뼈대를 끼운다. 뼈 순서는 bike.js의 BONES와 같다
@@ -124,18 +127,21 @@ function makePed(who) {
   g.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(bones);
   who.material ||= new THREE.MeshLambertMaterial({ map: who.map, alphaTest: 0.45, side: THREE.DoubleSide });
-  for (const part of [who.core, who.limb]) {
+  who.far ||= [who.core, who.limb].map((part) => coarse(part, 0.05));
+  const skins = [who.core, who.limb].map((part, i) => {
     const m = new THREE.SkinnedMesh(part, who.material);
     m.bind(skeleton, new THREE.Matrix4());
     m.castShadow = true;
     g.add(m);
-  }
+    return { m, near: part, far: who.far[i] };
+  });
   const arms = [bones[10], bones[13]];
   arms.forEach((a, i) => { a.rotation.z = i ? -0.72 : 0.72; }); // 벌리고 선 팔을 내린다
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), shadowBlob);
   blob.position.y = 0.034;
+  blob.layers.set(1);
   g.add(blob);
-  return { obj: g, legs: [bones[4], bones[7]], knees: [bones[5], bones[8]], arms, alert: makeAlert(g, 2.3) };
+  return { obj: g, legs: [bones[4], bones[7]], knees: [bones[5], bones[8]], arms, skins, alert: makeAlert(g, 2.3) };
 }
 
 export function makeActors(scene, models, crowd) {
@@ -211,6 +217,8 @@ export function makeActors(scene, models, crowd) {
       const dist = Math.abs(o.s - bikeS);
       e.body.geometry = dist > 48 ? e.far : e.near;
       e.body.castShadow = dist < 48;
+      e.body.layers.set(dist > 70 ? 1 : 0); // 먼 차는 길에 불빛만 비친다
+      e.blob.visible = dist < 90;
       e.tail.visible = !!(o.braking || o.alert) || (dark && !o.parked);
       e.beam.visible = (dark && !o.parked) || o.pull > 0 || (o.flash > 0 && Math.sin(time * 26) > -0.2);
       e.shaft.visible = dark && !o.parked;
@@ -224,6 +232,8 @@ export function makeActors(scene, models, crowd) {
       e.legs[0].rotation.x = w; e.legs[1].rotation.x = -w;
       e.knees[0].rotation.x = -Math.max(0, -w) * 0.9; e.knees[1].rotation.x = -Math.max(0, w) * 0.9; // 뒤로 간 다리는 무릎을 굽힌다
       e.arms[0].rotation.x = -w; e.arms[1].rotation.x = w;
+      const far = Math.abs(o.s - bikeS) > 26;
+      for (const k of e.skins) { k.m.geometry = far ? k.far : k.near; k.m.castShadow = Math.abs(o.s - bikeS) < 48; }
       e.obj.rotation.z = o.down > 0 ? Math.min(1, (3 - o.down) * 5) * 1.45 : 0;
       e.alert(!!o.runner && !(o.down > 0) && Math.abs(o.x) < 11, time, o.s - bikeS);
     } else {

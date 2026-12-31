@@ -4,8 +4,8 @@ export function makeCloth(cols, rows, width, length) {
   const p = new Float64Array(n * 3);
   const old = new Float64Array(n * 3);
   const [dx, dy] = [width / (cols - 1), length / (rows - 1)];
-  const links = [];
-  const link = (a, b, rest, k) => links.push([a * 3, b * 3, rest, k]);
+  const links = []; // 매 프레임 수천 번 도는 곳이라 배열 하나에 네 칸씩 편다
+  const link = (a, b, rest, k) => links.push(a * 3, b * 3, rest, k);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const i = r * cols + c;
     if (c + 1 < cols) link(i, i + 1, dx, 1);
@@ -35,19 +35,20 @@ export function makeCloth(cols, rows, width, length) {
         let [nx, ny, nz] = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
         const m = Math.hypot(nx, ny, nz) || 1;
         nx /= m; ny /= m; nz /= m;
-        const [vx, vy, vz] = [0, 1, 2].map((k) => wind(i, k) - (p[a + k] - old[a + k]) / h);
+        const [vx, vy, vz] = [wind(i, 0) - (p[a] - old[a]) / h, wind(i, 1) - (p[a + 1] - old[a + 1]) / h, wind(i, 2) - (p[a + 2] - old[a + 2]) / h];
         const f = (vx * nx + vy * ny + vz * nz) * 7;
         const acc = [f * nx + vx * 2.4, f * ny + vy * 2.4 - 9.8, f * nz + vz * 2.4];
         for (let k = 0; k < 3; k++) { const x = p[a + k]; p[a + k] += x - old[a + k] + acc[k] * h * h; old[a + k] = x; }
       }
       for (let it = 0; it < 8; it++) {
         for (let i = 0; i < cols; i++) for (let k = 0; k < 3; k++) p[i * 3 + k] = old[i * 3 + k] = pins[i][k];
-        for (const [a, b, rest, k] of links) {
-          const [x, y, z] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]];
-          const d = Math.hypot(x, y, z) || 1e-6;
-          const [wa, wb] = [a < cols * 3 ? 0 : 1, b < cols * 3 ? 0 : 1];
+        for (let j = 0; j < links.length; j += 4) {
+          const a = links[j], b = links[j + 1];
+          const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2];
+          const d = Math.sqrt(x * x + y * y + z * z) || 1e-6;
+          const wa = a < cols * 3 ? 0 : 1, wb = b < cols * 3 ? 0 : 1;
           if (!wa && !wb) continue;
-          const g = (((d - rest) / d) * k) / (wa + wb);
+          const g = (((d - links[j + 2]) / d) * links[j + 3]) / (wa + wb);
           p[a] += x * g * wa; p[a + 1] += y * g * wa; p[a + 2] += z * g * wa;
           p[b] -= x * g * wb; p[b + 1] -= y * g * wb; p[b + 2] -= z * g * wb;
         }
