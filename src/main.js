@@ -1,6 +1,8 @@
 import * as THREE from '../vendor/three.js';
 import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, GEARS, TRIAL } from './sim.js';
 import { loadModels, loadBike, loadRider, loadCrowd, shadowBlob } from './geo.js';
+import { codeIn, enter, packPose, readCourse } from './net.js';
+import { makeCrew } from './crew.js';
 import { makePath, buildWorld, WORLD_MODELS, loadSkies, moveSun } from './world.js';
 import { buildSeoul, makeBeacon, makeMinimap } from './seoul.js';
 import { DESTS, makeCity, place as placeRider, ride, SPOTS } from './city.js';
@@ -140,7 +142,7 @@ function useStage(seed) {
 // 산길은 차고에서 본 그 길을 달리고, 처음부터 다시 해도 같은 길이다. 새 산길은 차고에 돌아올 때 만든다.
 function newGame(keepRoad) {
   gaze.yaw = gaze.tilt = gaze.hold = 0;
-  const seed = store.mode === 'trial' ? TRIAL.seed : seedOverride ?? (store.mode === 'delivery' && ORDERS[store.order].seed || (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : Math.floor(Math.random() * 1e9)));
+  const seed = store.mode === 'trial' ? TRIAL.seed : seedOverride ?? (store.mode === 'delivery' && ORDERS[store.order].seed || (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : crewCourse?.seed || Math.floor(Math.random() * 1e9)));
   useStage(seed);
   endT = freeze = noticeT = 0;
   game = createGame({ run: store.mode === 'trial' ? TRIAL : null, wet: !!(SKIES[store.sky].rain || SKIES[store.sky].snow), mode: store.mode, order: store.mode === 'delivery' ? store.order : town(), seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample, tune: tuneOf(store) });
@@ -153,10 +155,13 @@ function newGame(keepRoad) {
   if (inSeoul()) {
     Object.assign(game, { city, traffic: true });
     placeRider(game.bike, city, spotNow());
+    game.bike.px += Math.cos(game.bike.h) * LINEUP[mySlot];
+    game.bike.pz += Math.sin(game.bike.h) * LINEUP[mySlot];
     path.follow(game.bike, 0);
     world.warm();
     if (dest && keepRoad) reroute(); else dest = null;
   }
+  else game.bike.x += LINEUP[mySlot];
   camX = game.bike.x;
   vis = { lean: 0, yaw: 0, steer: 0 };
   fx.reset();
@@ -240,6 +245,135 @@ function moveMates(dt) {
     m.flutter(dt, clock + i * 9);
   });
 }
+
+// ---------- 친구와 함께 ----------
+// 방장이 코스와 출발을 정하고, 자전거 자세를 1초에 15번 주고받는다. 차와 보행자는 저마다 따로다.
+// shortcut: 오늘의 배달은 날짜로 길을 만든다. 날짜가 다른 나라의 친구와는 길이 다르다. 그런 친구가 생기면 날짜도 보낸다
+const LINEUP = [0, 1, -1, -1.9]; // 출발선에서 겹치지 않게 옆으로 선다
+let net = null;
+let crew;
+let mySlot = 0;
+let crewCourse = null; // 친구 방에 있을 때 방장이 고른 코스
+let going = false;
+let sentAt = 0;
+let sentCourse = '';
+let followed = 0;
+let joining = 0;
+const course = () => ({ mode: store.mode, order: store.order, spot: store.spot, sky: store.sky, stroll, seed: store.mode === 'downhill' ? stages.mountain.seed : 0 });
+const roadKey = () => `${inSeoul() ? 'seoul' : store.mode}/${world.seed}`;
+const hello = () => net?.send({ t: 'hi', name: store.nick, look: Object.fromEntries(Object.keys(PARTS).map((k) => [k, store[k]])) });
+const ROOM_NOTES = {
+  lost: '연결하지 못했습니다. 인터넷을 확인하고 다시 해 보세요. 회사나 학교 와이파이라면 휴대폰 데이터로 바꿔 보세요.',
+  none: '방이 없습니다. 방장에게 새 링크를 받으세요.', full: '방이 가득 찼습니다. 네 명까지 함께할 수 있습니다.', closed: '방장이 방을 닫았습니다.',
+};
+function crewBox(text) {
+  const names = [...crew.all.values()].map((f) => f.name).join(', ');
+  $('crewNote').textContent = text ?? (!net ? '' : net.host
+    ? names ? `함께 있는 친구: ${names}. 코스를 고르고 출발하면 모두 같이 출발합니다.` : '초대 링크를 친구에게 보내세요. 링크를 열면 바로 들어옵니다.'
+    : `함께 있는 친구: ${names}. 방장이 코스를 고르고 출발하면 같이 출발합니다. 먼저 달리고 있어도 됩니다.`);
+  $('crewMake').hidden = !!net || !!joining;
+  $('crewLink').hidden = !net?.host;
+  $('nickBox').hidden = !net;
+  $('crewLeave').hidden = !net && !joining;
+  for (const id of ['courseBox', 'spotBox', 'skyBox', 'orderBox']) $(id).disabled = !!net && !net.host;
+}
+function leaveRoom(text = '') {
+  joining = 0;
+  net?.leave();
+  net = crewCourse = null;
+  mySlot = followed = 0;
+  sentCourse = '';
+  crew.clear();
+  $('crew').textContent = $('resCrew').textContent = '';
+  $('start').disabled = false;
+  if (codeIn(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  crewBox(text);
+}
+async function openRoom(code) {
+  leaveRoom();
+  const id = joining = Math.random();
+  crewBox(code ? '친구 방에 들어가는 중입니다' : '방을 만드는 중입니다');
+  let room;
+  const fail = (why) => { if (joining === id || (net && net === room)) { if (net && screen === 'play') notice(ROOM_NOTES[why], 3); leaveRoom(ROOM_NOTES[why]); } };
+  let isOpen = false;
+  const opened = () => { if (!room || !isOpen || joining !== id) return; joining = 0; net = room; $('nick').value = store.nick; hello(); crewBox(); };
+  try {
+    room = await enter(code, (from, m) => { if (net && net === room) heard(from, m); else if (m.t === 'you') mySlot = m.slot; }, (s) => { if (s === 'open') { isOpen = true; opened(); } else fail(s); });
+  } catch { fail('lost'); return; }
+  if (joining !== id) room.leave(); else opened();
+}
+function joinByLink() { const code = codeIn(location.hash); if (code && code !== net?.room) openRoom(code); }
+function heard(from, m) {
+  if (m.t === 'you') mySlot = Math.max(0, Math.min(3, m.slot | 0));
+  else if (m.t === 'hi') {
+    const fresh = !crew.all.has(from);
+    crew.hi(from, m);
+    if (fresh) { const { name } = crew.all.get(from); if (screen === 'play') notice(`${name} 들어옴`, 2); else sfx.click(); }
+    crewBox();
+  } else if (m.t === 'pose') crew.pose(from, m);
+  else if (m.t === 'done') {
+    const f = crew.all.get(from);
+    if (!f || !Number.isFinite(m.time) || !Number.isFinite(m.score)) return;
+    f.done = { time: m.time, score: m.score, won: !!m.won };
+    if (screen === 'play') notice(`${f.name} ${f.done.won ? `도착 ${fmt(f.done.time)}` : '배달 실패'}`, 2.5);
+    crewResult();
+  } else if (m.t === 'bye') { const f = crew.bye(from); if (f && screen === 'play') notice(`${f.name} 나감`, 2); crewBox(); crewResult(); } else if (from === 0 && !net.host && (m.t === 'course' || m.t === 'go')) {
+    const c = readCourse(m);
+    if (!c) return;
+    crewCourse = c;
+    if (m.t === 'go' || screen === 'title') follow(c, m.t === 'go');
+  }
+}
+// 방장이 고른 코스로 옮겨 간다. 서울 지도는 먼저 받아 둔다
+async function follow(c, go) {
+  const id = ++followed;
+  const old = store.spot;
+  if (c.mode === 'seoul' || c.mode === 'courier') {
+    store.spot = c.spot;
+    $('start').disabled = true;
+    try { if (city) await city.open(...spotNow().at); else await loadCity(); } catch {
+      if (id !== followed) return;
+      store.spot = old; $('start').disabled = false;
+      crewBox('서울 지도를 불러오지 못해 방장을 따라가지 못했습니다.');
+      return;
+    }
+    if (id !== followed) return;
+  }
+  $('start').disabled = false;
+  if (!go && screen !== 'title') return; // 지도를 받는 사이 혼자 출발했다
+  ({ stroll } = c);
+  Object.assign(store, { mode: c.mode, order: c.order, spot: c.spot, sky: c.sky });
+  newGame();
+  renderGarage();
+  if (go) { going = true; start(); going = false; }
+}
+function stepCrew(dt, pose) {
+  const b = game.bike;
+  crew.update(dt, roadKey(), clock);
+  if (clock - sentAt < 1 / 15) return;
+  sentAt = clock;
+  if (screen !== 'title') net.send(packPose(pose, bike.root, b.s, roadKey()));
+  else if (net.host && !$('start').disabled) { const now = JSON.stringify(course()); if (now !== sentCourse) { sentCourse = now; net.send({ t: 'course', ...course() }); } }
+  const gapTo = (f) => { const d = Math.round(game.city ? Math.hypot(f.last.x - b.px, f.last.z - b.pz) : Math.abs(f.s - b.s)); return `${d}m${game.city ? '' : f.s > b.s ? ' 앞' : ' 뒤'}`; };
+  $('crew').textContent = screen !== 'play' ? '' : [...crew.all.values()].filter((f) => f.near).map((f) => `${f.name} ${gapTo(f)}`).join('\n');
+}
+function crewResult() {
+  const race = net && (game.run || !game.free);
+  const key = game.run ? (f) => f.done.time : (f) => -f.done.score;
+  const all = race ? [...crew.all.values()] : [];
+  const done = all.filter((f) => f.done).sort((a, b) => key(a) - key(b)).map((f) => `${f.name}: ${f.done.won ? fmt(f.done.time) : '실패'}${game.run ? '' : `, ${f.done.score.toLocaleString()}점`}`);
+  $('resCrew').textContent = [...done, ...all.filter((f) => !f.done).map((f) => `${f.name}: ${f.near ? '아직 달리는 중' : '기록 없음'}`)].join('\n');
+}
+$('crewMake').onclick = () => { initAudio(); sfx.click(); openRoom(); };
+$('crewLeave').onclick = () => { leaveRoom(); newGame(); };
+$('crewLink').onclick = async () => {
+  const url = `${location.origin}${location.pathname}#room=${net.room}`;
+  if (touching() && navigator.share) { navigator.share({ title: '픽시 질주', text: '같이 달리자', url }).catch(() => {}); return; }
+  try { await navigator.clipboard.writeText(url); crewBox('초대 링크를 복사했습니다. 친구에게 붙여넣어 보내세요.'); } catch { crewBox(`이 주소를 친구에게 보내세요: ${url}`); }
+};
+$('nick').onchange = () => { store.nick = $('nick').value.trim().slice(0, 8); save(store); hello(); };
+addEventListener('hashchange', () => { if (screen !== 'loading') joinByLink(); });
+addEventListener('pagehide', () => { if (net || joining) leaveRoom(); });
 
 // ---------- 차고 ----------
 const COURSES = {
@@ -537,6 +671,7 @@ function gearNote() {
   $('gearNote').textContent = store.mode === 'downhill' || store.mode === 'trial' ? '내리막에서는 어떤 기어든 평지보다 빨라집니다' : `최고 ${Math.round(s.vmax * 3.6)}km/h${s.ratio === base.ratio ? '' : `, 48×17 대비 가속 ${pct(s.accel / base.accel)}%, 제동 ${pct(s.skid / base.skid)}%`}`;
 }
 function toGarage() {
+  if (crewCourse) { renderGarage(); show('title'); follow(crewCourse); return; } // 친구 방에서는 방장이 고른 길로 돌아간다
   stroll = (stroll + 1) % 3;
   newGame();
   renderGarage();
@@ -547,6 +682,11 @@ function toGarage() {
 function start() {
   if ($('start').disabled) return; // 지도를 아직 받고 있다
   const missed = screen === 'play' && rec?.order ? [rec.order.name] : [];
+  if (net) {
+    for (const f of crew.all.values()) if (net.host || going) f.done = null;
+    hello();
+    if (net.host) { net.send({ t: 'course', ...course() }); net.send({ t: 'go', ...course() }); }
+  }
   rec = null;
   clearTimeout(countTimer);
   km = 0;
@@ -597,6 +737,8 @@ function trialScreen() {
 const gap = (d) => `${Math.abs(d).toFixed(1)}초 ${d > 0 ? '늦음' : '빠름'}`;
 function finishScreen() {
   const won = game.state === 'won';
+  net?.send({ t: 'done', time: game.elapsed, score: game.score, won });
+  crewResult();
   $('resScoreLabel').textContent = game.run ? '최고 기록' : '점수';
   if (game.run) { trialScreen(); return; }
   $('resTitle').textContent = won ? '배달 완료' : '배달 실패';
@@ -622,6 +764,7 @@ function finishScreen() {
 // ---------- 입력 ----------
 const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'KeyF', 'KeyX', 'KeyC', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 addEventListener('keydown', (e) => {
+  if (e.target.id === 'nick') return;
   if (names) showKeys(null);
   if (e.code === 'KeyM' && !e.repeat) toggleMute();
   if (e.code === 'KeyV' && !e.repeat && screen === 'play') toggleView();
@@ -704,7 +847,7 @@ addEventListener('gamepaddisconnected', () => { if (!document.body.hasAttribute(
 
 // 위아래는 묶음 사이, 왼쪽 오른쪽은 묶음 안에서 옮기며 고른다
 function moveFocus(dy, dx) {
-  const all = [...$(screen).querySelectorAll('input, button')].filter((el) => !el.disabled && el.offsetParent);
+  const all = [...$(screen).querySelectorAll('input, button')].filter((el) => !el.matches(':disabled') && el.offsetParent);
   const groups = Object.values(Object.groupBy(all, (el) => el.name || el.id));
   let at = groups.findIndex((g) => g.includes(document.activeElement));
   let el;
@@ -1078,10 +1221,12 @@ function tick(dt) {
   vis.yaw += ((b.v > 1 && !game.city ? Math.atan2(b.vx, Math.max(4, b.v)) : 0) + drift - vis.yaw) * k;
   vis.flip = (vis.flip || 0) + ((b.back ? 1 : 0) - (vis.flip || 0)) * (1 - Math.exp(-dt * 7));
   const stand = game.trick?.kind === 'stand' && screen === 'play'; // 앞바퀴를 꺾고 서서 버틴다
-  bike.pose({ v: moving ? b.v : 0, crank: b.crank, steer: stand ? 2.4 : vis.steer * (b.skidding ? -1 : 1), lean: stand ? Math.sin(clock * 2.3) * 0.05 : vis.lean * Math.cos(vis.flip * Math.PI), stand: b.sprinting || stand, wheel: b.wheel, back: b.back, hands: b.hands, skid: b.skidding, long: b.long, dark: duskNow() > 0.5, air: b.hopY, rise: b.hopV, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / b.stunFor : 0, side: b.fallSide, flat: b.fallBy,
-    rest: game.state === 'won' && b.v < 0.5 ? 'win' : game.state === 'lost' && b.v < 0.5 && !b.stun ? 'fail' : game.state === 'ready' ? 'ready' : null, t: clock }, dt);
+  const pose = { v: moving ? b.v : 0, crank: b.crank, steer: stand ? 2.4 : vis.steer * (b.skidding ? -1 : 1), lean: stand ? Math.sin(clock * 2.3) * 0.05 : vis.lean * Math.cos(vis.flip * Math.PI), stand: b.sprinting || stand, wheel: b.wheel, back: b.back, hands: b.hands, skid: b.skidding, long: b.long, dark: duskNow() > 0.5, air: b.hopY, rise: b.hopV, resist: input.resist && b.v > 3, crash: b.stun > 0 ? 1 - b.stun / b.stunFor : 0, side: b.fallSide, flat: b.fallBy,
+    rest: game.state === 'won' && b.v < 0.5 ? 'win' : game.state === 'lost' && b.v < 0.5 && !b.stun ? 'fail' : game.state === 'ready' ? 'ready' : null, t: clock };
+  bike.pose(pose, dt);
   path.place(bike.root, b.s, b.x, b.hopY + (b.lift || 0), vis.flip * Math.PI - vis.yaw);
   bike.flutter(dt, clock);
+  if (net) stepCrew(dt, pose);
   bike.fade(game.state !== 'run' || reduced || b.ghost <= 0 || b.stun > 0 || Math.sin(clock * 24) > -0.2 ? 1 : 0.35);
 
   const surface = b.floor > 0 ? 'block' : snowNow() ? 'snow' : wetNow() ? 'wet' : 'asphalt';
@@ -1326,10 +1471,13 @@ async function boot() {
   actors = makeActors(scene, models, crowd);
   await mountBike();
   if (inSeoul()) await loadCity().catch(() => { store.mode = 'delivery'; });
+  crew = makeCrew(scene, kit);
   toGarage();
+  crewBox();
+  joinByLink();
   // 테스트용 손잡이
   window.fixie = {
-    get game() { return game; }, get screen() { return screen; }, get path() { return path; }, get stage() { return world; }, get dest() { return dest; }, get shift() { return shift; }, renderer, start,
+    get game() { return game; }, get screen() { return screen; }, get path() { return path; }, get stage() { return world; }, get dest() { return dest; }, get crew() { return crew; }, get shift() { return shift; }, renderer, start,
     drive(fn, seed = 7) { bot = fn; seedOverride = seed; }, advance(sec) { for (let i = 0; i < sec / DT; i++) { tick(DT); if (i % 6 === 0) world.frame?.(8, game.elapsed); } draw(); },
   };
   requestAnimationFrame((t) => { prev = t; frame(t); });

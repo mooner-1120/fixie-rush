@@ -32,7 +32,12 @@
         <label><input type="radio" name="tab" value="sound"><span>소리</span></label>
       </div>
       <div data-for="ride">
-      <fieldset><legend>코스</legend><div class="opts" id="courses"></div></fieldset>
+      <fieldset id="crewBox"><legend>친구와 함께</legend>
+        <p id="crewNote" role="status"></p>
+        <label id="nickBox">내 이름 <input id="nick" maxlength="8" autocomplete="off" placeholder="8글자까지"></label>
+        <div class="opts"><button type="button" id="crewMake">방 만들기</button><button type="button" id="crewLink">초대 링크 보내기</button><button type="button" id="crewLeave">방에서 나가기</button></div>
+      </fieldset>
+      <fieldset id="courseBox"><legend>코스</legend><div class="opts" id="courses"></div></fieldset>
       <p id="slipText" hidden></p>
       <fieldset id="spotBox" hidden><legend>출발지</legend><div class="opts" id="spots"></div><p>지도 © OpenStreetMap 기여자, Overture Maps</p></fieldset>
       <fieldset id="skyBox" hidden><legend>시간과 날씨</legend><div class="opts" id="skies"></div></fieldset>
@@ -103,7 +108,7 @@
   </section>
 
   <section id="hud" aria-hidden="true">
-    <div class="sign"><span id="distLabel">배달지</span><b id="dist"></b><div class="track"><i id="prog"></i></div></div>
+    <div class="sign"><span id="distLabel">배달지</span><b id="dist"></b><div class="track"><i id="prog"></i></div><p id="crew"></p></div>
     <div id="nav" hidden><b id="navTurn"></b><span id="navLeft"></span></div>
     <div id="job" hidden><b id="jobTime"></b><span id="jobText"></span></div>
     <div class="clock"><b id="time"></b><span id="delta"></span></div>
@@ -136,6 +141,7 @@
       <p id="resReason"></p>
       <div class="big"><div><span>걸린 시간</span><b id="resTime"></b></div><div><span id="resScoreLabel">점수</span><b id="resScore"></b></div></div>
       <dl id="resList"></dl>
+      <p id="resCrew"></p>
       <p id="nextGrade"></p>
       <div id="resUnlock"></div>
       <div id="stamp"></div>
