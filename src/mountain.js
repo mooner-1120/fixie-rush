@@ -4,7 +4,7 @@ import { weather } from './snow.js';
 import { plantTrees, showTrees } from './trees.js';
 import { Builder, flatMaterial, mat, canvasTexture, emissiveOf } from './geo.js';
 import { frames, ribbon, buildSky } from './world.js';
-import { rng, MODES } from './sim.js';
+import { rng, MODES, SPLITS } from './sim.js';
 
 const STEP = 2;
 const CHUNK = 60;
@@ -79,9 +79,10 @@ function roadTexture() {
 }
 
 let roadMat;
+let gateMat;
 const groundMat = weather(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
 
-export function buildMountain(scene, models, seed) {
+export function buildMountain(scene, models, seed, goal = 0) {
   roadMat ||= new THREE.MeshLambertMaterial({ map: roadTexture(), emissive: '#ffffff', emissiveIntensity: 0 });
   roadMat.emissiveMap ||= emissiveOf(roadMat.map, 190, 230);
   weather(roadMat, [EDGE, 3.75]);
@@ -316,6 +317,19 @@ export function buildMountain(scene, models, seed) {
     plantTrees(trees, g);
     root.add(g);
     return g;
+  }
+
+  // 타임어택: 구간마다 길에 흰 줄, 끝에 바둑판 무늬와 도착 문
+  if (goal) {
+    const b = new Builder();
+    const strip = (s, x0, x1, color) => b.quad(path.point(s, x0, 0.05), path.point(s, x1, 0.05), path.point(s + 0.5, x1, 0.05), path.point(s + 0.5, x0, 0.05), color);
+    for (let k = 1; k < SPLITS; k++) strip((goal * k) / SPLITS, -3.75, 3.75, '#f4f6fa');
+    for (let i = 0; i < 12; i++) for (let k = 0; k < 4; k++) strip(goal + k * 0.5, -3.9 + i * 0.65, -3.25 + i * 0.65, (i + k) % 2 ? '#f4f6fa' : '#23263a');
+    for (const d of [-1, 1]) b.at(path.matrix(goal, d * (EDGE + 0.9), -1)).box(0, 0, 0, 0.4, 7.4, 0.4, '#0b5fb0');
+    gateMat ||= [new THREE.MeshLambertMaterial({ color: '#0b5fb0' }), new THREE.MeshBasicMaterial({ map: canvasTexture(1024, 150, (x, w, h) => { x.fillStyle = '#0b5fb0'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = '110px "Do Hyeon"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('도착', w / 2, h / 2 + 6); }) })];
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(11, 1.6, 0.3), [0, 0, 0, 0, 1, 1].map((i) => gateMat[i]));
+    path.place(banner, goal, 0, 5.6);
+    root.add(new THREE.Mesh(b.build(), flatMaterial), banner);
   }
 
   const chunks = new Map();

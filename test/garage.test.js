@@ -44,3 +44,31 @@ test('앞뒤 휠을 함께 고르던 저장은 앞바퀴도 같은 것으로 이
   assert.deepEqual([t.wheel, t.wheelF, t.rim, t.rimF], ['disc', 'disc', 'red', 'blue']);
   assert.ok(Math.abs(tuneOf(t).vmax - 1.06) < 1e-9);
 });
+
+test('타임어택: 완주하면 구간 기록이 남고, 더 빨랐을 때만 최고 기록이 바뀐다', async () => {
+  const { createGame, step, TRIAL, SPLITS } = await import('../src/sim.js');
+  const { load, recordTrial } = await import('../src/garage.js');
+  const ride = (pedal) => {
+    const g = Object.assign(createGame({ mode: 'trial', run: TRIAL, env: () => ({ slope: -0.1 }) }), { state: 'run' });
+    for (let i = 0; i < 60 * 600 && g.state === 'run'; i++) step(g, { steer: 0, pedal: pedal || g.bike.v < 8, resist: !pedal && g.bike.v > 9, skid: false, sprint: false }, 1 / 60);
+    return g;
+  };
+  const slow = ride(false);
+  const fast = ride(true);
+  for (const g of [slow, fast]) {
+    assert.equal(g.state, 'won');
+    assert.equal(g.cars.length, 0);
+    assert.equal(g.splits.length, SPLITS);
+    assert.ok(g.splits.every((t, i) => t > (g.splits[i - 1] || 0)));
+    assert.equal(g.elapsed, g.splits.at(-1));
+  }
+  assert.ok(fast.elapsed < slow.elapsed);
+  const s = load();
+  assert.deepEqual(recordTrial(s, slow), { old: null, newTime: true });
+  assert.equal(recordTrial(s, fast).old.time, slow.elapsed);
+  assert.equal(recordTrial(s, slow).newTime, false);
+  assert.equal(load().trial.time, fast.elapsed);
+  s.trial.splits = ['x'];
+  localStorage.setItem('fixie-rush', JSON.stringify(s));
+  assert.equal(load().trial, null); // 깨진 기록은 버린다
+});

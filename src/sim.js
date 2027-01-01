@@ -13,6 +13,10 @@ export const MODES = {
   courier: { free: true, lanes: LANES, curb: 1e9, same: 0, oncoming: 0, reach: 330 }, // 서울에서 하는 배달. 주문은 courier.js가 맡는다
   downhill: { free: true, lanes: [1.85], curb: 4.3, same: 1, oncoming: 3, reach: 480, skid: 0.62, vmax: 1.12, pull: 1, rush: 0.034 },
 };
+MODES.trial = { ...MODES.downhill, same: 0, oncoming: 0 }; // 시간을 재는 산길. 차가 없어 늘 같은 조건이다
+
+export const SPLITS = 3; // 타임어택에서 시간을 재는 구간 수
+export const TRIAL = { id: 'trial-1', seed: 271, len: 2400 }; // 늘 같은 산길. 길을 바꾸면 id도 바꿔야 옛 기록과 섞이지 않는다
 // 배달 주문. 앞 주문을 끝내면 다음 주문이 열린다. busy는 차 간격, grip은 접지력 배율이다.
 // town은 달리는 거리(world.js의 TOWNS), crossings 교차로, crowds 양쪽 단체 횡단, seams 차선 보수.
 // zones 공사 구간, jay 무단횡단, pulls 트럭 출차, stops 정류장에 선 버스, puddles 물웅덩이. 구간 말고는 판마다 자리가 조금씩 바뀐다.
@@ -264,7 +268,7 @@ function cruiseParked(rand, job) {
   return buildCourse(rand, job).parked.filter((c) => c.pull === undefined && c.type !== 'bus').map((c) => ({ ...c, opens: 0 }));
 }
 
-export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), mode = 'delivery', order = 0, wet = false, tune = {} } = {}) {
+export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), mode = 'delivery', order = 0, run = null, wet = false, tune = {} } = {}) {
   const job = mode === 'delivery' ? ORDERS[order] : { ...ORDERS[order], grip: wet ? WET : 1 };
   const rand = rng(seed);
   const rules = MODES[mode];
@@ -277,8 +281,8 @@ export function createGame({ gear = GEARS[1].ratio, seed = 7, env = () => ({}), 
   stats.accel *= tune.accel || 1;
   stats.turn = tune.turn || 1;
   return {
-    rand, env, stats, mode: rules, job, free: !!rules.free,
-    bike: { s: 0, x: mode === 'downhill' ? 1.85 : 3.4, v: 0, vx: 0, hp: 100, crank: 0, stun: 0, ghost: 0, boost: 0, skidTime: 0, hopY: 0, hopV: 0, skidding: false, sprinting: false, acc: 0 },
+    rand, env, stats, mode: rules, job, free: !!rules.free, run, splits: [], rails: 0,
+    bike: { s: 0, x: mode === 'downhill' || mode === 'trial' ? 1.85 : 3.4, v: 0, vx: 0, hp: 100, crank: 0, stun: 0, ghost: 0, boost: 0, skidTime: 0, hopY: 0, hopV: 0, skidding: false, sprinting: false, acc: 0 },
     cars: rules.free ? [] : buildTraffic(rand, job.busy), parked, statics, peds: [], cross: [],
     lights: job.crossings.map((c) => ({ ...c, state: 'green', t: 0, next: [0, 1] })),
     jay: course.jay, crowds: course.crowds,
@@ -717,7 +721,7 @@ export function step(g, input, dt) {
   if (Math.abs(b.x) > g.mode.curb - 0.45) {
     b.x = Math.sign(b.x) * (g.mode.curb - 0.45);
     b.vx = 0;
-    if (g.mode.rush && b.v > 6) { b.vx = -Math.sign(b.x) * 2.4; if (g.elapsed > (g.railNext || 0)) { g.railNext = g.elapsed + 0.6; b.v *= 0.72; } } // 가드레일에 튕기며 크게 느려진다
+    if (g.mode.rush && b.v > 6) { b.vx = -Math.sign(b.x) * 2.4; if (g.elapsed > (g.railNext || 0)) { g.railNext = g.elapsed + 0.6; b.v *= 0.72; g.rails++; } } // 가드레일에 튕기며 크게 느려진다
     if (b.v > 6) { b.v -= 7 * dt; emit(g, 'curb'); }
   }
 
@@ -756,7 +760,16 @@ export function step(g, input, dt) {
   }
   stepTraffic(g, dt);
   collide(g);
-  if (g.free) { b.hp = 100; return; }
+  if (g.free) {
+    b.hp = 100;
+    // 구간과 결승선을 지난 시각은 프레임 사이를 나눠 잰다
+    if (g.run && b.s >= (g.run.len * (g.splits.length + 1)) / SPLITS) {
+      const at = (g.run.len * (g.splits.length + 1)) / SPLITS;
+      g.splits.push(g.elapsed - Math.min(dt, (b.s - at) / Math.max(1, b.v)));
+      if (g.splits.length === SPLITS) { g.elapsed = g.splits.at(-1); g.state = 'won'; emit(g, 'finish'); } else emit(g, 'split');
+    }
+    return;
+  }
 
   if (b.hp <= 0) { b.hp = 0; finish(g, false, '체력이 바닥났습니다'); }
   else if (b.s >= LEN) finish(g, true, '');

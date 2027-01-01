@@ -1,5 +1,5 @@
 // 저장 데이터와 차고에서 고르는 것
-import { GEARS, GOALS, LEN, MODES, ORDERS, dailyOrder } from './sim.js';
+import { GEARS, GOALS, LEN, MODES, ORDERS, SPLITS, TRIAL, dailyOrder } from './sim.js';
 import { PARTS } from './bike.js';
 import { EFFECTS } from './effects.js';
 import { SPOTS } from './city.js';
@@ -16,7 +16,7 @@ const RANK = { S: 4, A: 3, B: 2, C: 1 };
 export const SKIES = { flow: { name: '달리며 바뀜' }, day: { name: '낮', dusk: 0 }, sunset: { name: '노을', dusk: 0.8 }, night: { name: '밤', dusk: 1, night: 1 }, rain: { name: '비', dusk: 0.3, rain: true }, snow: { name: '눈', dusk: 0.3, snow: true } };
 // 하나씩 켜고 끄는 빛 효과
 export const LIGHTS = { shadow: '그림자', rim: '가장자리 빛', rays: '빛줄기', bloom: '번지는 빛', fog: '안개', particles: '빛 입자', vignette: '비네트', grading: '색 보정', mirror: '빗길 반사', beam: '전조등 빛줄기' };
-const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', spot: 'gwanghwamun', first: false, tricks: {}, sky: 'flow', hints: {}, lights: {}, model: 'feather', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', wheelF: 'spoke', rimF: 'silver', tireF: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', scarf: 'yellow', trail: 'none', smoke: 'white', burst: 'none', gear: 'g48', muted: false, vol: { all: 80, music: 60, sfx: 80, amb: 60 }, money: 0, trips: 0, owned: [] });
+const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', spot: 'gwanghwamun', first: false, tricks: {}, trial: null, sky: 'flow', hints: {}, lights: {}, model: 'feather', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', wheelF: 'spoke', rimF: 'silver', tireF: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', scarf: 'yellow', trail: 'none', smoke: 'white', burst: 'none', gear: 'g48', muted: false, vol: { all: 80, music: 60, sfx: 80, amb: 60 }, money: 0, trips: 0, owned: [] });
 
 export function load() {
   const s = fresh();
@@ -40,6 +40,7 @@ export function load() {
   if (!s.stamps || Array.isArray(s.stamps)) s.stamps = {};
   if (s.wins && s.best && !s.orders.noon) s.orders.noon = { time: s.best, score: s.bestScore }; // 주문이 하나뿐이던 때의 기록
   s.tricks = Object.fromEntries(Object.entries(s.tricks || {}).filter(([, n]) => n > 0));
+  if (!(s.trial?.time > 0) || !Array.isArray(s.trial.splits) || s.trial.splits.length !== SPLITS || !s.trial.splits.every(Number.isFinite) || s.trial.id !== TRIAL.id) s.trial = null;
   if (!s.close || Array.isArray(s.close)) s.close = {};
   s.lights = Object.fromEntries(Object.keys(LIGHTS).map((k) => [k, s.lights?.[k] !== false])); // 따로 끄지 않은 것은 켠다
   if (!ORDERS[s.order] || !orderOpen(s, s.order)) s.order = 0;
@@ -106,6 +107,14 @@ export function record(s, g) {
   save(s);
   if (!wasOpen && orderOpen(s, next)) out.order = ORDERS[next];
   return out;
+}
+
+// 타임어택 기록. 더 빨랐을 때만 바꾸고, 견줄 수 있게 앞선 기록을 돌려준다
+export function recordTrial(s, g) {
+  const old = s.trial;
+  const newTime = !(old?.time <= g.elapsed);
+  if (newTime) { s.trial = { id: g.run.id, time: g.elapsed, splits: g.splits }; save(s); }
+  return { old, newTime };
 }
 
 // 최고 기록의 발자취: 5m마다 지난 시각과 좌우 위치

@@ -87,9 +87,10 @@ body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[d
 .hp.fill .bar { border-color: var(--ginkgo); animation: fill .5s infinite alternate; }
 @keyframes fill { to { box-shadow: 0 0 0 5px #ffc21a80; } }
 /* 자유 주행과 다운힐: 거리와 속도만 */
-body[data-free]:not([data-free=""]) :is(.clock, .score, .hp, .track, #pops) { display: none; }
+body[data-free]:not([data-free=""]) :is(.score, .hp, #pops), body[data-free]:not([data-free=""], [data-free=trial]) :is(.clock, .track) { display: none; }
 /* 급하지 않은 알림은 화면 맨 위에 작게 */
 body[data-free]:not([data-free=""]) #notice:not(.danger) { top: 18px; font-size: 17px; padding: 3px 12px; background: #1b2a4ab0; color: #fff; }
+body[data-free=trial]:not([data-free=""]) #notice:not(.danger) { top: 122px; }
 #pops { position: absolute; right: 24px; top: 176px; gap: 4px; display: flex; flex-direction: column; align-items: flex-end; }
 #pops div { white-space: nowrap; color: #fff; font-size: 24px; background: #1b2a4ae0; padding: 2px 14px; border-radius: 7px; animation: pop .95s ease-out forwards; }
 #pops .big { font-size: 29px; color: var(--ginkgo); }
@@ -247,7 +248,7 @@ body[data-touch][data-free=seoul] #hint { left: 162px; top: 124px; bottom: auto;
 }
 @media (orientation: landscape) and (max-width: 800px) { /* 작은 휴대폰: 시계를 체력 아래로 */
   body[data-touch] .clock { left: 14px; top: 156px; translate: none; font-size: 40px; min-width: 0; }
-  body[data-touch][data-free=""] #hint { top: 206px; }
+  body[data-touch]:is([data-free=""], [data-free=trial]) #hint { top: 206px; }
 }
 @media (orientation: portrait) {
   body[data-touch] #job { left: 14px; top: 102px; translate: none; }
@@ -263,7 +264,7 @@ body[data-touch][data-free=seoul] #hint { left: 162px; top: 124px; bottom: auto;
   body[data-touch] .score { right: 20px; top: 156px; }
   body[data-touch] #pops { top: 300px; }
   body[data-touch] #notice { top: 262px; max-width: 460px; }
-  body[data-touch][data-free=""] #hint { top: 206px; }
+  body[data-touch]:is([data-free=""], [data-free=trial]) #hint { top: 206px; }
   body[data-touch][data-free=seoul] #hint { left: 14px; top: 330px; max-width: 236px; }
   body[data-touch]:not([data-free=""])[data-free] #notice:not(.danger) { top: 300px; width: max-content; }
 }

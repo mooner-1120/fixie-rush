@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.js';
-import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, GEARS } from './sim.js';
+import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, GEARS, TRIAL } from './sim.js';
 import { loadModels, loadBike, loadRider, loadCrowd, shadowBlob } from './geo.js';
 import { makePath, buildWorld, WORLD_MODELS, loadSkies, moveSun } from './world.js';
 import { buildSeoul, makeBeacon, makeMinimap } from './seoul.js';
@@ -17,7 +17,7 @@ import { makeMirror } from './mirror.js';
 import { SNOW, makeFlakes } from './snow.js';
 import { SHAFT } from './shaft.js';
 import { loadTrees } from './trees.js';
-import { load, save, record, ITEMS, unlocked, orderOpen, loadGhost, saveGhost, SKIES, LIGHTS, buy, tuneOf, cash } from './garage.js';
+import { load, save, record, recordTrial, ITEMS, unlocked, orderOpen, loadGhost, saveGhost, SKIES, LIGHTS, buy, tuneOf, cash } from './garage.js';
 import { emitTrail, emitBurst, smokeColor } from './effects.js';
 
 const $ = (id) => document.getElementById(id);
@@ -120,12 +120,12 @@ async function mountBike() {
 let stroll = Math.floor(Math.random() * 3);
 const town = () => (store.mode === 'cruise' ? stroll : ORDERS[store.order].town);
 function useStage(seed) {
-  const key = store.mode === 'downhill' ? 'mountain' : inSeoul() ? 'seoul' : 'city';
+  const key = store.mode === 'downhill' || store.mode === 'trial' ? 'mountain' : inSeoul() ? 'seoul' : 'city';
   const want = key === 'mountain' ? seed : key === 'seoul' ? key : town();
   if (stages[key]?.seed !== want) {
     const old = stages[key];
     if (old) { scene.remove(old.root); old.dispose(); }
-    stages[key] = key === 'mountain' ? buildMountain(scene, models, seed) : buildWorld(scene, models, makePath(want), want);
+    stages[key] = key === 'mountain' ? buildMountain(scene, models, seed, store.mode === 'trial' ? TRIAL.len : 0) : buildWorld(scene, models, makePath(want), want);
   }
   world = stages[key];
   for (const k in stages) stages[k].root.visible = stages[k] === world;
@@ -140,10 +140,10 @@ function useStage(seed) {
 // 산길은 차고에서 본 그 길을 달리고, 처음부터 다시 해도 같은 길이다. 새 산길은 차고에 돌아올 때 만든다.
 function newGame(keepRoad) {
   gaze.yaw = gaze.tilt = gaze.hold = 0;
-  const seed = seedOverride ?? (store.mode === 'delivery' && ORDERS[store.order].seed || (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : Math.floor(Math.random() * 1e9)));
+  const seed = store.mode === 'trial' ? TRIAL.seed : seedOverride ?? (store.mode === 'delivery' && ORDERS[store.order].seed || (keepRoad && store.mode === 'downhill' ? stages.mountain.seed : Math.floor(Math.random() * 1e9)));
   useStage(seed);
   endT = freeze = noticeT = 0;
-  game = createGame({ wet: !!(SKIES[store.sky].rain || SKIES[store.sky].snow), mode: store.mode, order: store.mode === 'delivery' ? store.order : town(), seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample, tune: tuneOf(store) });
+  game = createGame({ run: store.mode === 'trial' ? TRIAL : null, wet: !!(SKIES[store.sky].rain || SKIES[store.sky].snow), mode: store.mode, order: store.mode === 'delivery' ? store.order : town(), seed, gear: GEARS.find((g) => g.id === store.gear).ratio, env: path.sample, tune: tuneOf(store) });
   document.body.dataset.free = game.free ? (inSeoul() ? 'seoul' : store.mode) : '';
   slowmo = 0;
   shift = null;
@@ -161,7 +161,7 @@ function newGame(keepRoad) {
   vis = { lean: 0, yaw: 0, steer: 0 };
   fx.reset();
   trail = [];
-  ghostRun = game.free ? null : loadGhost(game.job);
+  ghostRun = game.run || !game.free ? loadGhost(game.run || game.job) : null;
 }
 
 // 최고 기록 유령: 내 자전거를 비치게 만들어 지난 기록대로 달리게 한다
@@ -171,7 +171,7 @@ let trail = [];
 const ghostMat = new THREE.MeshBasicMaterial({ color: '#2fe3ff', transparent: true, opacity: 0.5, depthWrite: false });
 function moveGhost(dt) {
   const b = game.bike;
-  if (screen === 'play' && !game.free && game.state === 'run' && b.s >= trail.length * 5) trail.push([+game.elapsed.toFixed(2), +b.x.toFixed(2)]);
+  if (screen === 'play' && (game.run || !game.free) && game.state === 'run' && b.s >= trail.length * 5) trail.push([+game.elapsed.toFixed(2), +b.x.toFixed(2)]);
   const i = ghostRun && screen === 'play' && game.state === 'run' ? ghostRun.findIndex(([t]) => t > game.elapsed) : -1;
   let s = -99;
   let x = 0;
@@ -248,6 +248,7 @@ const COURSES = {
   cruise: { name: '자유 주행', title: '오늘은 쉬는 날', text: '점수도 시간도 없습니다. 다른 자전거들과 함께 원하는 만큼 달리세요. 달리다 보면 해가 집니다.' },
   seoul: { name: '서울', title: '서울 한 바퀴', text: '실제 지도로 만든 서울입니다. 홍대에서 잠실까지, 한강 다리도 건널 수 있습니다. 핸들을 꺾는 대로 어느 길로든 갈 수 있습니다. 점수도 시간도 없습니다.' },
   downhill: { name: '산길 다운힐', title: '산으로 가는 날', text: '단풍 든 굽잇길을 끝없이 내려갑니다. 점수도 시간도 없습니다. 빠르게 들어간 커브는 스키드로 도세요.' },
+  trial: { name: '다운힐 타임어택', title: '산길 시간 재기', text: '늘 같은 산길 2.4km를 얼마나 빨리 내려가는지 잽니다. 차는 없습니다. 난간에 부딪히면 크게 느려집니다. 최고 기록을 세우면 그때의 내가 유령으로 함께 달립니다.' },
 };
 function renderGarage() {
   $('courses').replaceChildren(...Object.entries(COURSES).map(([id, c]) => {
@@ -491,7 +492,7 @@ function showCourse() {
   $('stampRow').hidden = !!text || !!job.day;
   $('orderBox').hidden = $('slipRows').hidden = !!text;
   $('slipText').hidden = !text;
-  $('slipText').textContent = text || '';
+  $('slipText').textContent = store.mode === 'trial' ? `최고 기록 ${store.trial ? fmt(store.trial.time) : '없음'}. ${text}` : text || '';
 }
 for (const t of document.querySelectorAll('input[name=tab]')) t.onchange = () => { document.body.dataset.tab = t.value; spin = 0; };
 // 차고에서 끌어서 자전거를 돌려 본다
@@ -533,7 +534,7 @@ function gearNote() {
   s.vmax *= tuneOf(store).vmax;
   const base = gearStats(GEARS[1].ratio);
   const pct = (v) => `${Math.round(v * 100)}`;
-  $('gearNote').textContent = store.mode === 'downhill' ? '내리막에서는 어떤 기어든 평지보다 빨라집니다' : `최고 ${Math.round(s.vmax * 3.6)}km/h${s.ratio === base.ratio ? '' : `, 48×17 대비 가속 ${pct(s.accel / base.accel)}%, 제동 ${pct(s.skid / base.skid)}%`}`;
+  $('gearNote').textContent = store.mode === 'downhill' || store.mode === 'trial' ? '내리막에서는 어떤 기어든 평지보다 빨라집니다' : `최고 ${Math.round(s.vmax * 3.6)}km/h${s.ratio === base.ratio ? '' : `, 48×17 대비 가속 ${pct(s.accel / base.accel)}%, 제동 ${pct(s.skid / base.skid)}%`}`;
 }
 function toGarage() {
   stroll = (stroll + 1) % 3;
@@ -573,8 +574,31 @@ function startNext() {
 function pause() { if (screen === 'play' && game.state !== 'won' && game.state !== 'lost') { showDests(); $('shiftNote').hidden = !shift; if (shift) $('shiftNote').textContent = `오늘 ${shift.done}건, ${cash(shift.earned)}. 지갑 ${cash(store.money)}`; show('pause'); $('resume').focus(); } }
 function resume() { initAudio(); document.activeElement?.blur(); freeze = 0.8; notice('다시 달립니다', 0.8); show('play'); }
 
+function listRows(rows) {
+  $('resList').replaceChildren(...rows.map(([a, b]) => {
+    const d = document.createElement('div');
+    d.append(Object.assign(document.createElement('dt'), { textContent: a }), Object.assign(document.createElement('dd'), { textContent: b }));
+    return d;
+  }));
+}
+function trialScreen() {
+  const { old, newTime } = rec;
+  $('resTitle').textContent = '완주';
+  document.querySelector('.receipt').classList.remove('fail');
+  for (const id of ['resNo', 'resReason', 'nextGrade', 'stamp']) $(id).textContent = '';
+  $('resTime').textContent = fmt(game.elapsed);
+  $('resScore').textContent = fmt(store.trial.time);
+  listRows([...game.splits.map((at, i) => [i < game.splits.length - 1 ? `${i + 1}구간` : '도착', `${fmt(at)}${old ? `, ${gap(at - old.splits[i])}` : ''}`]), ['최고 속도', `${Math.round(game.topSpeed * 3.6)}km/h`], ['난간 충돌', `${game.rails}번`]]);
+  $('resUnlock').textContent = !newTime ? '' : old ? '최고 기록을 새로 세웠습니다.' : '첫 기록입니다. 다음 판부터 유령과 겨룹니다.';
+  $('again').firstChild.textContent = '다시 달리기 ';
+  resultAt = clock;
+  show('result');
+}
+const gap = (d) => `${Math.abs(d).toFixed(1)}초 ${d > 0 ? '늦음' : '빠름'}`;
 function finishScreen() {
   const won = game.state === 'won';
+  $('resScoreLabel').textContent = game.run ? '최고 기록' : '점수';
+  if (game.run) { trialScreen(); return; }
   $('resTitle').textContent = won ? '배달 완료' : '배달 실패';
   document.querySelector('.receipt').classList.toggle('fail', !won);
   $('resNo').textContent = won ? '' : `${Math.floor((game.bike.s / LEN) * 100)}% 지점`;
@@ -585,11 +609,7 @@ function finishScreen() {
   if (won) rows.push(['남은 시간 보너스', `+${game.bonus.time.toLocaleString()}`], ['남은 체력 보너스', `+${game.bonus.hp.toLocaleString()}`]);
   if (rec.money) rows.push(['배달비', cash(rec.money)]);
   if (rec.newTime || rec.newScore) rows.push(['새 기록', [rec.newTime && '시간', rec.newScore && '점수'].filter(Boolean).join(', ')]);
-  $('resList').replaceChildren(...rows.map(([a, b]) => {
-    const d = document.createElement('div');
-    d.append(Object.assign(document.createElement('dt'), { textContent: a }), Object.assign(document.createElement('dd'), { textContent: b }));
-    return d;
-  }));
+  listRows(rows);
   $('resUnlock').textContent = [rec.stamps?.length && `도장을 받았습니다: ${rec.stamps.map((k) => (k.id === 'combo' ? `${k.name} ${game.job.combo}` : k.name)).join(', ')}.`, rec.order && `${rec.order.name} 주문이 열렸습니다.`].filter(Boolean).join(' ');
   $('again').firstChild.textContent = rec.order ? `다음 주문: ${rec.order.name} ` : '다시 배달하기 ';
   $('nextGrade').textContent = won ? nextGrade(game) : '';
@@ -845,25 +865,28 @@ const FREE_HINTS = {
     ...trickHints(560),
   ],
 };
+FREE_HINTS.trial = FREE_HINTS.downhill.slice(0, 2);
 const TRICKS = { wheelie: '윌리', back: '백 라이딩', hands: '노핸드', stand: '트랙 스탠드' };
 const trickText = (kind, n) => `${TRICKS[kind]} ${n}${kind === 'stand' ? '초' : 'm'}`;
 let lastCombo = 0;
 function hud(input, dt) {
   const b = game.bike;
-  $('dist').textContent = game.free ? `${(b.s / 1000).toFixed(2)}km` : `${Math.max(0, Math.ceil(LEN - b.s)).toLocaleString()}m`;
+  const len = game.run?.len || LEN;
+  const race = game.run || !game.free;
+  $('dist').textContent = !race ? `${(b.s / 1000).toFixed(2)}km` : `${Math.max(0, Math.ceil(len - b.s)).toLocaleString()}m`;
   if (game.city) { if (clock > roadT) { roadT = clock + 0.4; $('distLabel').textContent = game.city.road(b.px, b.pz, 25, (r) => r.name && r.kind !== 5)?.road.name || '이름 없는 길'; } guideTo(b); if (++mapT % 4 === 0) minimap(b, dest?.route); }
-  else { $('nav').hidden = true; $('distLabel').textContent = game.free ? '달린 거리' : '배달지'; }
-  $('prog').style.width = `${Math.min(100, (b.s / LEN) * 100)}%`;
-  $('hud').classList.toggle('done', !game.free && game.state === 'won');
-  $('time').parentElement.style.opacity = !game.free && LEN - b.s < 25 ? 0 : ''; // 도착 간판을 가리지 않는다
-  $('time').textContent = fmt(Math.max(0, game.time));
-  document.querySelector('.clock').classList.toggle('low', game.time < 20);
+  else { $('nav').hidden = true; $('distLabel').textContent = game.run ? '남은 거리' : game.free ? '달린 거리' : '배달지'; }
+  $('prog').style.width = `${Math.min(100, (b.s / len) * 100)}%`;
+  $('hud').classList.toggle('done', race && game.state === 'won');
+  $('time').parentElement.style.opacity = race && len - b.s < 25 ? 0 : ''; // 도착 간판을 가리지 않는다
+  $('time').textContent = fmt(game.run ? game.elapsed : Math.max(0, game.time));
+  document.querySelector('.clock').classList.toggle('low', !game.free && game.time < 20);
   $('score').textContent = game.score.toLocaleString();
   const aim = game.free ? null : targetGrade(game);
   const goal = game.free ? '' : aim ? `${aim.id} 목표 ${aim.pts.toLocaleString()}점, 충돌 ${game.crashes}/${aim.crashes}` : '완주만 하면 C';
   // 최고 기록이 이 자리를 지난 시각과 견준다
   const mark = ghostRun?.[Math.floor(b.s / 5)];
-  if (mark && b.s > 60) { const d = game.elapsed - mark[0]; $('delta').textContent = `기록보다 ${Math.abs(d).toFixed(1)}초 ${d > 0 ? '늦음' : '빠름'}`; $('delta').className = d > 0 ? 'late' : ''; }
+  if (mark && b.s > 60) { const next = ghostRun[Math.floor(b.s / 5) + 1] || mark; const d = game.elapsed - mark[0] - (next[0] - mark[0]) * ((b.s % 5) / 5); $('delta').textContent = `기록보다 ${gap(d)}`; $('delta').className = d > 0 ? 'late' : ''; }
   else $('delta').textContent = '';
   if (goal !== goalText) $('goal').textContent = goalText = goal;
   $('kmh').textContent = Math.round(b.v * 3.6);
@@ -917,6 +940,7 @@ function stepEffects(dt) {
 
 function handle(e) {
   if (e.type === 'win' || e.type === 'lose') { rec = record(store, game); if (rec.newTime) saveGhost(game.job, trail); }
+  if (e.type === 'finish') { rec = recordTrial(store, game); if (rec.newTime) saveGhost(game.run, trail); }
   const b = game.bike;
   const [x, y, z] = path.point(b.s, b.x, 0.5);
   const sparks = (n, hex) => { for (let i = 0; i < n; i++) fx.spawn([x, y, z], [(Math.random() - 0.5) * 7, Math.random() * 5, (Math.random() - 0.5) * 7], hex, { life: 0.5, size: 0.16, g: 12, alpha: 1 }); };
@@ -964,11 +988,19 @@ function handle(e) {
       sfx.splash(); shake = Math.max(shake, 0.15); pop('미끄러짐', 'bad');
       for (let i = 0; i < 26; i++) fx.spawn([x, 0.1 + y - 0.5, z], [(Math.random() - 0.5) * 5, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 5], '#dfe8f5', { life: 0.6, size: 0.14, g: 9, alpha: 0.8 });
       break;
+    case 'split': {
+      const n = game.splits.length;
+      const old = store.trial?.splits[n - 1];
+      sfx.tick(true);
+      notice(`${n}구간 ${fmt(game.splits[n - 1])}${old ? `, 기록보다 ${gap(game.splits[n - 1] - old)}` : ''}`, 2.6);
+      break;
+    }
+    case 'finish':
     case 'win':
       sfx.win(); endT = 2.6;
       noticeT = 0; $('notice').className = $('hint').className = '';
       $('count').className = 'end';
-      $('count').textContent = '배달 도착!';
+      $('count').textContent = game.run ? fmt(game.elapsed) : '배달 도착!';
       countTimer = setTimeout(() => { $('count').textContent = ''; }, 2300);
       for (let i = 0; i < 110; i++) fx.spawn(path.point(b.s + 2 + Math.random() * 14, (Math.random() - 0.5) * 14, 2 + Math.random() * 6), [(Math.random() - 0.5) * 5, 1 + Math.random() * 3, (Math.random() - 0.5) * 5], ['#ffc21a', '#ff8f1c', '#ffffff', '#0b5fb0'][i % 4], { life: 3.4, size: -0.3, g: 2.2, alpha: 1 });
       break;
