@@ -1,6 +1,7 @@
-// 저장 데이터와 해금 조건
+// 저장 데이터와 차고에서 고르는 것
 import { GEARS, GOALS, LEN, MODES, ORDERS, dailyOrder } from './sim.js';
 import { PARTS } from './bike.js';
+import { EFFECTS } from './effects.js';
 import { SPOTS } from './city.js';
 import { VOLUMES } from './audio.js';
 
@@ -15,7 +16,7 @@ const RANK = { S: 4, A: 3, B: 2, C: 1 };
 export const SKIES = { flow: { name: '달리며 바뀜' }, day: { name: '낮', dusk: 0 }, sunset: { name: '노을', dusk: 0.8 }, night: { name: '밤', dusk: 1, night: 1 }, rain: { name: '비', dusk: 0.3, rain: true }, snow: { name: '눈', dusk: 0.3, snow: true } };
 // 하나씩 켜고 끄는 빛 효과
 export const LIGHTS = { shadow: '그림자', rim: '가장자리 빛', rays: '빛줄기', bloom: '번지는 빛', fog: '안개', particles: '빛 입자', vignette: '비네트', grading: '색 보정', mirror: '빗길 반사', beam: '전조등 빛줄기' };
-const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', spot: 'gwanghwamun', first: false, tricks: {}, sky: 'flow', hints: {}, lights: {}, model: 'feather', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', scarf: 'yellow', gear: 'g48', muted: false, vol: { all: 80, music: 60, sfx: 80, amb: 60 }, money: 0, trips: 0, owned: [] });
+const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', spot: 'gwanghwamun', first: false, tricks: {}, sky: 'flow', hints: {}, lights: {}, model: 'feather', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', scarf: 'yellow', trail: 'none', smoke: 'white', burst: 'none', gear: 'g48', muted: false, vol: { all: 80, music: 60, sfx: 80, amb: 60 }, money: 0, trips: 0, owned: [] });
 
 export function load() {
   const s = fresh();
@@ -28,7 +29,9 @@ export function load() {
   if (!(s.best > 0)) s.best = null;
   s.vol = Object.fromEntries(Object.keys(VOLUMES).map((k) => [k, Number.isFinite(s.vol?.[k]) ? Math.max(0, Math.min(100, s.vol[k])) : fresh().vol[k]]));
   for (const k of ['money', 'trips']) if (!(s[k] >= 0)) s[k] = 0;
-  if (!Array.isArray(raw?.owned)) s.owned = had(raw, s); // 부품에 값이 붙기 전의 저장
+  s.owned = Array.isArray(s.owned) ? [...new Set(s.owned)] : [];
+  for (const id of s.owned) s.money += SOLD[id] || 0;
+  s.owned = s.owned.filter((id) => !SOLD[id]);
   // 주문 기록은 시간과 점수가 모두 숫자일 때만 믿는다
   s.orders = Object.fromEntries(Object.entries(s.orders || {}).filter(([, r]) => r?.time > 0 && Number.isFinite(r.time) && Number.isFinite(r.score)));
   if (s.orders.daily?.day !== ORDERS.at(-1).day) delete s.orders.daily; // 어제의 기록은 오늘 길과 상관없다
@@ -51,24 +54,16 @@ export function save(s) {
 
 export const orderOpen = (s, i) => i === 0 || !!s.orders[ORDERS[i - 1].id] || s.close[ORDERS[i - 1].id] >= 2; // 거의 다 가서 두 번 실패해도 다음 주문을 열어 준다
 
-// 예전에는 프레임을 모두 거저 골랐고 휠은 점수로 열었다. 달고 있던 프레임과 열어 둔 휠은 그대로 갖는다
-const had = (raw, s) => (!raw ? [] : [`model:${raw.model || 'vigorelli'}`, s.points >= 8000 && 'wheel:deep', s.points >= 40000 && 'wheel:tri', (RANK[s.grade] || 0) >= RANK.A && 'wheel:disc'].filter(Boolean));
+// 프레임과 휠을 돈으로 팔던 때의 값. 그때 산 것은 값을 돌려준다
+const SOLD = { 'model:vigorelli': 72000, 'model:tipo': 15000, 'model:bianchi': 20000, 'model:vortex': 110000, 'model:precursa': 56000, 'model:lopro': 28000, 'model:kissena': 48000, 'model:look': 90000, 'model:langster': 36000, 'model:classic': 16000, 'wheel:deep': 12000, 'wheel:tri': 38000, 'wheel:disc': 60000 };
 export const cash = (n) => `${Math.round(n).toLocaleString()}원`;
-const wins = (n) => ({ need: n === 1 ? '첫 배달 완료' : `배달 ${n}번 완료`, ok: (s) => s.wins >= n });
-const stamps = (n) => ({ need: `도장 ${n}개`, ok: (s) => Object.keys(s.stamps).length >= n });
-const RULES = {
-  frame: { chrome: stamps(2), plated: stamps(5), neon: stamps(9) },
-  gear: { g49: wins(1), g52: wins(3) },
-};
-for (const kind of ['model', 'wheel']) RULES[kind] = Object.fromEntries(Object.entries(PARTS[kind]).filter(([, o]) => o.price).map(([id, { price }]) => [id, { need: cash(price), price, ok: (s) => s.owned.includes(`${kind}:${id}`) }]));
-export const ITEMS = { ...PARTS, gear: Object.fromEntries(GEARS.map((g) => [g.id, { ...g, name: g.label }])) };
-export const rule = (kind, id) => RULES[kind][id];
-export const unlocked = (s, kind, id) => !RULES[kind]?.[id] || RULES[kind][id].ok(s);
+export const ITEMS = { ...PARTS, ...EFFECTS, gear: Object.fromEntries(GEARS.map((g) => [g.id, { ...g, name: g.label }])) };
+export const unlocked = (s, kind, id) => !ITEMS[kind][id].price || s.owned.includes(`${kind}:${id}`); // 값이 붙은 것은 효과뿐이다
 
-// 돈을 내고 부품을 갖는다. 모자라면 아무것도 바꾸지 않는다
+// 돈을 내고 효과를 갖는다. 모자라면 아무것도 바꾸지 않는다
 export function buy(s, kind, id) {
-  const price = rule(kind, id)?.price;
-  if (!price || unlocked(s, kind, id) || s.money < price) return false;
+  const { price } = ITEMS[kind][id];
+  if (unlocked(s, kind, id) || s.money < price) return false;
   s.money -= price;
   s.owned.push(`${kind}:${id}`);
   s[kind] = id;
@@ -81,9 +76,8 @@ export function tuneOf(look) {
   return Object.fromEntries(['accel', 'vmax', 'turn'].map((k) => [k, all.reduce((v, r) => v * (r[k] || 1), 1)]));
 }
 
-// 결과를 기록하고 새로 열린 항목을 돌려준다
+// 결과를 기록하고 새로 열린 주문을 돌려준다
 export function record(s, g) {
-  const locked = Object.entries(RULES).flatMap(([kind, r]) => Object.keys(r).filter((id) => !unlocked(s, kind, id)).map((id) => [kind, id]));
   const out = { newTime: false, newScore: false };
   const next = ORDERS.indexOf(g.job) + 1;
   const wasOpen = !ORDERS[next] || orderOpen(s, next);
@@ -109,7 +103,6 @@ export function record(s, g) {
   }
   save(s);
   if (!wasOpen && orderOpen(s, next)) out.order = ORDERS[next];
-  out.unlocks = locked.filter(([kind, id]) => unlocked(s, kind, id)).map(([kind, id]) => ({ kind, id, name: ITEMS[kind][id].name }));
   return out;
 }
 

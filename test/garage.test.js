@@ -3,27 +3,32 @@ import assert from 'node:assert/strict';
 
 const disk = {};
 globalThis.localStorage = { getItem: (k) => disk[k] ?? null, setItem: (k, v) => { disk[k] = v; } };
-const { buy, load, tuneOf, unlocked } = await import('../src/garage.js');
+const { buy, load, save, tuneOf, unlocked, ITEMS } = await import('../src/garage.js');
+const { EFFECTS } = await import('../src/effects.js');
 const from = (raw) => { disk['fixie-rush'] = JSON.stringify(raw); return load(); };
 
-test('처음에는 값이 0원인 프레임만 있고, 돈이 모이면 살 수 있다', () => {
+test('자전거 부품과 기어는 모두 무료이고 효과만 돈으로 산다', () => {
   delete disk['fixie-rush'];
   const s = load();
-  assert.equal(s.model, 'feather');
+  for (const kind in ITEMS) for (const id in ITEMS[kind]) assert.equal(unlocked(s, kind, id), !(kind in EFFECTS) || !ITEMS[kind][id].price, `${kind}:${id}`);
   assert.deepEqual(tuneOf(s), { accel: 1, vmax: 1, turn: 1 });
-  assert.equal(buy(s, 'model', 'tipo'), false);
+  assert.equal(buy(s, 'trail', 'petal'), false);
   s.money = 20000;
-  assert.equal(buy(s, 'model', 'tipo'), true);
-  assert.equal(buy(s, 'model', 'tipo'), false, '두 번 사지 않는다');
-  assert.equal(s.money, 5000);
+  assert.equal(buy(s, 'trail', 'petal'), true);
+  assert.equal(buy(s, 'trail', 'petal'), false, '두 번 사지 않는다');
   const again = load();
-  assert.deepEqual([again.model, again.money, unlocked(again, 'model', 'tipo'), unlocked(again, 'model', 'look')], ['tipo', 5000, true, false]);
+  assert.deepEqual([again.trail, again.money, unlocked(again, 'trail', 'petal'), unlocked(again, 'trail', 'flame')], ['petal', 8000, true, false]);
 });
 
-test('값이 붙기 전의 저장은 달고 있던 프레임과 열어 둔 휠을 지킨다', () => {
-  const s = from({ wins: 3, points: 9000, grade: 'A', model: 'vortex', wheel: 'disc', frame: 'mint' });
-  assert.deepEqual([s.model, s.wheel, s.frame], ['vortex', 'disc', 'mint']);
-  assert.ok(unlocked(s, 'wheel', 'deep') && !unlocked(s, 'wheel', 'tri'));
+test('예전에 산 프레임과 휠은 값을 한 번만 돌려주고, 달고 있던 것은 그대로 둔다', () => {
+  const s = from({ model: 'vortex', wheel: 'deep', money: 500, owned: ['model:vortex', 'wheel:deep', 'wheel:deep'] });
+  assert.deepEqual([s.model, s.wheel, s.money, s.owned], ['vortex', 'deep', 122500, []]);
+  save(s);
+  assert.equal(load().money, 122500);
+});
+
+test('사지 않은 효과가 저장에 있으면 기본으로 돌린다', () => {
+  assert.equal(from({ trail: 'flame', owned: [] }).trail, 'none');
 });
 
 test('깨진 돈과 소리 크기는 고쳐 읽는다', () => {

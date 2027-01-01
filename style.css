@@ -38,14 +38,14 @@ legend { color: #54678c; padding: 0; }
 .opts .dot { width: 34px; height: 34px; padding: 0; border: 2px solid var(--rule); border-radius: 50%; }
 .opts .face { width: 62px; height: 62px; padding: 0; border: 2px solid var(--rule); border-radius: 8px; }
 .opts input:checked + :is(.dot, .face) { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--sign); }
-.tabs { display: grid; grid-template-columns: repeat(5, auto); margin-top: 10px; border-bottom: 2px solid var(--rule); }
+.tabs { display: grid; grid-template-columns: repeat(6, auto); margin-top: 10px; border-bottom: 2px solid var(--rule); }
 .tabs label { position: relative; text-align: center; cursor: pointer; }
 .tabs input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .tabs span { display: block; padding: 4px 2px; margin-bottom: -2px; font: 20px/1.3 "Do Hyeon"; color: #54678c; border-bottom: 4px solid transparent; }
 .tabs input:checked + span { color: var(--sign); border-color: var(--sign); }
 .tabs input:focus-visible + span { outline: 3px solid var(--ginkgo); }
 [data-for] { display: none; min-height: 430px; }
-body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[data-tab=rider] [data-for=rider], body[data-tab=light] [data-for=light], body[data-tab=sound] [data-for=sound] { display: block; }
+body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[data-tab=rider] [data-for=rider], body[data-tab=light] [data-for=light], body[data-tab=fx] [data-for=fx], body[data-tab=sound] [data-for=sound] { display: block; }
 .opts input:checked + span:not(.dot, .face) { border-color: var(--sign); background: var(--sign); color: #fff; }
 :is(.opts, .tabs) input:is(:focus-visible, [data-pad] :focus) + span { outline: 3px solid var(--ginkgo); outline-offset: 2px; }
 .opts :is(input:disabled + span, .locked) { color: #62708c; border-style: dashed; font-size: 13px; padding: 4px 7px; }
@@ -53,7 +53,7 @@ body[data-tab=ride] [data-for=ride], body[data-tab=bike] [data-for=bike], body[d
 [hidden] { display: none !important; }
 #slipText { padding: 9px 0 4px; }
 #slipRows { margin-top: 6px; }
-:is(#gearNote, #offNote) { font-size: 13px; margin-top: 5px; color: #54678c; min-height: 20px; }
+:is(#gearNote, #offNote, #rideNote) { font-size: 13px; margin-top: 5px; color: #54678c; min-height: 20px; }
 .go { display: flex; justify-content: center; align-items: center; gap: 12px; width: 100%; margin-top: 14px; padding: 11px; font: 26px/1.1 "Do Hyeon"; background: var(--ginkgo); color: var(--ink); border-radius: 5px; }
 #garage .go { margin-top: 30px; position: sticky; bottom: -8px; box-shadow: 0 14px 0 14px var(--paper); clip-path: inset(-26px -6px -14px); }
 #garage .go::before { content: ""; position: absolute; left: -6px; right: -6px; top: -26px; height: 26px; background: linear-gradient(transparent, var(--paper)); pointer-events: none; }
@@ -138,7 +138,7 @@ body:is([data-screen=pause], [data-screen=result]) #mute { right: auto; left: 24
 body[data-screen=title] { cursor: grab; }
 body[data-screen=title]:active { cursor: grabbing; }
 #garage { cursor: default; }
-body:is([data-tab=bike], [data-tab=rider], [data-tab=light], [data-tab=sound]) #title h1 { font-size: min(11vh, 6.2vw); }
+body:is([data-tab=bike], [data-tab=rider], [data-tab=fx], [data-tab=light], [data-tab=sound]) #title h1 { font-size: min(11vh, 6.2vw); }
 #count.end { place-items: end center; padding: 0 0 70px; font-size: 120px; }
 #nextGrade { margin-top: 10px; color: var(--stamp); font-size: 16px; }
 #nextGrade:empty { display: none; }
@@ -151,7 +151,7 @@ body:is([data-tab=bike], [data-tab=rider], [data-tab=light], [data-tab=sound]) #
 #delta.late { color: #ffb9ad; }
 #delta:empty { display: none; }
 @media (max-height: 500px) { .keys { display: none; } }
-body:is([data-tab=bike], [data-tab=rider], [data-tab=light], [data-tab=sound]) .keys { display: none; }
+body:is([data-tab=bike], [data-tab=rider], [data-tab=fx], [data-tab=light], [data-tab=sound]) .keys { display: none; }
 body:is([data-screen=pause], [data-screen=jobs]) #hint { visibility: hidden; }
 #map { position: absolute; left: 24px; bottom: 24px; width: 190px; height: 190px; display: none; }
 body[data-free=seoul] #map { display: block; }
@@ -164,7 +164,7 @@ body[data-free=seoul] .sign { width: auto; min-width: 236px; gap: 0 18px; }
 #nav b { font-weight: 400; font-size: 22px; color: var(--ginkgo); }
 #nav b:empty { display: none; }
 #pause .slip { width: 430px; max-height: calc(96vh / var(--z, 1)); overflow: auto; }
-#destBox p, .small > p, [data-for=light] p, [data-for=sound] p { font-size: 14px; color: #54678c; margin: 8px 0; }
+#destBox p, .small > p, [data-for=fx] > p, [data-for=light] p, [data-for=sound] p { font-size: 14px; color: #54678c; margin: 8px 0; }
 #dests, .lights { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .slip :is(#dests, .lights) button { width: auto; margin: 0; padding: 5px 10px; font-size: 14px; }
 .slip :is(#dests, .lights) button[aria-pressed=true] { background: var(--sign); border-color: var(--sign); color: #fff; }
@@ -178,6 +178,7 @@ body[data-free=seoul] .sign { width: auto; min-width: 236px; gap: 0 18px; }
 .sounds input { width: 100%; height: 28px; margin: 0; accent-color: var(--sign); cursor: pointer; touch-action: none; }
 .sounds output { text-align: right; font-variant-numeric: tabular-nums; }
 /* 상점: 고른 부품의 성능과 값 */
+#shop:not(:has(#tryNote:not(:empty))) { display: none; }
 #shop { position: sticky; top: -18px; z-index: 1; margin: 0 -22px; padding: 8px 22px; background: var(--paper); border-bottom: 1px solid var(--rule); font-size: 13px; color: #54678c; }
 #shop #buy { margin-top: 6px; padding: 7px; font-size: 15px; background: var(--ginkgo); color: var(--ink); border-color: var(--ginkgo); }
 #shop #buy:disabled { background: none; color: #62708c; border: 1.5px dashed var(--rule); cursor: not-allowed; }
@@ -255,7 +256,7 @@ body[data-touch][data-free=seoul] #hint { left: 162px; top: 124px; bottom: auto;
   body[data-touch] #nav { top: 142px; }
   body[data-touch] #map { top: 186px; }
   body[data-touch] :is(#garage, .receipt) { left: 0; right: 0; margin: 0 auto; top: auto; bottom: 0; translate: 0 0; width: 100%; max-width: 560px; max-height: calc(60dvh / var(--z, 1)); padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
-  body[data-touch] #title h1, body[data-touch]:is([data-tab=bike], [data-tab=rider], [data-tab=light], [data-tab=sound]) #title h1 { left: 14px; right: auto; top: calc(14px + env(safe-area-inset-top)); text-align: left; font-size: 46px; }
+  body[data-touch] #title h1, body[data-touch]:is([data-tab=bike], [data-tab=rider], [data-tab=fx], [data-tab=light], [data-tab=sound]) #title h1 { left: 14px; right: auto; top: calc(14px + env(safe-area-inset-top)); text-align: left; font-size: 46px; }
   body[data-touch]:is([data-screen=title], [data-screen=result]) #mute { inset: calc(12px + env(safe-area-inset-top)) 12px auto auto; }
   body[data-touch] .clock { left: 14px; top: 156px; translate: none; font-size: 44px; min-width: 0; }
   body[data-touch] .score { right: 20px; top: 156px; }
