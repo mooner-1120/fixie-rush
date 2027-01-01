@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { codeIn, makeHub, newCode, packPose, readCourse, readLook, readName, readPose, ROOM } from '../src/net.js';
 import { load } from '../src/garage.js';
+import { createGame, jostle } from '../src/sim.js';
 
 const conn = () => ({ got: [], send(m) { this.got.push(m); } });
 
@@ -48,4 +49,19 @@ test('친구가 보낸 값은 확인하고 쓴다', () => {
   for (const bad of [{ mode: 'toString' }, { order: 99 }, { spot: 'x' }, { stroll: 9 }, { seed: 'a' }]) assert.equal(readCourse({ ...c, ...bad }), null);
   assert.equal(codeIn(`#room=${newCode()}`).length, 8);
   assert.equal(codeIn('#room=<script>'), null);
+});
+
+test('친구와 부딪힘: 옆은 밀려나고, 빠르게 들이받은 쪽만 넘어지고, 뛰면 넘어간다', () => {
+  const meet = (o, bike = {}, city) => { const g = Object.assign(createGame({ mode: 'downhill' }), { state: 'run', city }); Object.assign(g.bike, { v: 12, x: 0, h: 0, px: 0, pz: 0, w: 0 }, bike); jostle(g, { along: 0, side: 0.4, up: 0, v: 12, drift: 0, ...o }); return g; };
+  const right = meet({});
+  assert.ok(right.bike.x < 0 && right.bike.vx < 0);
+  assert.ok(meet({ side: -0.4 }).bike.vx > 0);
+  assert.ok(meet({ drift: -3 }).bike.vx < right.bike.vx, '세게 밀면 더 밀린다');
+  assert.ok(meet({}, {}, {}).bike.px < 0, '서울에서도 밀린다');
+  const ram = meet({ along: 1, side: 0.1, v: 4 });
+  assert.ok(ram.bike.stun > 0 && ram.crashes === 1);
+  const rammed = meet({ along: -1, side: 0.1, v: 20 });
+  assert.ok(!rammed.bike.stun && rammed.bike.v > 12);
+  assert.equal(meet({ along: 1, side: 0.1, v: 10 }).bike.v, 10); // 살짝 닿으면 앞사람 속도에 맞춰진다
+  for (const miss of [meet({ side: 0.7 }), meet({ along: 1.6 }), meet({ up: -0.6, along: 1, v: 0 }), meet({}, { ghost: 1 })]) assert.deepEqual([miss.bike.x, miss.bike.v, miss.events.length], [0, 12, 0]);
 });

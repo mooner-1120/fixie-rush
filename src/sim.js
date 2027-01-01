@@ -630,6 +630,39 @@ function collide(g) {
   }
 }
 
+// 친구와 부딪힘. 저마다 자기 자전거만 움직인다. 내가 보는 쪽을 기준으로
+// along, side, up: 친구까지 앞, 오른쪽, 위 거리. v: 친구가 내 앞쪽으로 가는 속도, drift: 오른쪽으로 가는 속도
+export function jostle(g, { along, side, up, v, drift }) {
+  const b = g.bike;
+  const deep = HALF_W * 2 - Math.abs(side);
+  if (g.state !== 'run' || b.stun > 0 || b.ghost > 0 || deep <= 0 || Math.abs(along) > HALF_L * 2 || Math.abs(up) > 0.45) return; // 바니홉으로 뛰어넘을 수 있다
+  const away = -Math.sign(side) || 1;
+  const rel = b.v - v;
+  if (along > 0 && rel > 5 && deep > 0.25) { // 빠르게 뒤에서 들이받은 쪽이 넘어진다
+    breakCombo(g);
+    b.hp -= 8;
+    b.hurt = 1.5;
+    b.stun = b.stunFor = STUN;
+    b.ghost = 1.9;
+    b.v = Math.max(0, Math.min(b.v * 0.25, 3.5));
+    b.vx = b.w = 0;
+    b.pushX = g.city ? 0 : b.x + away * 0.5;
+    b.pushS = null;
+    b.fallSide = away;
+    b.fallBy = 1;
+    g.crashes++;
+    emit(g, 'crash', { kind: 'friend' });
+    return;
+  }
+  const shove = clamp(1.4 + Math.max(0, away * drift) * 0.8, 1.4, 5); // 세게 밀어붙일수록 많이 밀린다
+  const move = away * deep * 0.25; // 겹친 만큼을 둘이 몇 프레임에 나눠 벌린다
+  if (g.city) { b.px += Math.cos(b.h) * move; b.pz += Math.sin(b.h) * move; b.w += away * shove * 0.1; } else { b.x += move; b.vx = away * Math.max(shove, away * b.vx); }
+  const fresh = g.elapsed >= (g.jostleNext || 0);
+  if (fresh) { g.jostleNext = g.elapsed + 0.5; emit(g, 'jostle', { side: -away, hard: Math.min(1, (shove - 1.4) / 3.6) }); }
+  if (along > 0 && rel > 0) b.v = v; // 앞바퀴가 닿으면 앞사람보다 빨리 갈 수 없다
+  else if (along < 0 && rel < -3 && fresh) b.v += Math.min(2, -rel * 0.25); // 뒤에서 받히면 앞으로 튕긴다
+}
+
 // 등급 기준: 점수는 이상, 제한시간 비율과 충돌은 이하. 긁힘은 세지 않는다.
 const grades = (g) => Object.entries(g.job.grades).map(([id, [pts, t, crashes]]) => ({ id, pts, sec: g.job.time * t, crashes }));
 const gradeOf = (g) => grades(g).find((k) => g.score >= k.pts && g.elapsed <= k.sec && g.crashes <= k.crashes)?.id || 'C';

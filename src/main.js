@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.js';
-import { createGame, step, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, GEARS, TRIAL } from './sim.js';
+import { createGame, step, jostle, multiplier, gearStats, nextGrade, targetGrade, mateSpeeds, GOALS, LEN, ORDERS, GEARS, TRIAL } from './sim.js';
 import { loadModels, loadBike, loadRider, loadCrowd, shadowBlob } from './geo.js';
 import { codeIn, enter, packPose, readCourse } from './net.js';
 import { makeCrew } from './crew.js';
@@ -356,6 +356,16 @@ function stepCrew(dt, pose) {
   else if (net.host && !$('start').disabled) { const now = JSON.stringify(course()); if (now !== sentCourse) { sentCourse = now; net.send({ t: 'course', ...course() }); } }
   const gapTo = (f) => { const d = Math.round(game.city ? Math.hypot(f.last.x - b.px, f.last.z - b.pz) : Math.abs(f.s - b.s)); return `${d}m${game.city ? '' : f.s > b.s ? ' 앞' : ' 뒤'}`; };
   $('crew').textContent = screen !== 'play' ? '' : [...crew.all.values()].filter((f) => f.near).map((f) => `${f.name} ${gapTo(f)}`).join('\n');
+}
+// 연결이 늦거나 멈춘 친구, 넘어졌거나 서서 기다리는 친구와는 부딪히지 않는다
+function meet(f) {
+  if (f.age > 0.6 || f.now.crash || f.now.rest) return;
+  const [dx, , dz] = game.city ? [Math.sin(game.bike.h), 0, -Math.cos(game.bike.h)] : headOf(game.bike);
+  const to = f.pos.clone().sub(bike.root.position);
+  if (to.lengthSq() > 9) return;
+  const face = new THREE.Vector3(0, 0, f.now.back ? 1 : -1).applyQuaternion(f.to);
+  const ahead = face.x * dx + face.z * dz;
+  jostle(game, { along: to.x * dx + to.z * dz, side: to.z * dx - to.x * dz, up: to.y, v: f.now.v * (ahead > 0.65 ? 1 : ahead), drift: f.now.skid ? 0 : f.now.v * (face.z * dx - face.x * dz) }); // 미끄러지며 비튼 몸은 옆으로 가는 것이 아니다
 }
 function crewResult() {
   const race = net && (game.run || !game.free);
@@ -1097,10 +1107,11 @@ function handle(e) {
       if (e.kind !== 'ped') { sparks(Math.round(10 + hard * 34), '#ffe08a'); sparks(Math.round(hard * 14), '#ffffff'); }
       for (let i = 0; i < 5 + hard * 10; i++) fx.spawn([x, y - 0.1, z], [(Math.random() - 0.5) * 5, Math.random() * 1.8, (Math.random() - 0.5) * 5], '#d9cfc4', { life: 0.8, size: 0.3, grow: 1.3, alpha: 0.45 });
       if (shift?.spill()) notice(`음식이 쏟아졌습니다. 남은 상태 ${shift.job.intact}%`, 2.5);
-      if (e.kind !== 'ped') pop({ car: '차량 충돌', door: '차 문 충돌', barrier: '공사장 충돌', digger: '공사장 충돌', wall: '벽 충돌', curb: '턱에 걸림' }[e.kind], 'bad');
+      if (e.kind !== 'ped') pop({ car: '차량 충돌', door: '차 문 충돌', barrier: '공사장 충돌', digger: '공사장 충돌', wall: '벽 충돌', curb: '턱에 걸림', friend: '친구와 충돌' }[e.kind], 'bad');
       if (!reduced) $('flash').animate([{ opacity: game.free ? 0.3 : 0.85 }, { opacity: 0 }], 600);
       break;
     }
+    case 'jostle': sfx.scrape(); rumble(0.3 + e.hard * 0.5, 0.3, 120); shake = Math.max(shake, 0.15 + e.hard * 0.25); break;
     case 'scrape': sfx.scrape(); rumble(0.5, 0.3, 140); shake = Math.max(shake, 0.3); sparks(12, '#ffd27a'); pop('긁힘', 'bad'); break;
     case 'curb':
       if (clock < curbT) break;
@@ -1182,6 +1193,7 @@ function tick(dt) {
     if (game.state === 'run') {
       input = readInput();
       (game.city ? ride : step)(game, input, dt);
+      if (net) for (const f of crew.all.values()) if (f.shown && f.near) meet(f);
     } else if (endT > 0 && (game.state === 'won' || game.state === 'lost')) {
       // 도착하면 스키드로 멈추고, 실패하면 힘이 빠진다
       const won = game.state === 'won';
