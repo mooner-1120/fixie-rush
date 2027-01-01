@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.js';
 import { makeShaft } from './shaft.js';
 import { canvasTexture, shadowBlob, emissiveOf } from './geo.js';
-import { FRAMES, R, frameTubes, sweep, merge } from './frames.js';
+import { FRAMES, R, frameTubes, postTubes, layout, fit, sweep, merge } from './frames.js';
 import { makeCloth } from './cloth.js';
 
 const color = (name, hex) => ({ name, color: hex });
@@ -182,7 +182,19 @@ export function makeBike(look, kit, who) {
   };
 
   // 프레임: 고른 모델의 지오메트리대로 관을 잇는다
-  const model = PARTS.model[look.model];
+  // 발볼이 페달 축에 온다. 발목에서 본 발볼 자리
+  const SOLE = [0, 1].map((i) => V(0, -J[`ankle${i}`].y - 0.012, -Math.hypot(J[`toe${i}`].x - J[`ankle${i}`].x, J[`toe${i}`].z - J[`ankle${i}`].z)));
+  const CRANK = 0.1725;
+  const LEG = J.thigh0.distanceTo(J.knee0) + J.knee0.distanceTo(J.ankle0);
+  // 안장 높이: 페달이 가장 낮을 때 무릎이 조금 굽게 라이더의 다리 길이에 맞추고, 프레임도 그 높이에 맞는 크기로 줄인다
+  const HIP = V(0, 0.142, 0.03); // 싯포스트 끝에서 본 엉덩이
+  const big = PARTS.model[look.model];
+  const at = layout(big);
+  const LOW = V(0, at.bb[0] - CRANK, 0).sub(SOLE[0].clone().applyAxisAngle(V(1, 0, 0), -0.2)); // 가장 낮은 페달 위의 발목
+  const clampAt = (d) => V(0, at.bb[0] + at.seat[0] * d, at.seat[1] * d + (big.post.back || 0) / 1000);
+  let high = 1;
+  while (high > 0.5 && LOW.distanceTo(clampAt(high).add(HIP)) > LEG * 0.965) high -= 0.002;
+  const model = fit(big, high);
   const { L, frame, metal, fork, forkMetal, label: spot, ratio, post } = frameTubes(model);
   Object.assign(skins, { dark: pbr('#1d1f27', 0.3, 0.2, { clearcoat: 1, clearcoatRoughness: 0.1 }), light: pbr('#efeadd', 0.4, 0, { clearcoat: 1, clearcoatRoughness: 0.08 }) });
   const side = ([y, z], x = 0) => V(x, y, z);
@@ -214,7 +226,6 @@ export function makeBike(look, kit, who) {
   const front = wheelAt('front', nose, side(L.front), 'F');
 
   // 크랭크와 페달, 체인
-  const CRANK = 0.1725;
   const crank = part('crank', lean, BB); // 0도에서 오른발이 위
   const pedals = [part('pedal0', lean), part('pedal1', lean)];
   {
@@ -339,20 +350,13 @@ export function makeBike(look, kit, who) {
     return { up: span(`arm${i}`, `elbow${i}`), low: span(`elbow${i}`, `wrist${i}`), turn, wrist: HOLD.at.clone().multiply(flip).add(clamp).sub(fist) };
   });
   const REACH = arms[0].up.l + arms[0].low.l;
-  // 발볼이 페달 축에 온다. 발목에서 본 발볼 자리
-  const SOLE = [0, 1].map((i) => V(0, -J[`ankle${i}`].y - 0.012, -Math.hypot(J[`toe${i}`].x - J[`ankle${i}`].x, J[`toe${i}`].z - J[`ankle${i}`].z)));
   const TOE = [0, 1].map((i) => new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.atan2(J[`toe${i}`].x - J[`ankle${i}`].x, -(J[`toe${i}`].z - J[`ankle${i}`].z)))); // 벌어진 발끝을 앞으로 돌린다
-  const LEG = legs[0].up.l + legs[0].low.l;
-  // 안장 높이: 페달이 가장 낮을 때 무릎이 조금 굽게 라이더의 다리 길이에 맞춘다
-  const LOW = V(0, -CRANK, 0).add(BB).sub(SOLE[0].clone().applyAxisAngle(V(1, 0, 0), -0.2)); // 가장 낮은 페달 위의 발목
   const SEAT = V(0, 0, 0);
   const saddle = part('saddle', lean);
-  for (let d = 1; d > Math.hypot(post[0] - L.bb[0], post[1]) + 0.05; d -= 0.002) {
-    saddle.position.set(0, L.bb[0] + L.seat[0] * d, L.seat[1] * d);
-    SEAT.copy(saddle.position).add(V(0, 0.142, 0.03));
-    if (dir.subVectors(LOW, SEAT).length() < LEG * 0.95) break;
-  }
-  mesh(lean, merge([sweep([side(post), saddle.position.clone().add(V(0, 0.004, 0))], () => (model.seat[1] > 40 ? [22, 38] : [27, 27]), 1, 16), sweep([saddle.position.clone().setX(-0.024), saddle.position.clone().setX(0.024)], () => [22, 30], 1, 12)]), skins.trim);
+  saddle.position.copy(clampAt(high));
+  SEAT.copy(saddle.position).add(HIP);
+  const tubes = postTubes(model, L, post, [saddle.position.y + 0.004, saddle.position.z]);
+  for (const m in tubes) mesh(lean, merge(tubes[m]), skins[m]);
 
   const pt = { hip: V(0, 0, 0), sh: V(0, 0, 0), foot: V(0, 0, 0), knee: V(0, 0, 0), a: V(0, 0, 0), b: V(0, 0, 0), e: V(0, 0, 0) };
   const fwd = V(0, 0.35, -1);
