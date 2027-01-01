@@ -1277,6 +1277,19 @@ async function boot() {
     drive(fn, seed = 7) { bot = fn; seedOverride = seed; }, advance(sec) { for (let i = 0; i < sec / DT; i++) { tick(DT); if (i % 6 === 0) world.frame?.(8, game.elapsed); } draw(); },
   };
   requestAnimationFrame((t) => { prev = t; frame(t); });
+  keepOffline().catch(() => {}); // 저장을 못 하는 브라우저에서는 온라인으로만 한다
+}
+// 인터넷 없이도 열리게 나머지 파일을 뒤에서 받아 둔다(sw.js)
+async function keepOffline() {
+  const worker = navigator.serviceWorker;
+  if (!worker) return;
+  worker.onmessage = ({ data }) => {
+    $('offNote').textContent = data.left ? `오프라인용으로 저장하는 중 ${Math.round((1 - data.left / data.all) * 100)}%` : data.failed && !data.ready ? '오프라인 저장이 끝나지 않았습니다. 인터넷에 연결해 다시 열면 이어서 받습니다' : light ? '오프라인 준비 완료. 데이터 절약 중이라 서울 지도는 가 본 곳만 저장합니다' : '오프라인 준비 완료. 인터넷 없이도 모든 코스를 달릴 수 있습니다';
+  };
+  const light = !!navigator.connection?.saveData;
+  await worker.register('sw.js', { updateViaCache: 'none' });
+  (await worker.ready).active.postMessage({ light });
+  navigator.storage?.persist?.().catch(() => {}); // 공간이 모자라도 지우지 말아 달라고 한다
 }
 boot().catch((err) => {
   console.error(err);

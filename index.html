@@ -9,6 +9,8 @@
 <meta name="claude:search" content="픽시 질주, 고정기어 자전거 배달 3D 게임, fixed gear bike courier game">
   <meta name="description" content="고정기어 자전거로 도심을 뚫고 제한시간 안에 배달하는 3D 레이싱 게임">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230b5fb0'/><g fill='none' stroke='%23ffc21a' stroke-width='3'><circle cx='9' cy='20' r='6'/><circle cx='23' cy='20' r='6'/><path d='M9 20l5-9h8M15 20l7-9 1 9'/></g></svg>">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="assets/icon.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-screen="loading" data-tab="ride">
@@ -42,6 +44,7 @@
         <div id="stampRow"><dt>도장</dt><dd id="slipStamps"></dd></div>
       </dl>
       <fieldset data-kind="gear"><legend>기어비</legend><div class="opts"></div><p id="gearNote"></p></fieldset>
+      <p id="offNote" role="status"></p>
       </div>
       <div data-for="bike">
         <div id="shop"><p id="rideNote"></p><p id="tryNote" role="status"></p><button type="button" id="buy" hidden></button></div>

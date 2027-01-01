@@ -1,0 +1,11 @@
+{
+  "name": "픽시 질주",
+  "short_name": "픽시 질주",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#1b2a4a",
+  "theme_color": "#0b5fb0",
+  "icons": [{ "src": "assets/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+}
