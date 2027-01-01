@@ -35,3 +35,12 @@ test('깨진 돈과 소리 크기는 고쳐 읽는다', () => {
   const s = from({ money: -5, owned: 'x', vol: { all: 900, music: 'a' } });
   assert.deepEqual([s.money, s.vol.all, s.vol.music, s.vol.sfx], [0, 100, 60, 80]);
 });
+
+test('앞뒤 휠을 함께 고르던 저장은 앞바퀴도 같은 것으로 이어받고, 디스크는 앞에 딥림을 단다', () => {
+  const s = from({ wheel: 'tri', rim: 'gold', tire: 'gum' });
+  assert.deepEqual([s.wheelF, s.rimF, s.tireF], ['tri', 'gold', 'gum']);
+  assert.equal(from({ wheel: 'disc' }).wheelF, 'deep');
+  const t = from({ wheel: 'disc', wheelF: 'disc', rim: 'red', rimF: 'blue' });
+  assert.deepEqual([t.wheel, t.wheelF, t.rim, t.rimF], ['disc', 'disc', 'red', 'blue']);
+  assert.ok(Math.abs(tuneOf(t).vmax - 1.06) < 1e-9);
+});

@@ -180,6 +180,7 @@ body[data-free=seoul] .sign { width: auto; min-width: 236px; gap: 0 18px; }
 /* 상점: 고른 부품의 성능과 값 */
 #shop:not(:has(#tryNote:not(:empty))) { display: none; }
 #shop { position: sticky; top: -18px; z-index: 1; margin: 0 -22px; padding: 8px 22px; background: var(--paper); border-bottom: 1px solid var(--rule); font-size: 13px; color: #54678c; }
+.slip #same { width: auto; margin: 4px 0 0; padding: 5px 10px; font-size: 14px; }
 #shop #buy { margin-top: 6px; padding: 7px; font-size: 15px; background: var(--ginkgo); color: var(--ink); border-color: var(--ginkgo); }
 #shop #buy:disabled { background: none; color: #62708c; border: 1.5px dashed var(--rule); cursor: not-allowed; }
 /* 서울 배달: 남은 시간과 음식. 길을 가리지 않게 맨 위에 작게 */

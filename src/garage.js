@@ -16,7 +16,7 @@ const RANK = { S: 4, A: 3, B: 2, C: 1 };
 export const SKIES = { flow: { name: '달리며 바뀜' }, day: { name: '낮', dusk: 0 }, sunset: { name: '노을', dusk: 0.8 }, night: { name: '밤', dusk: 1, night: 1 }, rain: { name: '비', dusk: 0.3, rain: true }, snow: { name: '눈', dusk: 0.3, snow: true } };
 // 하나씩 켜고 끄는 빛 효과
 export const LIGHTS = { shadow: '그림자', rim: '가장자리 빛', rays: '빛줄기', bloom: '번지는 빛', fog: '안개', particles: '빛 입자', vignette: '비네트', grading: '색 보정', mirror: '빗길 반사', beam: '전조등 빛줄기' };
-const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', spot: 'gwanghwamun', first: false, tricks: {}, sky: 'flow', hints: {}, lights: {}, model: 'feather', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', scarf: 'yellow', trail: 'none', smoke: 'white', burst: 'none', gear: 'g48', muted: false, vol: { all: 80, music: 60, sfx: 80, amb: 60 }, money: 0, trips: 0, owned: [] });
+const fresh = () => ({ points: 0, best: null, bestScore: 0, grade: '', wins: 0, orders: {}, close: {}, stamps: {}, streak: { day: 0, n: 0 }, order: 0, mode: 'delivery', spot: 'gwanghwamun', first: false, tricks: {}, sky: 'flow', hints: {}, lights: {}, model: 'feather', frame: 'yellow', wheel: 'spoke', rim: 'silver', tire: 'black', wheelF: 'spoke', rimF: 'silver', tireF: 'black', bar: 'drop', seat: 'brown', rider: 'female_b', helmet: 'red', bag: 'blue', scarf: 'yellow', trail: 'none', smoke: 'white', burst: 'none', gear: 'g48', muted: false, vol: { all: 80, music: 60, sfx: 80, amb: 60 }, money: 0, trips: 0, owned: [] });
 
 export function load() {
   const s = fresh();
@@ -32,6 +32,7 @@ export function load() {
   s.owned = Array.isArray(s.owned) ? [...new Set(s.owned)] : [];
   for (const id of s.owned) s.money += SOLD[id] || 0;
   s.owned = s.owned.filter((id) => !SOLD[id]);
+  for (const k of ['wheel', 'rim', 'tire']) if (raw?.[k] && !raw[`${k}F`]) s[`${k}F`] = raw[k] === 'disc' ? 'deep' : raw[k]; // 앞뒤를 함께 고르던 때의 저장. 디스크는 뒤에만 달렸다
   // 주문 기록은 시간과 점수가 모두 숫자일 때만 믿는다
   s.orders = Object.fromEntries(Object.entries(s.orders || {}).filter(([, r]) => r?.time > 0 && Number.isFinite(r.time) && Number.isFinite(r.score)));
   if (s.orders.daily?.day !== ORDERS.at(-1).day) delete s.orders.daily; // 어제의 기록은 오늘 길과 상관없다
@@ -72,7 +73,8 @@ export function buy(s, kind, id) {
 }
 // 지금 단 부품이 바꾸는 성능
 export function tuneOf(look) {
-  const all = [PARTS.model[look.model], PARTS.wheel[look.wheel]].map((o) => o.ride || {});
+  const half = (id) => Object.fromEntries(Object.entries(PARTS.wheel[id].ride || {}).map(([k, v]) => [k, Math.sqrt(v)])); // 앞뒤가 반씩 맡는다
+  const all = [PARTS.model[look.model].ride, half(look.wheel), half(look.wheelF)];
   return Object.fromEntries(['accel', 'vmax', 'turn'].map((k) => [k, all.reduce((v, r) => v * (r[k] || 1), 1)]));
 }
 

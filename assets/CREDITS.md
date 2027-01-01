@@ -18,7 +18,7 @@
 
 `bike/parts.glb`의 바퀴, 크랭크, 페달, 안장, 드롭바는 [Road Bicycle](https://tevy.dev/models/road-bicycle)(tevy, CC0 1.0)에서 떼어 낸 것입니다. npm 패키지 `virtualbike` 0.4.1에 실린 파일을 썼습니다.
 
-프레임 11종은 내려받은 모델이 아니라, 실제로 팔린 프레임의 공개된 지오메트리(각도와 길이)로 `src/frames.js`가 만듭니다. 관의 굵기와 단면, 포크 모양은 표에 없어 비슷하게 맞춘 것이고, 표에 없던 포크 오프셋(비고렐리, 비앙키, 키세나, 페더)과 로프로의 BB드롭은 흔한 값으로 채웠습니다. 탑튜브 기울기와 휨, 시트스테이가 붙는 자리, 색 배치도 서로 구별되게 꾸민 것입니다. 이름은 어떤 프레임인지 알리려고 적었을 뿐 이 게임은 각 브랜드와 관계가 없습니다. 프레임에는 모델 이름만 이 게임의 글꼴로 적었고, 각 브랜드의 실제 로고는 쓰지 않았습니다.
+프레임 24종은 내려받은 모델이 아니라, 실제로 팔린 프레임의 공개된 지오메트리(각도와 길이)로 `src/frames.js`가 만듭니다. 관의 굵기와 단면, 포크 모양은 표에 없어 비슷하게 맞춘 것이고, 표에 없던 포크 오프셋(비고렐리, 비앙키, 키세나, 페더)과 로프로의 BB드롭은 흔한 값으로 채웠습니다. 탑튜브 기울기와 휨, 시트스테이가 붙는 자리, 색 배치도 서로 구별되게 꾸민 것입니다. 이름은 어떤 프레임인지 알리려고 적었을 뿐 이 게임은 각 브랜드와 관계가 없습니다. 프레임에는 모델 이름만 이 게임의 글꼴로 적었고, 각 브랜드의 실제 로고는 쓰지 않았습니다.
 
 | 프레임 | 지오메트리 |
 |---|---|
@@ -33,8 +33,21 @@
 | 스페셜라이즈드 랭스터 프로 (54, 2014) | [Bike Insights](https://bikeinsights.com/bike-geometries/609da9ab36b7f6002823eb26-2014-specialized-bicycles-langster-pro-540) |
 | 후지 페더 (54, 2022/2023) | [2023](https://bikeinsights.com/bike-geometries/66c45500f4ff11001b375d9b-2023-fuji-bikes-feather-base-54), [2022](https://bikeinsights.com/bike-geometries/64731250e1d4cc0021f20378-2022-fuji-bikes-feather-base-54cm) |
 | 후지 트랙 클래식 (54, 2014) | [Bike Insights](https://bikeinsights.com/bike-geometries/5ddd3445d4013f00173cc954-2014-fuji-bikes-track-classic-base-m54cm) |
+| 치넬리 매시 히스토그램 (M, 2012-2016) | [Bike Insights](https://bikeinsights.com/bike-geometries/6b0ed1040e5780001b06d675-2012-2016-cinelli-mash-histogram-base-m) |
+| 펠트 TK2 (54, 2017) | [Bike Insights](https://bikeinsights.com/bike-geometries/66e19e746060e2001a0f47cf-2017-felt-bicycles-tk2-base-54) |
+| BMC 트랙머신 02 (M, 2022) | [Bike Insights](https://bikeinsights.com/bike-geometries/62554389dd76d500228c1a8c-2022-bmc-switzerland-trackmachine-tr02-base-m). 포크 오프셋은 L 값 |
+| 스페셜라이즈드 알레 스프린트 트랙 (54, 2019) | [Bike Insights](https://bikeinsights.com/bike-geometries/5c4933726f4b210017d0167d-2019-specialized-bicycles-allez-sprint-track-base-54) |
+| 서벨로 T4 (56, 2017) | [Bike Insights](https://bikeinsights.com/bike-geometries/68602620012ac7001b1a4de8-2017-cervelo-cycles-track-t4-56). 체인스테이는 다른 크기 값 |
+| 아르곤 18 일렉트론 프로 RIO (M, 2024) | [Bike Insights](https://bikeinsights.com/bikes/662e47543fbca00021fa10e3-argon-18-electron-pro-rio) |
+| 트렉 T1 (56, 2010) | [Bike Insights](https://bikeinsights.com/bike-geometries/5ecf0924a1faea0017e9b4de-2010-trek-bikes-t1-base-56cm) |
+| 자이언트 옴니엄 (M, 2018) | [Bike Insights](https://bikeinsights.com/bike-geometries/6671b28b84e830001baf0fe0-2018-giant-bicycles-omnium-base-m). 포크 오프셋은 2016년 휠베이스에서 계산 |
+| 아벤톤 마타로 (55, 2017) | [Bike Insights](https://bikeinsights.com/bike-geometries/5d60d86ba3265c001703c456-2017-aventon-bikes-mataro-base-55cm). 포크 오프셋은 흔한 값 |
+| 스테이트 6061 블랙 라벨 v2 (57, 2019) | [Bike Insights](https://bikeinsights.com/bike-geometries/5c1a77ecd6603e0016bb6396-2019-state-bicycle-co-6061-black-label-v2-57). 제조사 표와 체인스테이, 오프셋이 다르다 |
+| 봄트랙 니들 (M, 2019) | [Bike Insights](https://bikeinsights.com/bike-geometries/5cbcca61cc851600174ee52e-2019-bombtrack-bicycle-company-needle-base-m) |
+| 올시티 빅 블록 (55, 2021) | [Bike Insights](https://bikeinsights.com/bike-geometries/61854e3b19ca28001eb37ec4-2021-all-city-cycles-big-block-base-55cm) |
+| 설리 스팀롤러 (53, 2020) | [Bike Insights](https://bikeinsights.com/bike-geometries/5e1612c147e926001739c0e1-2020-surly-bikes-steamroller-base-53cm) |
 
-버스, 간판, 헬멧, 가방, 일자바와 불혼, 딥림·트라이스포크·디스크 휠은 이 저장소의 코드로 만듭니다.
+버스, 간판, 헬멧, 가방, 일자바와 불혼, 스포크를 뺀 휠 11종은 이 저장소의 코드로 만듭니다.
 
 ## 나무
 

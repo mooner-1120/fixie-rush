@@ -16,7 +16,7 @@ test('프레임은 표에 적힌 길이와 각도대로 풀린다', () => {
   }
 });
 test('표에 휠베이스가 함께 있는 프레임은 그 값과 1.5cm 안에서 맞는다', () => {
-  for (const [id, base] of [['tipo', 969], ['bianchi', 959], ['vortex', 971]]) { const L = layout(FRAMES[id]); const w = gap(L.front, L.rear); assert.ok(Math.abs(w - base) < 15, `${id} ${w}`); }
+  for (const [id, base] of [['tipo', 969], ['bianchi', 959], ['vortex', 971], ['histogram', 945], ['tk2', 938], ['needle', 989], ['allez', 969], ['t1', 961], ['bigblock', 974], ['steamroller', 966.5]]) { const L = layout(FRAMES[id]); const w = gap(L.front, L.rear); assert.ok(Math.abs(w - base) < 15, `${id} ${w}`); }
 });
 test('차고가 색 견본으로 착각할 값이 없다', () => { for (const f of Object.values(FRAMES)) assert.ok(!f.color && !f.img && f.name); });
 test('모든 관에 깨진 점이 없다', () => {

@@ -10,7 +10,12 @@ const color = (name, hex) => ({ name, color: hex });
 export const PARTS = {
   model: FRAMES,
   frame: { yellow: color('은행잎', '#ffc21a'), red: color('브레이크등', '#e63329'), blue: color('간선버스', '#1d6fd1'), mint: color('새벽 민트', '#41d6b5'), pink: color('벚꽃', '#ff8fb1'), green: color('마을버스', '#3aa655'), purple: color('노을', '#7d5ac7'), orange: color('감귤', '#ff7a1a'), white: color('두부', '#f4f5f7'), black: color('아스팔트', '#23263a'), chrome: { ...color('크롬', '#dfe8f2'), shine: 90 }, plated: { ...color('금도금', '#f0b62a'), shine: 70 }, neon: { ...color('네온', '#2bff9a'), glow: true } },
-  wheel: { spoke: { name: '스포크' }, deep: { name: '딥림', ride: { accel: 0.99, vmax: 1.02 } }, tri: { name: '트라이스포크', ride: { accel: 1.01, vmax: 1.03 } }, disc: { name: '디스크', ride: { accel: 0.98, vmax: 1.06 } } },
+  // ride는 앞뒤를 모두 이 휠로 했을 때의 성능이다
+  wheel: {
+    spoke: { name: '스포크' }, mid: { name: '미드림', ride: { accel: 1.01, vmax: 1.01 } }, pair: { name: '페어 스포크', ride: { accel: 1.02 } }, deep: { name: '딥림', ride: { accel: 0.99, vmax: 1.02 } }, wave: { name: '물결 딥림', ride: { accel: 0.99, vmax: 1.03 } },
+    blade: { name: '텐 블레이드', ride: { accel: 0.99, vmax: 1.02 } }, twist: { name: '소용돌이', ride: { accel: 1.01, vmax: 1.02 } }, five: { name: '파이브스포크', ride: { vmax: 1.03 } }, quad: { name: '쿼드스포크', ride: { vmax: 1.03 } }, tri: { name: '트라이스포크', ride: { accel: 1.01, vmax: 1.03 } },
+    holes: { name: '구멍 디스크', ride: { accel: 0.99, vmax: 1.04 } }, disc: { name: '디스크', ride: { accel: 0.98, vmax: 1.06 } },
+  },
   rim: { silver: color('은색', '#c8cdd2'), black: color('검정', '#262838'), gold: color('금색', '#d9a520'), white: color('흰색', '#f4f5f7'), red: color('빨강', '#e63329'), blue: color('파랑', '#1d6fd1'), mint: color('민트', '#41d6b5'), pink: color('분홍', '#ff8fb1') },
   tire: { black: color('검정', '#1c1d26'), gum: color('생고무', '#b98550'), white: color('흰색', '#e9ebef'), red: color('빨강', '#c92f28'), blue: color('파랑', '#235fb0') },
   bar: { drop: { name: '드롭바' }, flat: { name: '일자바' }, horn: { name: '불혼' } },
@@ -30,6 +35,9 @@ const dir = new THREE.Vector3();
 const mesh = (parent, g, material) => { const m = new THREE.Mesh(g, material); m.castShadow = true; parent.add(m); return m; };
 const pipe = (parent, pts, r, material, steps = 24) => mesh(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), steps, r, 12), material);
 
+// 휠, 림, 타이어는 뒤(wheel)와 앞(wheelF)을 따로 고른다
+for (const kind of ['wheel', 'rim', 'tire']) PARTS[`${kind}F`] = PARTS[kind];
+
 // 두 뼈 IK. bend 방향으로 관절을 굽힌다.
 function joint(a, b, l1, l2, bend, out) {
   dir.subVectors(b, a);
@@ -44,28 +52,46 @@ function joint(a, b, l1, l2, bend, out) {
 // 옆에서 본 바퀴 단면을 한 바퀴 돌린 판. 살짝 볼록해서 도금한 색에 결이 생긴다.
 const dish = (pts) => new THREE.LatheGeometry([...pts, ...pts.map(([r, y]) => [r, -y]).reverse()].map(([r, y]) => new THREE.Vector2(r, y)), 72).rotateX(Math.PI / 2);
 
-function makeWheel(kind, skin, tireColor) {
+// depth 림 깊이(m), wires 금속 살의 수, blades 굵은 날 [수, 반지름(m), 휜 정도(rad)]
+const WHEELS = {
+  mid: { depth: 0.038, wires: 24 }, pair: { depth: 0.03, wires: 20, pair: true }, deep: { depth: 0.075, wires: 20 }, wave: { depth: 0.07, wires: 18, wave: 9 },
+  blade: { depth: 0.045, blades: [10, 0.013, 0] }, twist: { depth: 0.045, blades: [7, 0.017, 0.75] }, five: { depth: 0.05, blades: [5, 0.026, 0] }, quad: { depth: 0.05, blades: [4, 0.03, 0] }, tri: { depth: 0.05, blades: [3, 0.034, 0] },
+  holes: { depth: 0.03 }, disc: { depth: 0.05 },
+};
+function makeWheel(kind, skin, tire) {
   const g = new THREE.Group();
-  const tire = pbr(tireColor, 0.88);
   const metal = pbr('#dfe3ea', 0.2, 1);
   const t = new THREE.Mesh(new THREE.TorusGeometry(R - 0.013, 0.013, 10, 72), tire);
   t.castShadow = true;
   g.add(t);
-  const depth = { deep: 0.075, tri: 0.05, disc: 0.05 }[kind];
-  const rim = new THREE.Mesh(dish([[R - 0.03 - depth, 0.004], [R - 0.03 - depth * 0.5, 0.017], [R - 0.018, 0.011]]), skin);
-  g.add(rim);
+  const { depth, wires, pair, wave, blades } = WHEELS[kind];
+  const ring = dish([[R - 0.03 - depth, 0.004], [R - 0.03 - depth * 0.5, 0.017], [R - 0.018, 0.011]]);
+  if (wave) { // 안쪽 날이 물결치게 깎는다
+    const p = ring.attributes.position;
+    for (let i = 0; i < p.count; i++) { const [x, y] = [p.getX(i), p.getY(i)]; const r = Math.hypot(x, y); const k = 1 - (((R - 0.018 - r) / (depth + 0.012)) * 0.024 * (0.5 + 0.5 * Math.cos(Math.atan2(y, x) * wave))) / r; p.setXY(i, x * k, y * k); }
+    ring.computeVertexNormals();
+  }
   const hub = new THREE.CylinderGeometry(0.018, 0.018, 0.1, 16).rotateX(Math.PI / 2);
   // 살은 한 덩어리로 묶어 한 번에 그린다
-  const spokes = (n, make) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return make().rotateZ(a - Math.PI / 2).translate((Math.cos(a) * R) / 2, (Math.sin(a) * R) / 2, 0); });
-  if (kind === 'deep') {
-    g.add(new THREE.Mesh(merge([hub, ...spokes(20, () => new THREE.BoxGeometry(0.0022, R - 0.04, 0.0022))]), metal));
-  } else if (kind === 'tri') {
-    g.add(new THREE.Mesh(hub, metal), new THREE.Mesh(merge(spokes(3, () => new THREE.CylinderGeometry(0.036, 0.03, R - 0.05, 20).scale(1, 1, 0.38))), skin));
-  } else {
-    g.add(new THREE.Mesh(hub, metal));
-    const d = new THREE.Mesh(dish([[0.02, 0.06], [0.11, 0.045], [0.125, 0.03], [0.21, 0.027], [0.225, 0.012], [R - 0.03, 0.006]]), skin);
-    g.add(d);
+  const round = (n, make, at = (i) => i / n) => Array.from({ length: n }, (_, i) => make().rotateZ(at(i) * Math.PI * 2));
+  const solid = [ring];
+  const wire = [hub];
+  const long = R - 0.04;
+  if (wires) wire.push(...round(wires, () => new THREE.BoxGeometry(long, 0.0022, 0.0022).translate(long / 2, 0, 0), pair ? (i) => ((i >> 1) + (i % 2 ? 0.16 : -0.16)) / (wires / 2) : undefined));
+  if (blades) {
+    const [n, r, turn] = blades;
+    const pts = Array.from({ length: turn ? 7 : 2 }, (_, i) => { const k = turn ? i / 6 : i; const a = turn * k * k; return V(0, Math.cos(a) * k * (long - 0.02), Math.sin(a) * k * (long - 0.02)); });
+    solid.push(...round(n, () => sweep(pts, (k) => [r * 760 * (1 - k * 0.25), r * 2000 * (1 - Math.sin(k * Math.PI) * 0.18)], 10, 16).rotateY(-Math.PI / 2)));
   }
+  if (kind === 'disc') solid.push(dish([[0.02, 0.06], [0.11, 0.045], [0.125, 0.03], [0.21, 0.027], [0.225, 0.012], [R - 0.03, 0.006]]));
+  if (kind === 'holes') {
+    const face = new THREE.Shape().absarc(0, 0, R - 0.035, 0, Math.PI * 2);
+    for (const [n, at, r, off] of [[8, 0.215, 0.052, 0], [8, 0.115, 0.026, 0.5]]) for (let i = 0; i < n; i++) { const a = ((i + off) / n) * Math.PI * 2; face.holes.push(new THREE.Path().absarc(Math.cos(a) * at, Math.sin(a) * at, r, 0, Math.PI * 2, true)); }
+    const plate = new THREE.ExtrudeGeometry(face, { depth: 0.014, bevelEnabled: false, curveSegments: 36 }).translate(0, 0, -0.007);
+    plate.setIndex([...Array(plate.attributes.position.count).keys()]);
+    solid.push(plate);
+  }
+  g.add(mesh(g, merge(solid), skin), new THREE.Mesh(merge(wire), metal));
   g.rotation.y = Math.PI / 2; // 바퀴 축을 x로
   const spin = new THREE.Group();
   spin.add(g);
@@ -124,6 +150,9 @@ function logoTexture({ logo }, ratio, base) {
       const at = side < 0 ? left - 60 - i * 34 : left + w + 40 + i * 34;
       if (logo.art === 'slash') { x.beginPath(); x.moveTo(at, H); x.lineTo(at + 18 - i * 3, H); x.lineTo(at + 18 - i * 3 + H * 0.4, 0); x.lineTo(at + H * 0.4, 0); x.fill(); }
       if (logo.art === 'checks') for (let j = 0; j < 4; j++) if ((i + j) % 2) bar(at, 34, (j * H) / 4, H / 4);
+      if (logo.art === 'bars') bar(at, 24, H * (0.1 + ((i * 37) % 50) / 100));
+      if (logo.art === 'zig') { x.lineWidth = 9; x.beginPath(); x.moveTo(at - 17, H * 0.72); x.lineTo(at, H * 0.28); x.lineTo(at + 17, H * 0.72); x.stroke(); }
+      if (logo.art === 'rings' && i < 3) { x.lineWidth = H * 0.09; x.beginPath(); x.arc(at + side * i * 12, H / 2, H * 0.3, 0, 7); x.stroke(); }
       if (logo.art === 'dots') { x.beginPath(); x.arc(at + 14, H / 2, 13 - i * 2.2, 0, 7); x.fill(); }
       if (logo.art === 'speed' && i < 3) side < 0 ? bar(30 + i * 45, left - 80 - i * 45, H * (0.25 + i * 0.2), H * 0.08) : bar(left + w + 40, W - left - w - 80 - i * 45, H * (0.25 + i * 0.2), H * 0.08);
       if (logo.art === 'lines' && i < 2) side < 0 ? bar(0, left - 40, H * (0.36 + i * 0.18), H * 0.07) : bar(left + w + 40, W, H * (0.36 + i * 0.18), H * 0.07);
@@ -137,18 +166,17 @@ export function makeBike(look, kit, who) {
   const lean = new THREE.Group();   // 기울기
   root.add(lean);
   const hex = (kind) => PARTS[kind][look[kind]].color;
-  const skins = { paint: pbr(hex('frame'), 0.42, 0.25, { clearcoat: 1, clearcoatRoughness: 0.06 }), leather: pbr(hex('seat'), 0.6), tyre: pbr(hex('tire'), 0.88), rim: pbr(hex('rim'), 0.3, 0.85), chrome: pbr('#dfe3ea', 0.16, 1), trim: pbr('#262838', 0.45, 0.3) };
+  const skins = { paint: pbr(hex('frame'), 0.42, 0.25, { clearcoat: 1, clearcoatRoughness: 0.06 }), leather: pbr(hex('seat'), 0.6), chrome: pbr('#dfe3ea', 0.16, 1), trim: pbr('#262838', 0.45, 0.3) };
   skins.tape = skins.leather;
   skins.ring = skins.chrome;
   const { shine, glow } = PARTS.frame[look.frame];
   if (shine) skins.paint = pbr(look.frame === 'plated' ? GOLD : hex('frame'), 0.09, 1);
-  if (look.rim === 'gold') skins.rim = pbr(GOLD, 0.16, 1);
   if (glow) Object.assign(skins.paint, { emissive: new THREE.Color(hex('frame')), emissiveIntensity: 0.75 });
   const J = Object.fromEntries(Object.entries(who.joints).map(([k, v]) => [k, V(...v)]));
-  const part = (name, parent, at = V(0, 0, 0)) => {
+  const part = (name, parent, at = V(0, 0, 0), own = skins) => {
     const g = new THREE.Group();
     g.position.copy(at);
-    for (const [m, geo] of Object.entries(kit[name])) mesh(g, geo, skins[m]);
+    for (const [m, geo] of Object.entries(kit[name])) mesh(g, geo, own[m]);
     parent.add(g);
     return g;
   };
@@ -173,15 +201,17 @@ export function makeBike(look, kit, who) {
   lean.add(tilt.add(steer.add(nose)));
   for (const m in fork) mesh(nose, merge(fork[m]), skins[m]);
   mesh(nose, merge(forkMetal), skins.chrome);
-  const wheelAt = (name, parent, at, kind) => {
-    if (kind === 'spoke') return part(name, parent, at);
-    const w = makeWheel(kind, skins.rim, hex('tire'));
+  const wheelAt = (name, parent, at, end) => {
+    const kind = look[`wheel${end}`];
+    const own = { ...skins, tyre: pbr(hex(`tire${end}`), 0.88), rim: look[`rim${end}`] === 'gold' ? pbr(GOLD, 0.16, 1) : pbr(hex(`rim${end}`), 0.3, 0.85) };
+    if (kind === 'spoke') return part(name, parent, at, own);
+    const w = makeWheel(kind, own.rim, own.tyre);
     w.position.copy(at);
     parent.add(w);
     return w;
   };
-  const rear = wheelAt('rear', lean, side(L.rear), look.wheel);
-  const front = wheelAt('front', nose, side(L.front), look.wheel === 'disc' ? 'deep' : look.wheel);
+  const rear = wheelAt('rear', lean, side(L.rear), '');
+  const front = wheelAt('front', nose, side(L.front), 'F');
 
   // 크랭크와 페달, 체인
   const CRANK = 0.1725;

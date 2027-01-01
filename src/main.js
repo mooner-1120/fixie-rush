@@ -202,9 +202,9 @@ function moveGhost(dt) {
 
 // 자유 주행에서 길가를 함께 달리는 자전거들. 부딪히지 않고 점수와도 상관없다.
 const MATES = [ // city.js의 RIDERS만큼 있어야 한다
-  { model: 'langster', frame: 'red', wheel: 'deep', rim: 'black', tire: 'black', bar: 'flat', seat: 'black', rider: 'male_c', helmet: 'white', bag: 'black' },
-  { model: 'feather', frame: 'mint', wheel: 'spoke', rim: 'silver', tire: 'gum', bar: 'horn', seat: 'brown', rider: 'female_e', helmet: 'yellow', bag: 'orange' },
-  { model: 'precursa', frame: 'pink', wheel: 'tri', rim: 'white', tire: 'black', bar: 'drop', seat: 'white', rider: 'male_a', helmet: 'blue', bag: 'purple' },
+  { model: 'langster', frame: 'red', wheel: 'deep', rim: 'black', tire: 'black', wheelF: 'five', rimF: 'black', tireF: 'black', bar: 'flat', seat: 'black', rider: 'male_c', helmet: 'white', bag: 'black' },
+  { model: 'feather', frame: 'mint', wheel: 'spoke', rim: 'silver', tire: 'gum', wheelF: 'spoke', rimF: 'silver', tireF: 'gum', bar: 'horn', seat: 'brown', rider: 'female_e', helmet: 'yellow', bag: 'orange' },
+  { model: 't4', frame: 'pink', wheel: 'disc', rim: 'white', tire: 'black', wheelF: 'tri', rimF: 'white', tireF: 'black', bar: 'drop', seat: 'white', rider: 'male_a', helmet: 'blue', bag: 'purple' },
 ];
 let mates;
 let calling = false; // 동료들의 몸을 받는 중
@@ -307,6 +307,7 @@ function shopNote(kind) {
     $('buy').textContent = store.money < r.price ? `${cash(r.price)}, ${cash(r.price - store.money)} 더 필요합니다` : `${cash(r.price)}에 사기`;
   }
 }
+$('same').onclick = () => { for (const k of ['wheel', 'rim', 'tire']) store[`${k}F`] = store[k]; save(store); initAudio(); sfx.click(); renderGarage(); mountBike(); };
 $('buy').onclick = () => {
   const kind = wanted;
   if (!kind || !buy(store, kind, tryOn[kind])) return;
